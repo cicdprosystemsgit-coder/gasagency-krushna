@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import {
@@ -220,7 +221,7 @@ export function DeliveryRequestsClient({
             <h2 className="text-xl font-bold">Godown Vehicle Loading Dispatch</h2>
           </div>
           <p className="text-xs text-emerald-100 max-w-xl">
-            Review and accept cylinder loading requests from delivery boys, load their vehicles, record fuel, and dispatch them directly from the godown.
+            Daily count requests are optional for delivery boys. Review any submitted cylinder requests below, or load and dispatch vehicles directly from Godown &amp; Fleet.
           </p>
         </div>
 
@@ -301,16 +302,32 @@ export function DeliveryRequestsClient({
           <Truck className="w-12 h-12 mx-auto text-zinc-300 mb-3" />
           <h3 className="text-sm font-bold text-zinc-800">
             {activeTab === "APPROVED"
-              ? "No vehicles waiting to be loaded"
+              ? "No count-request vehicles waiting to be loaded"
               : activeTab === "FULFILLED"
               ? "No loaded vehicle history found"
               : "No pending requests from delivery boys"}
           </h3>
-          <p className="text-xs text-zinc-400 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-zinc-400 mt-1 max-w-md mx-auto">
             {activeTab === "APPROVED"
-              ? "All approved delivery count requests have been fulfilled! When admin approves new requests, they will show up here."
+              ? "Daily count requests are optional for delivery boys. Any approved requests appear here, or you can load and dispatch vehicles directly from Godown & Fleet."
+              : activeTab === "PENDING"
+              ? "Daily count requests are optional — delivery boys can record deliveries directly without submitting a count request."
               : "Switch tabs to view other records."}
           </p>
+          <div className="mt-4">
+            <Link
+              href={
+                userRole === "ADMIN"
+                  ? "/admin/godown"
+                  : userRole === "MANAGER"
+                  ? "/manager/godown"
+                  : "/godown-keeper/godown"
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition"
+            >
+              <Truck className="w-3.5 h-3.5" /> Open Godown &amp; Fleet
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

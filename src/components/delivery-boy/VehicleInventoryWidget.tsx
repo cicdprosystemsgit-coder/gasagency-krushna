@@ -304,7 +304,7 @@ export function VehicleInventoryWidget({
             href="/delivery-boy/delivery-count"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-xl transition shadow-xs"
           >
-            Load Requests <ArrowRight className="w-3.5 h-3.5" />
+            Load Requests (Optional) <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>

@@ -64,14 +64,32 @@ export function DeliveryCountClient({
   const [isPending, startTransition] = useTransition();
   const confirm = useConfirm();
 
-  // Form State
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [requestDate, setRequestDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  // Check if a request already exists for today
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const hasTodayRequest = initialRequests.some(
+    (r) => format(new Date(r.date), "yyyy-MM-dd") === todayStr
+  );
+
+  // Form State — show count request screen first if none submitted today
+  const [isCreateOpen, setIsCreateOpen] = useState(!hasTodayRequest);
+  const [requestDate, setRequestDate] = useState(todayStr);
   const [requestItems, setRequestItems] = useState<Array<{ productId: string; requestedQty: number }>>([
     { productId: products[0]?.id || "", requestedQty: 10 },
   ]);
   const [requestNotes, setRequestNotes] = useState("");
   const [formError, setFormError] = useState("");
+
+  const handleCancelScreen = () => {
+    try {
+      sessionStorage.setItem(`skip_count_req_${userId}_${todayStr}`, "1");
+    } catch {
+      // Ignore storage restrictions
+    }
+    setIsCreateOpen(false);
+    if (!hasTodayRequest) {
+      router.push("/delivery-boy/my-deliveries");
+    }
+  };
 
   // Details Modal State
   const [selectedRequest, setSelectedRequest] = useState<SerializedDeliveryCountRequest | null>(null);
@@ -204,29 +222,182 @@ export function DeliveryCountClient({
       {/* Top Banner / Vehicle Info */}
       <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 rounded-2xl p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <Truck className="w-5 h-5 text-blue-200" />
             <h2 className="text-lg font-bold">
               {assignedVehicle
                 ? `${assignedVehicle.vehicleNo} (${assignedVehicle.vehicleName})`
-                : "No Vehicle Assigned"}
+                : "Daily Count Request"}
             </h2>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/25">
+              Optional
+            </span>
           </div>
           <p className="text-xs text-blue-100 max-w-xl">
             {assignedVehicle
-              ? `Vehicle Type: ${assignedVehicle.vehicleType}. Submit your required cylinder count below. Once approved by Manager/Admin, the Godown Keeper will load your vehicle.`
-              : "Ask your manager to assign you a delivery vehicle to track loading and fueling accurately."}
+              ? `Vehicle Type: ${assignedVehicle.vehicleType}. Daily count request is optional (not compulsory). Submit your required cylinder count if you need Godown loading/fuel approval, or cancel to proceed directly to deliveries.`
+              : "Daily count request is optional (not compulsory). Submit a cylinder count if you want Godown loading approval, or proceed directly to My Deliveries."}
           </p>
         </div>
 
         <button
-          onClick={() => setIsCreateOpen(true)}
+          onClick={() => setIsCreateOpen((v) => !v)}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-semibold text-sm rounded-xl transition shadow-sm self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           Request Today&apos;s Load
         </button>
       </div>
+
+      {/* Inline Daily Count Request Screen (shown first when open) + Optional Message & Cancel below */}
+      {isCreateOpen && (
+        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-zinc-200 bg-zinc-50/70 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-blue-600" />
+              <h3 className="text-sm font-bold text-zinc-900">Request Daily Delivery Load (Optional)</h3>
+            </div>
+            <span className="text-[11px] font-medium text-zinc-500">Not Compulsory</span>
+          </div>
+
+          <form onSubmit={handleSubmit} className="p-5 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Date for Delivery Load <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={requestDate}
+                onChange={(e) => setRequestDate(e.target.value)}
+                className="w-full sm:w-64 text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-semibold text-zinc-700">
+                  Products &amp; Cylinder Count <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Product
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {requestItems.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <select
+                      value={item.productId}
+                      onChange={(e) => handleItemChange(idx, "productId", e.target.value)}
+                      className="flex-1 text-sm px-3 py-2 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="w-28 relative">
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Qty"
+                        value={item.requestedQty}
+                        onChange={(e) => handleItemChange(idx, "requestedQty", e.target.value)}
+                        className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-right pr-8"
+                        required
+                      />
+                      <span className="absolute right-2.5 top-2.5 text-xs text-zinc-400">cyl</span>
+                    </div>
+
+                    {requestItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        className="p-2 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 transition"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-2 text-right text-xs font-semibold text-zinc-600">
+                Total Requested:{" "}
+                <span className="text-blue-600 text-sm font-bold">
+                  {requestItems.reduce((sum, it) => sum + (Number(it.requestedQty) || 0), 0)} cylinders
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Notes or Special Instructions (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={requestNotes}
+                onChange={(e) => setRequestNotes(e.target.value)}
+                placeholder="e.g. Extra cylinders for commercial route, morning urgent load..."
+                className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {formError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {formError}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={isPending}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {isPending ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Submitting...
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCheck className="w-3.5 h-3.5" /> Submit Request
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+
+          {/* Clear optional message & Cancel button directly below the request screen */}
+          <div className="mx-5 mb-5 p-4 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900">
+                <p className="font-semibold">Daily count request is optional (not compulsory)</p>
+                <p className="text-amber-800 mt-0.5 leading-relaxed">
+                  You do not need to submit a daily count request to deliver cylinders. Click <strong>Cancel</strong> below to skip and go directly to My Deliveries.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handleCancelScreen}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-zinc-100 border border-zinc-300 rounded-xl transition shadow-xs shrink-0 self-start sm:self-center"
+            >
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -401,137 +572,6 @@ export function DeliveryCountClient({
           </div>
         )}
       </div>
-
-      {/* Modal: Create New Request */}
-      <Modal
-        isOpen={isCreateOpen}
-        onClose={() => !isPending && setIsCreateOpen(false)}
-        title="Request Daily Delivery Load"
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1">
-              Date for Delivery Load <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="date"
-              value={requestDate}
-              onChange={(e) => setRequestDate(e.target.value)}
-              className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              required
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-zinc-700">
-                Products & Cylinder Count <span className="text-rose-500">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={handleAddItem}
-                className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-medium"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add Product
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {requestItems.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <select
-                    value={item.productId}
-                    onChange={(e) => handleItemChange(idx, "productId", e.target.value)}
-                    className="flex-1 text-sm px-3 py-2 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  >
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="w-28 relative">
-                    <input
-                      type="number"
-                      min="1"
-                      placeholder="Qty"
-                      value={item.requestedQty}
-                      onChange={(e) => handleItemChange(idx, "requestedQty", e.target.value)}
-                      className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-right pr-6"
-                      required
-                    />
-                    <span className="absolute right-2 top-2.5 text-xs text-zinc-400">cyl</span>
-                  </div>
-
-                  {requestItems.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(idx)}
-                      className="p-2 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 transition"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-2 text-right text-xs font-semibold text-zinc-600">
-              Total Requested:{" "}
-              <span className="text-blue-600 text-sm font-bold">
-                {requestItems.reduce((sum, it) => sum + (Number(it.requestedQty) || 0), 0)} cylinders
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1">
-              Notes or Special Instructions (Optional)
-            </label>
-            <textarea
-              rows={2}
-              value={requestNotes}
-              onChange={(e) => setRequestNotes(e.target.value)}
-              placeholder="e.g. Extra cylinders for commercial route, morning urgent load..."
-              className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
-            />
-          </div>
-
-          {formError && (
-            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              {formError}
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={() => setIsCreateOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 rounded-lg transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-            >
-              {isPending ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Submitting...
-                </>
-              ) : (
-                <>
-                  <ClipboardCheck className="w-3.5 h-3.5" /> Submit Request
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Modal: View Details */}
       {selectedRequest && (

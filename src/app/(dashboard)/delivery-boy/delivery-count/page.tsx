@@ -73,8 +73,8 @@ export default async function DeliveryCountPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Daily Delivery Count Request"
-        subtitle="Submit today's cylinder load request for approval and godown vehicle filling"
+        title="Daily Delivery Count Request (Optional)"
+        subtitle="Optional: submit today's cylinder load request for approval & godown filling, or skip directly to deliveries"
         icon={<ClipboardCheck className="w-5 h-5" />}
       />
 

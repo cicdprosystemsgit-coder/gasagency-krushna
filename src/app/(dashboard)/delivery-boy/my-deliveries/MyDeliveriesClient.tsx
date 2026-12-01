@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Modal } from "@/components/ui/Modal";
 import { StatsCard } from "@/components/ui/StatsCard";
 import { formatCurrency } from "@/lib/utils";
@@ -10,8 +12,10 @@ import {
   Building2, Phone, MapPin, FileText, Cylinder, IndianRupee,
   Barcode, RotateCcw, Clock, CalendarDays, CreditCard,
   AlertCircle, Check, Camera, UploadCloud, Loader2, Eye, X,
+  ClipboardCheck, Trash2,
 } from "lucide-react";
 import { createDeliveryRecord } from "@/app/actions/deliveries";
+import { submitDeliveryCountRequest } from "@/app/actions/delivery-count-requests";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { useLocation } from "@/hooks/useLocation";
 import { LocationStatusCard } from "@/components/ui/GpsStatusBox";
@@ -1896,11 +1900,106 @@ export function MyDeliveriesClient({
   todayTrip,
   todayCountRequest,
 }: Props) {
+  const router = useRouter();
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(initialDeliveries);
   
   const hasVehicleAssigned = !!assignedVehicle;
   const hasDeparted = !!todayTrip && !!todayTrip.departureTime;
   const isDeparted = hasVehicleAssigned && hasDeparted;
+
+  // Optional Daily Count Request first-screen flow (not compulsory)
+  const skipStorageKey = `skip_count_req_${userId}_${todayStr()}`;
+  const [showOptionalCountScreen, setShowOptionalCountScreen] = useState<boolean>(
+    !todayCountRequest && !hasDeparted
+  );
+  const [countDate, setCountDate] = useState<string>(todayStr());
+  const [countItems, setCountItems] = useState<Array<{ productId: string; requestedQty: number }>>(() => [
+    { productId: products[0]?.id || "", requestedQty: 10 },
+  ]);
+  const [countNotes, setCountNotes] = useState<string>("");
+  const [countFormError, setCountFormError] = useState<string>("");
+  const [countSubmitting, startCountTransition] = useTransition();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (todayCountRequest || hasDeparted) {
+      setShowOptionalCountScreen(false);
+      return;
+    }
+    try {
+      if (sessionStorage.getItem(skipStorageKey) === "1") {
+        setShowOptionalCountScreen(false);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [todayCountRequest, hasDeparted, skipStorageKey]);
+
+  const handleCancelCountScreen = () => {
+    try {
+      sessionStorage.setItem(skipStorageKey, "1");
+    } catch {
+      // Ignore storage restrictions
+    }
+    setShowOptionalCountScreen(false);
+  };
+
+  const handleAddCountItem = () => {
+    const available = products.find((p) => !countItems.some((ri) => ri.productId === p.id));
+    setCountItems((prev) => [
+      ...prev,
+      { productId: (available || products[0])?.id || "", requestedQty: 5 },
+    ]);
+  };
+
+  const handleRemoveCountItem = (idx: number) => {
+    if (countItems.length <= 1) return;
+    setCountItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleCountItemChange = (idx: number, field: "productId" | "requestedQty", val: string) => {
+    setCountItems((prev) =>
+      prev.map((item, i) =>
+        i === idx
+          ? { ...item, [field]: field === "requestedQty" ? Math.max(0, Number(val) || 0) : val }
+          : item
+      )
+    );
+  };
+
+  const handleCountSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCountFormError("");
+
+    const validItems = countItems
+      .filter((it) => it.productId && Number(it.requestedQty) > 0)
+      .map((it) => ({
+        productId: it.productId,
+        productName: products.find((p) => p.id === it.productId)?.name || "Product",
+        requestedQty: Number(it.requestedQty),
+      }));
+
+    if (validItems.length === 0) {
+      setCountFormError("Please enter valid quantities for at least one product, or click Cancel to continue directly to deliveries.");
+      return;
+    }
+
+    startCountTransition(async () => {
+      const res = await submitDeliveryCountRequest({
+        date: countDate,
+        items: validItems,
+        notes: countNotes,
+      });
+      if (res.error) {
+        setCountFormError(res.error);
+      } else {
+        toast.success("Daily count request submitted! You can also continue recording deliveries.");
+        setShowOptionalCountScreen(false);
+        router.refresh();
+      }
+    });
+  };
+
   const [wizardOpen, setWizardOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
@@ -2235,46 +2334,242 @@ export function MyDeliveriesClient({
         />
       </div>
 
-      {/* Synchronized Workflow Banner: Vehicle loading & status */}
+      {/* Step 1 Flow (Optional): Daily Count Request Screen shown first if not submitted/skipped today */}
+      {showOptionalCountScreen ? (
+        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden mb-6">
+          <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <ClipboardCheck className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base font-bold">Daily Delivery Count Request</h2>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/25">
+                    Optional
+                  </span>
+                </div>
+                <p className="text-xs text-blue-100 mt-0.5">
+                  {assignedVehicle
+                    ? `Vehicle: ${assignedVehicle.vehicleNo} (${assignedVehicle.vehicleName})`
+                    : "Request today's cylinder load for Godown approval & filling"}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/delivery-boy/delivery-count"
+              className="text-xs font-semibold text-blue-100 hover:text-white underline underline-offset-2 self-start sm:self-auto"
+            >
+              View Past Requests
+            </Link>
+          </div>
+
+          <form onSubmit={handleCountSubmit} className="p-5 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Date for Delivery Load <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={countDate}
+                onChange={(e) => setCountDate(e.target.value)}
+                className="w-full sm:w-64 text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-semibold text-zinc-700">
+                  Products &amp; Cylinder Count
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddCountItem}
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Product
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {countItems.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <select
+                      value={item.productId}
+                      onChange={(e) => handleCountItemChange(idx, "productId", e.target.value)}
+                      className="flex-1 text-sm px-3 py-2 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="w-28 relative">
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Qty"
+                        value={item.requestedQty}
+                        onChange={(e) => handleCountItemChange(idx, "requestedQty", e.target.value)}
+                        className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-right pr-8"
+                      />
+                      <span className="absolute right-2.5 top-2.5 text-xs text-zinc-400">cyl</span>
+                    </div>
+
+                    {countItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCountItem(idx)}
+                        className="p-2 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 transition"
+                        title="Remove row"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-2 text-right text-xs font-semibold text-zinc-600">
+                Total Requested:{" "}
+                <span className="text-blue-600 text-sm font-bold">
+                  {countItems.reduce((sum, it) => sum + (Number(it.requestedQty) || 0), 0)} cylinders
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Notes or Special Instructions (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={countNotes}
+                onChange={(e) => setCountNotes(e.target.value)}
+                placeholder="e.g. Extra cylinders for commercial route..."
+                className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+
+            {countFormError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {countFormError}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={countSubmitting}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-sm disabled:opacity-50"
+              >
+                {countSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Submitting Request...
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCheck className="w-3.5 h-3.5" /> Submit Count Request
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+
+          {/* Message below count request screen + Cancel button */}
+          <div className="mx-5 mb-5 p-4 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900">
+                <p className="font-semibold">Daily count request is optional (not compulsory)</p>
+                <p className="text-amber-800 mt-0.5 leading-relaxed">
+                  You do not need to submit a daily count request to log customer deliveries. Submit the request above only if you need Godown loading/fuel approval, or click <strong>Cancel</strong> to skip and start recording deliveries directly.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCancelCountScreen}
+              disabled={countSubmitting}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-zinc-100 border border-zinc-300 rounded-xl transition shadow-xs shrink-0 self-start sm:self-center"
+            >
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+      <>
+      {/* Synchronized Workflow Banner: Vehicle loading & optional request status (never locks deliveries) */}
       {!isDeparted ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl mb-5 border bg-amber-50 border-amber-200 text-amber-900">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl mb-5 border bg-blue-50/70 border-blue-200 text-blue-950">
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-600" />
+            <ClipboardCheck className="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-600" />
             <div className="text-[13px]">
-              <p className="font-semibold">Delivery Recording Locked</p>
-              <p className="mt-0.5 text-amber-800 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="font-semibold">
+                  {!todayCountRequest
+                    ? "Daily Count Request is Optional"
+                    : todayCountRequest.status === "PENDING"
+                    ? "Optional Load Request Pending Approval"
+                    : todayCountRequest.status === "APPROVED"
+                    ? "Load Request Approved • Waiting for Godown"
+                    : todayCountRequest.status === "REJECTED"
+                    ? "Load Request Not Approved"
+                    : "Direct Delivery Mode Active"}
+                </p>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Deliveries Unlocked
+                </span>
+              </div>
+              <p className="mt-0.5 text-blue-800 text-xs">
                 {!hasVehicleAssigned ? (
-                  "No vehicle is assigned to you. Please ask your manager or godown keeper to assign a vehicle."
+                  "No vehicle is assigned yet, but you can still record customer deliveries directly below."
                 ) : !todayCountRequest ? (
                   <>
-                    You have not submitted today&apos;s delivery load request yet. Once approved and loaded by Godown, deliveries will unlock.
+                    You can record deliveries directly below without submitting a daily count request, or optionally submit a load request for Godown filling.
                   </>
                 ) : todayCountRequest.status === "PENDING" ? (
                   <>
-                    Your daily load request (<strong>{todayCountRequest.totalRequested} cylinders</strong>) is awaiting Admin/Manager approval.
+                    Your optional load request (<strong>{todayCountRequest.totalRequested} cylinders</strong>) is awaiting Admin/Manager approval. You can still record deliveries below.
                   </>
                 ) : todayCountRequest.status === "APPROVED" ? (
                   <>
-                    Your daily load request is <strong>approved</strong>! Waiting for Godown keeper to load your vehicle and dispatch.
+                    Your load request is <strong>approved</strong>! Waiting for Godown keeper to load your vehicle — you can also record deliveries below.
                   </>
                 ) : todayCountRequest.status === "REJECTED" ? (
                   <>
-                    Your load request was <strong>rejected</strong>. Please review or re-submit in Daily Count Request.
+                    Your load request was <strong>rejected</strong>, but daily count requests are optional so you can continue recording deliveries below.
                   </>
                 ) : (
-                  `Vehicle (${assignedVehicle.vehicleNo}) waiting for godown loading confirmation.`
+                  `Vehicle (${assignedVehicle.vehicleNo}) ready — you can record deliveries anytime.`
                 )}
               </p>
             </div>
           </div>
 
-          <Link
-            href="/delivery-boy/delivery-count"
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs shrink-0 self-start sm:self-auto"
-          >
-            {todayCountRequest ? "View Request Status" : "Request Today's Load"}
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
+          {!todayCountRequest ? (
+            <button
+              type="button"
+              onClick={() => setShowOptionalCountScreen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold shadow-xs shrink-0 self-start sm:self-auto"
+            >
+              Request Today&apos;s Load (Optional)
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <Link
+              href="/delivery-boy/delivery-count"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold shadow-xs shrink-0 self-start sm:self-auto"
+            >
+              View Request Status
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
         </div>
       ) : (
         /* Vehicle Loaded Live Stock Tracker */
@@ -2330,8 +2625,7 @@ export function MyDeliveriesClient({
         </div>
         <button
           onClick={openWizard}
-          disabled={!isDeparted}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white transition-opacity hover:opacity-90"
           style={{ background: "#2563EB" }}
         >
           <Plus className="w-4 h-4" /> Add Delivery
@@ -2349,8 +2643,7 @@ export function MyDeliveriesClient({
           </p>
           <button 
             onClick={openWizard}
-            disabled={!isDeparted}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white"
             style={{ background: "#2563EB" }}
           >
             <Plus className="w-4 h-4" /> Add First Delivery
@@ -2358,6 +2651,8 @@ export function MyDeliveriesClient({
         </div>
       ) : (
         <DeliveryTable deliveries={todayDeliveries} />
+      )}
+      </>
       )}
 
       {/* Past 7-day history */}
