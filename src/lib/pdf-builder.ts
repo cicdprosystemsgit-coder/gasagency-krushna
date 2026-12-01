@@ -466,6 +466,17 @@ export async function buildPdfReport(
     return { blobUrl, filename: options.filename };
   }
 
+  if (typeof window !== "undefined") {
+    const { deliverExportFile, MIME_PDF } = await import("@/lib/download-client");
+    await deliverExportFile({
+      filename: options.filename,
+      mime: MIME_PDF,
+      fileType: "pdf",
+      blob: doc.output("blob"),
+    });
+    return { filename: options.filename };
+  }
+
   doc.save(options.filename);
   return { filename: options.filename };
 }

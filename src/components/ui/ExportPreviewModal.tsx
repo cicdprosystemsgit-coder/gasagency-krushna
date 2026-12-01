@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import {
   buildPdfReport,
+  pdfSafeText,
   type PdfFormat,
   type PdfFontDensity,
   type PdfHeaderStyle,
@@ -24,7 +25,13 @@ import {
 } from "@/lib/pdf-builder";
 import type { ExcelSheetSpec, ExcelTableBlock, ExcelWorkbookCustomization } from "@/lib/excel-builder";
 import { generateExcelWorkbookAction } from "@/app/actions/excel-export";
-import { downloadBase64File, getClientAgencyHeader, MIME_XLSX } from "@/lib/download-client";
+import {
+  deliverExportFile,
+  getClientAgencyHeader,
+  isMobileDevice,
+  MIME_PDF,
+  MIME_XLSX,
+} from "@/lib/download-client";
 import type { ExportPreviewRequest } from "@/lib/export-preview-bridge";
 
 const PDF_ACCENTS: { label: string; rgb: [number, number, number]; hex: string }[] = [
@@ -68,7 +75,7 @@ export function ExportPreviewModal({ request, onClose }: Props) {
   );
 }
 
-// ── 1. Fixed-Template PDF Preview ─────────────────────────────────────────────
+// â”€â”€ 1. Fixed-Template PDF Preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function PdfBlobPreview({
   request,
   onClose,
@@ -77,6 +84,8 @@ function PdfBlobPreview({
   onClose: () => void;
 }) {
   const [filename, setFilename] = useState(request.filename);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [mobileView] = useState(() => isMobileDevice());
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -88,16 +97,27 @@ function PdfBlobPreview({
     };
   }, [request]);
 
-  function handleDownload() {
-    const cleanName = filename.trim().endsWith(".pdf") ? filename.trim() : `${filename.trim() || "document"}.pdf`;
-    const link = document.createElement("a");
-    link.href = request.blobUrl;
-    link.download = cleanName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success(`Downloaded ${cleanName}`);
-    onClose();
+  async function handleDownload() {
+    setIsDownloading(true);
+    try {
+      const cleanName = filename.trim().endsWith(".pdf") ? filename.trim() : `${filename.trim() || "document"}.pdf`;
+      let blob = request.blob;
+      if (!blob) {
+        const resp = await fetch(request.blobUrl);
+        blob = await resp.blob();
+      }
+      await deliverExportFile({
+        filename: cleanName,
+        mime: MIME_PDF,
+        fileType: "pdf",
+        blob,
+      });
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to download PDF");
+    } finally {
+      setIsDownloading(false);
+    }
   }
 
   function handlePrint() {
@@ -115,9 +135,9 @@ function PdfBlobPreview({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                PDF Document Preview — {request.title}
+                PDF Document Preview â€” {request.title}
               </h2>
-              <p className="text-[11px] text-slate-500">Review the generated PDF or rename file before downloading</p>
+              <p className="text-[11px] text-slate-500">Review document or rename file before downloading</p>
             </div>
           </div>
 
@@ -126,22 +146,26 @@ function PdfBlobPreview({
               type="text"
               value={filename}
               onChange={(e) => setFilename(e.target.value)}
-              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 w-48 font-mono"
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 w-44 sm:w-48 font-mono"
               aria-label="PDF Filename"
             />
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
-            >
-              <Printer className="w-3.5 h-3.5" /> Print
-            </button>
+            {!mobileView && (
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+              >
+                <Printer className="w-3.5 h-3.5" /> Print
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs"
+              disabled={isDownloading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5" /> Download PDF
+              {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              {isDownloading ? "Saving..." : "Download PDF"}
             </button>
             <button
               type="button"
@@ -154,15 +178,48 @@ function PdfBlobPreview({
           </div>
         </div>
 
-        <div className="flex-1 bg-slate-200/70 p-2 sm:p-3 overflow-hidden">
-          <iframe ref={iframeRef} src={request.blobUrl} title={request.title} className="w-full h-full rounded-xl border border-slate-300 bg-white" />
+        <div className="flex-1 bg-slate-200/70 p-2 sm:p-4 overflow-auto flex items-center justify-center">
+          {mobileView ? (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-6 max-w-md w-full text-center space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
+                <FileText className="w-8 h-8" />
+              </div>
+              <div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase tracking-wider mb-2">
+                  PDF Ready
+                </span>
+                <h3 className="text-base font-bold text-slate-900">{request.title}</h3>
+                <p className="text-xs font-mono text-slate-500 mt-1 break-all">{filename}</p>
+                {request.blob && (
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Size: {(request.blob.size / 1024).toFixed(1)} KB
+                  </p>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Tap <strong>Download PDF</strong> below to save this document directly to your phone&apos;s{" "}
+                <strong>Downloads</strong> folder with progress &amp; folder notification.
+              </p>
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+              >
+                {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                {isDownloading ? "Preparing & Downloading..." : "Download PDF to Phone"}
+              </button>
+            </div>
+          ) : (
+            <iframe ref={iframeRef} src={request.blobUrl} title={request.title} className="w-full h-full rounded-xl border border-slate-300 bg-white" />
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-// ── 2. Full Live PDF Customization Studio ─────────────────────────────────────
+// â”€â”€ 2. Full Live PDF Customization Studio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function PdfBuilderStudio({
   initialOptions,
   onClose,
@@ -189,6 +246,7 @@ function PdfBuilderStudio({
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [isRendering, setIsRendering] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [previewTab, setPreviewTab] = useState<"sheet" | "frame">(() => (isMobileDevice() ? "sheet" : "frame"));
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const tableSections = useMemo(
@@ -321,7 +379,6 @@ function PdfBuilderStudio({
         outputMode: "download",
         skipPreview: true,
       });
-      toast.success(`Downloaded ${mergedOptions.filename}`);
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to download PDF");
@@ -355,6 +412,26 @@ function PdfBuilderStudio({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewTab("sheet")}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                  previewTab === "sheet" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Visual Sheet
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewTab("frame")}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                  previewTab === "frame" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                PDF Frame
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setShowCustomizer((v) => !v)}
@@ -363,14 +440,16 @@ function PdfBuilderStudio({
               <SlidersHorizontal className="w-3.5 h-3.5" />
               {showCustomizer ? "Hide Customize" : "Customize"}
             </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              disabled={!blobUrl || isRendering}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
-            >
-              <Printer className="w-3.5 h-3.5" /> Print
-            </button>
+            {previewTab === "frame" && (
+              <button
+                type="button"
+                onClick={handlePrint}
+                disabled={!blobUrl || isRendering}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
+              >
+                <Printer className="w-3.5 h-3.5" /> Print
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownload}
@@ -378,7 +457,7 @@ function PdfBuilderStudio({
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
             >
               {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              Download PDF
+              {isDownloading ? "Downloading..." : "Download PDF"}
             </button>
             <button
               type="button"
@@ -393,26 +472,32 @@ function PdfBuilderStudio({
 
         {/* Body */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-          {/* Live PDF Iframe */}
-          <div className="flex-1 bg-slate-200/70 p-2 sm:p-3 relative overflow-hidden min-h-[45vh]">
-            {isRendering && (
-              <div className="absolute inset-0 z-10 bg-slate-900/15 backdrop-blur-[1px] flex items-center justify-center">
-                <div className="px-4 py-2.5 rounded-xl bg-white shadow-lg border border-slate-200 flex items-center gap-2 text-xs font-semibold text-slate-700">
-                  <Loader2 className="w-4 h-4 animate-spin text-rose-600" /> Updating PDF preview...
-                </div>
-              </div>
-            )}
-            {blobUrl ? (
-              <iframe
-                ref={iframeRef}
-                src={blobUrl}
-                title="Live PDF Preview"
-                className="w-full h-full rounded-xl border border-slate-300 bg-white"
-              />
+          {/* Live Visual Sheet or Native PDF Iframe */}
+          <div className="flex-1 bg-slate-200/70 p-2 sm:p-3 relative overflow-auto min-h-[45vh]">
+            {previewTab === "frame" ? (
+              <>
+                {isRendering && (
+                  <div className="absolute inset-0 z-10 bg-slate-900/15 backdrop-blur-[1px] flex items-center justify-center">
+                    <div className="px-4 py-2.5 rounded-xl bg-white shadow-lg border border-slate-200 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      <Loader2 className="w-4 h-4 animate-spin text-rose-600" /> Updating PDF preview...
+                    </div>
+                  </div>
+                )}
+                {blobUrl ? (
+                  <iframe
+                    ref={iframeRef}
+                    src={blobUrl}
+                    title="Live PDF Preview"
+                    className="w-full h-full rounded-xl border border-slate-300 bg-white"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">
+                    Preparing PDF preview...
+                  </div>
+                )}
+              </>
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">
-                Preparing PDF preview...
-              </div>
+              <PdfVisualSheetPreview options={mergedOptions} />
             )}
           </div>
 
@@ -634,8 +719,7 @@ function PdfBuilderStudio({
     </div>
   );
 }
-
-// ── 3. Interactive Excel Preview & Customization Studio ───────────────────────
+// â”€â”€ 3. Interactive Excel Preview & Customization Studio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function ExcelBuilderStudio({
   initialFilename,
   initialSheets,
@@ -787,8 +871,12 @@ function ExcelBuilderStudio({
         toast.error(res.error);
         return;
       }
-      downloadBase64File(res.base64, res.filename, MIME_XLSX);
-      toast.success(`Downloaded ${res.filename}`);
+      await deliverExportFile({
+        filename: res.filename,
+        mime: MIME_XLSX,
+        fileType: "excel",
+        base64: res.base64,
+      });
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to build Excel workbook");
@@ -801,7 +889,7 @@ function ExcelBuilderStudio({
     if (val === null || val === undefined || val === "") return type && ["int", "number", "currency"].includes(type) ? "0" : "";
     const num = Number(val);
     if (type === "currency" && Number.isFinite(num)) {
-      return `₹${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return `â‚¹${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
     if (type === "int" && Number.isFinite(num)) return Math.round(num).toLocaleString("en-IN");
     if (type === "number" && Number.isFinite(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -889,7 +977,7 @@ function ExcelBuilderStudio({
             );
           })}
           <span className="ml-auto text-[11px] font-medium text-slate-500 whitespace-nowrap">
-            Print: {orientationOverride.toUpperCase()} {fitToWidth ? "• Fit 1 Page Wide" : ""}
+            Print: {orientationOverride.toUpperCase()} {fitToWidth ? "â€¢ Fit 1 Page Wide" : ""}
           </span>
         </div>
 
@@ -1014,7 +1102,7 @@ function ExcelBuilderStudio({
                       </div>
                       {block.rows.length > 150 && (
                         <p className="text-[11px] text-slate-500 italic px-1">
-                          Showing first 150 of {block.rows.length} rows in preview — all {block.rows.length} rows will be exported in `.xlsx`.
+                          Showing first 150 of {block.rows.length} rows in preview â€” all {block.rows.length} rows will be exported in `.xlsx`.
                         </p>
                       )}
                     </div>
@@ -1170,4 +1258,220 @@ function ExcelBuilderStudio({
     </div>
   );
 }
+
+// â”€â”€ 4. Mobile-Friendly Visual Paper Sheet Preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
+  const accentRgb = options.accentColor ?? [15, 23, 42];
+  const accentHex = `rgb(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]})`;
+  const isBanner = options.headerStyle === "banner";
+  const showKpis = options.showKpis ?? true;
+  const showNotes = options.showNotes ?? true;
+  const showSignatures = (options.showSignatures ?? true) && Boolean(options.signatures && options.signatures.length > 0);
+  const textSize =
+    options.fontDensity === "compact"
+      ? "text-[10px]"
+      : options.fontDensity === "comfortable"
+      ? "text-xs"
+      : "text-[11px]";
+
+  const toneMap: Record<string, string> = {
+    neutral: "bg-slate-50 border-slate-200 text-slate-900",
+    positive: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    negative: "bg-rose-50 border-rose-200 text-rose-800",
+    warning: "bg-amber-50 border-amber-200 text-amber-800",
+    info: "bg-blue-50 border-blue-200 text-blue-800",
+  };
+
+  let tblIdx = 0;
+
+  return (
+    <div
+      className={`mx-auto bg-white rounded-xl border border-slate-300 shadow-md overflow-hidden ${
+        options.orientation === "landscape" ? "max-w-4xl" : "max-w-2xl"
+      }`}
+    >
+      {/* Top Header */}
+      {isBanner ? (
+        <div className="p-4 text-white" style={{ backgroundColor: accentHex }}>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+            <div>
+              <h3 className="text-sm font-extrabold uppercase tracking-wide">
+                {pdfSafeText(options.agencyName || "Gas Agency")}
+              </h3>
+              <p className="text-[11px] opacity-85">
+                {pdfSafeText(options.agencySubtitle || "LPG Distributor Operations & Accounting")}
+              </p>
+            </div>
+            <div className="sm:text-right">
+              <p className="text-xs font-bold">{pdfSafeText(options.title)}</p>
+              {options.subtitle && <p className="text-[11px] opacity-85">{pdfSafeText(options.subtitle)}</p>}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <div className="h-1.5 w-full" style={{ backgroundColor: accentHex }} />
+          <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+            <div>
+              <h3 className="text-sm font-extrabold uppercase text-slate-900">
+                {pdfSafeText(options.agencyName || "Gas Agency")}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {pdfSafeText(options.agencySubtitle || "LPG Distributor Operations & Accounting")}
+              </p>
+            </div>
+            <div className="sm:text-right">
+              <p className="text-xs font-bold" style={{ color: accentHex }}>
+                {pdfSafeText(options.title)}
+              </p>
+              {options.subtitle && <p className="text-[11px] text-slate-500">{pdfSafeText(options.subtitle)}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="p-4 space-y-4">
+        {/* KPI Cards */}
+        {showKpis && options.kpis && options.kpis.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {options.kpis.map((k, idx) => (
+              <div key={idx} className={`rounded-lg border px-2.5 py-2 ${toneMap[k.tone ?? "neutral"]}`}>
+                <p className="text-[9px] font-bold uppercase opacity-75">{pdfSafeText(k.label)}</p>
+                <p className="text-xs font-extrabold mt-0.5">{pdfSafeText(k.value)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Sections */}
+        {options.sections.map((section, sIdx) => {
+          if (section.kind === "note") {
+            if (!showNotes) return null;
+            return (
+              <div
+                key={sIdx}
+                className={`rounded-lg border px-3 py-2 text-xs ${
+                  section.tone === "warning"
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : section.tone === "info"
+                    ? "bg-blue-50 border-blue-200 text-blue-800"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                {pdfSafeText(section.text)}
+              </div>
+            );
+          }
+
+          if (section.kind === "keyValue") {
+            return (
+              <div key={sIdx} className="space-y-1.5">
+                {section.heading && <p className="text-xs font-bold text-slate-900">{pdfSafeText(section.heading)}</p>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 border border-slate-200 rounded-lg overflow-hidden">
+                  {section.pairs.map((p, pIdx) => (
+                    <div key={pIdx} className="flex border-b border-slate-100 last:border-b-0 text-[11px]">
+                      <span className="w-2/5 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-600 border-r border-slate-100">
+                        {pdfSafeText(p.label)}
+                      </span>
+                      <span className="w-3/5 px-2.5 py-1.5 text-slate-900">{pdfSafeText(p.value)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          }
+
+          const currentTbl = tblIdx++;
+          const hiddenSet = new Set(options.hiddenColumnIndexes?.[currentTbl] ?? []);
+          const totalCols = section.head[0]?.length ?? 0;
+          const keptCols = Array.from({ length: totalCols }, (_, i) => i).filter((i) => !hiddenSet.has(i));
+          if (keptCols.length === 0) return null;
+
+          return (
+            <div key={sIdx} className="space-y-1.5">
+              {section.heading && <p className="text-xs font-bold text-slate-900">{pdfSafeText(section.heading)}</p>}
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className={`w-full border-collapse ${textSize}`}>
+                  <thead>
+                    {section.head.map((row, rIdx) => (
+                      <tr key={rIdx} style={{ backgroundColor: section.headColor ? `rgb(${section.headColor.join(",")})` : accentHex }}>
+                        {keptCols.map((cIdx) => (
+                          <th
+                            key={cIdx}
+                            className={`px-2 py-1.5 font-bold text-white whitespace-nowrap border border-white/15 ${
+                              section.columnStyles?.[cIdx]?.halign === "right" ? "text-right" : "text-left"
+                            }`}
+                          >
+                            {pdfSafeText(row[cIdx] ?? "")}
+                          </th>
+                        ))}
+                      </tr>
+                    ))}
+                  </thead>
+                  <tbody>
+                    {section.body.slice(0, 120).map((row, rIdx) => (
+                      <tr key={rIdx} className={rIdx % 2 === 1 ? "bg-slate-50" : "bg-white"}>
+                        {keptCols.map((cIdx) => (
+                          <td
+                            key={cIdx}
+                            className={`px-2 py-1.5 text-slate-800 border-t border-slate-200 ${
+                              section.columnStyles?.[cIdx]?.halign === "right" ? "text-right font-mono" : "text-left"
+                            } ${section.columnStyles?.[cIdx]?.fontStyle === "bold" ? "font-bold" : ""}`}
+                          >
+                            {pdfSafeText(row[cIdx] ?? "")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {section.foot && (
+                    <tfoot>
+                      {section.foot.map((row, rIdx) => (
+                        <tr key={rIdx} className="bg-slate-100 font-bold text-slate-900 border-t border-slate-300">
+                          {keptCols.map((cIdx) => (
+                            <td
+                              key={cIdx}
+                              className={`px-2 py-1.5 ${
+                                section.columnStyles?.[cIdx]?.halign === "right" ? "text-right font-mono" : "text-left"
+                              }`}
+                            >
+                              {pdfSafeText(row[cIdx] ?? "")}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+              {section.body.length > 120 && (
+                <p className="text-[10px] text-slate-400 italic">
+                  Showing 120 of {section.body.length} rows in preview â€” all rows are included in the downloaded PDF.
+                </p>
+              )}
+            </div>
+          );
+        })}
+
+        {options.footerNote && options.footerNote.trim() && (
+          <p className="text-[11px] italic text-slate-600 pt-1">Remarks: {pdfSafeText(options.footerNote)}</p>
+        )}
+
+        {showSignatures && options.signatures && (
+          <div
+            className="grid gap-4 pt-6 border-t border-slate-200 text-center"
+            style={{ gridTemplateColumns: `repeat(${Math.min(options.signatures.length, 4)}, minmax(0, 1fr))` }}
+          >
+            {options.signatures.map((sig, i) => (
+              <div key={i} className="pt-4 border-t border-slate-300 text-[10px] font-bold text-slate-600">
+                {pdfSafeText(sig)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 

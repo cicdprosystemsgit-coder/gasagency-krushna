@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { registerExportPreviewListener, type ExportPreviewRequest } from "@/lib/export-preview-bridge";
 import { ExportPreviewModal } from "@/components/ui/ExportPreviewModal";
+import { DownloadStatusOverlay } from "@/components/ui/DownloadStatusOverlay";
 
 export function ExportPreviewProvider({ children }: { children: React.ReactNode }) {
   const [request, setRequest] = useState<ExportPreviewRequest | null>(null);
@@ -18,6 +19,7 @@ export function ExportPreviewProvider({ children }: { children: React.ReactNode 
     <>
       {children}
       <ExportPreviewModal request={request} onClose={() => setRequest(null)} />
+      <DownloadStatusOverlay />
     </>
   );
 }

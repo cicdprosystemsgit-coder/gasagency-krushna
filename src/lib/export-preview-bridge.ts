@@ -11,6 +11,7 @@ export type ExportPreviewRequest =
       filename: string;
       title: string;
       blobUrl: string;
+      blob?: Blob;
       revokeOnClose?: boolean;
     }
   | {
@@ -20,12 +21,41 @@ export type ExportPreviewRequest =
       customization?: ExcelWorkbookCustomization;
     };
 
+export interface DownloadNotificationState {
+  id: string;
+  status: "downloading" | "success" | "error";
+  fileType: "pdf" | "excel";
+  filename: string;
+  progress: number;
+  stageLabel: string;
+  locationText?: string;
+  downloadUrl?: string;
+  shareFile?: {
+    base64: string;
+    mime: string;
+    filename: string;
+  };
+  errorMessage?: string;
+}
+
 type PreviewListener = (req: ExportPreviewRequest) => void;
+type DownloadStatusListener = (state: DownloadNotificationState | null) => void;
 
 let activeListener: PreviewListener | null = null;
+let downloadStatusListener: DownloadStatusListener | null = null;
 
 export function registerExportPreviewListener(listener: PreviewListener | null) {
   activeListener = listener;
+}
+
+export function registerDownloadStatusListener(listener: DownloadStatusListener | null) {
+  downloadStatusListener = listener;
+}
+
+export function emitDownloadStatus(state: DownloadNotificationState | null) {
+  if (downloadStatusListener) {
+    downloadStatusListener(state);
+  }
 }
 
 export function hasExportPreviewListener(): boolean {
@@ -50,6 +80,7 @@ export function openPdfBlobPreview(payload: {
     filename: payload.filename,
     title: payload.title || payload.filename,
     blobUrl,
+    blob: payload.blob,
     revokeOnClose: true,
   });
   return true;
