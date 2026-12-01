@@ -97,6 +97,9 @@ function revalidateGodownPaths() {
   revalidatePath("/manager/godown");
   revalidatePath("/admin/inventory");
   revalidatePath("/manager/inventory");
+  revalidatePath("/admin/stock");
+  revalidatePath("/manager/stock");
+  revalidatePath("/staff/stock");
 }
 
 /* ── Record Exit ─────────────────────────────────────────────────────────────── */
@@ -158,30 +161,40 @@ export async function recordGodownExit(formData: FormData) {
       include: { submittedBy: { select: { name: true } } },
     });
 
-    // Sync DISPATCHED inventory movements: delete previous, create new
-    await prisma.godownInventory.deleteMany({
-      where: {
-        agencyId: session.agencyId,
-        moveType: "DISPATCHED",
-        notes: {
-          contains: `Co. Vehicle Exit (${existing.vehicleNo})`,
+    // Only materialize DISPATCHED EMPTY movements once the GodownRecord is APPROVED
+    // (Prevents pending exits from altering stock or getting duplicated on approval)
+    if (existing.status === "APPROVED") {
+      await prisma.godownInventory.deleteMany({
+        where: {
+          agencyId: session.agencyId,
+          moveType: "DISPATCHED",
+          OR: [
+            { godownRecordId: recordId },
+            {
+              godownRecordId: null,
+              notes: { contains: `Co. Vehicle Exit (${existing.vehicleNo})` },
+            },
+          ],
         },
-      },
-    });
+      });
 
-    for (const item of exitItems) {
-      if (item.productId && item.qty > 0) {
-        await prisma.godownInventory.create({
-          data: {
-            date: new Date(exitDateStr),
-            moveType: "DISPATCHED",
-            productId: item.productId,
-            qty: item.qty,
-            notes: `Co. Vehicle Exit (${existing.vehicleNo})`,
-            recordedById: existing.submittedById,
-            agencyId: existing.agencyId,
-          },
-        });
+      for (const item of exitItems) {
+        if (item.productId && item.qty > 0) {
+          await prisma.godownInventory.create({
+            data: {
+              date: new Date(exitDateStr),
+              moveType: "DISPATCHED",
+              stockType: "EMPTY",
+              godownRecordId: recordId,
+              productId: item.productId,
+              productName: item.productName || null,
+              qty: item.qty,
+              notes: `Approved: Co. Vehicle Exit (${existing.vehicleNo})`,
+              recordedById: existing.submittedById,
+              agencyId: existing.agencyId,
+            },
+          });
+        }
       }
     }
 
@@ -224,20 +237,31 @@ export async function approveGodownRecord(id: string) {
       data: { status: "APPROVED", approvedAt: new Date() },
     });
 
-    // Create GodownInventory movements
+    // Clean any pre-existing mirror rows for this record to prevent duplicates
+    await prisma.godownInventory.deleteMany({
+      where: {
+        agencyId: session.agencyId,
+        godownRecordId: id,
+      },
+    });
+
+    // Create GodownInventory movements (FILLED on entry, EMPTY on exit)
     const items = record.items as any;
     if (items) {
       const entryItems = items.entryItems || [];
       const exitItems = items.exitItems || [];
 
-      // Create RECEIVED movements for entry items
+      // Create RECEIVED (FILLED) movements for entry items
       for (const item of entryItems) {
         if (item.productId && item.qty > 0) {
           await prisma.godownInventory.create({
             data: {
               date: record.entryDate,
               moveType: "RECEIVED",
+              stockType: "FILLED",
+              godownRecordId: id,
               productId: item.productId,
+              productName: item.productName || null,
               qty: item.qty,
               notes: `Approved: Co. Vehicle Entry (${record.vehicleNo})`,
               recordedById: record.submittedById,
@@ -247,7 +271,7 @@ export async function approveGodownRecord(id: string) {
         }
       }
 
-      // Create DISPATCHED movements for exit items
+      // Create DISPATCHED (EMPTY) movements for exit items
       const exitDateStr = items.exitDate || record.entryDate.toISOString();
       for (const item of exitItems) {
         if (item.productId && item.qty > 0) {
@@ -255,7 +279,10 @@ export async function approveGodownRecord(id: string) {
             data: {
               date: new Date(exitDateStr),
               moveType: "DISPATCHED",
+              stockType: "EMPTY",
+              godownRecordId: id,
               productId: item.productId,
+              productName: item.productName || null,
               qty: item.qty,
               notes: `Approved: Co. Vehicle Exit (${record.vehicleNo})`,
               recordedById: record.submittedById,
@@ -359,15 +386,19 @@ export async function updateGodownEntry(id: string, formData: FormData) {
       include: { submittedBy: { select: { name: true } } },
     });
 
-    // If already approved, sync RECEIVED inventory movements
+    // If already approved, sync RECEIVED (FILLED) inventory movements for this exact record
     if (existing.status === "APPROVED") {
       await prisma.godownInventory.deleteMany({
         where: {
           agencyId: session.agencyId,
           moveType: "RECEIVED",
-          notes: {
-            contains: `Co. Vehicle Entry (${existing.vehicleNo})`,
-          },
+          OR: [
+            { godownRecordId: id },
+            {
+              godownRecordId: null,
+              notes: { contains: `Co. Vehicle Entry (${existing.vehicleNo})` },
+            },
+          ],
         },
       });
 
@@ -377,7 +408,10 @@ export async function updateGodownEntry(id: string, formData: FormData) {
             data: {
               date: new Date(entryDateStr),
               moveType: "RECEIVED",
+              stockType: "FILLED",
+              godownRecordId: id,
               productId: item.productId,
+              productName: item.productName || null,
               qty: item.qty,
               notes: `Approved: Co. Vehicle Entry (${vehicleNo})`,
               recordedById: existing.submittedById,
@@ -461,14 +495,18 @@ export async function softDeleteGodownRecord(id: string): Promise<{ success: boo
       },
     });
 
-    // If record was approved, remove associated inventory movements so stock count reflects deletion
+    // If record was approved, remove associated inventory movements for this exact record
     if (record.status === "APPROVED") {
       await prisma.godownInventory.deleteMany({
         where: {
           agencyId: session.agencyId,
-          notes: {
-            contains: `(${record.vehicleNo})`,
-          },
+          OR: [
+            { godownRecordId: id },
+            {
+              godownRecordId: null,
+              notes: { contains: `(${record.vehicleNo})` },
+            },
+          ],
         },
       });
     }
@@ -516,9 +554,7 @@ export async function restoreGodownRecord(id: string): Promise<{ success: boolea
       await prisma.godownInventory.deleteMany({
         where: {
           agencyId: session.agencyId,
-          notes: {
-            contains: `(${record.vehicleNo})`,
-          },
+          godownRecordId: id,
         },
       });
 
@@ -528,7 +564,10 @@ export async function restoreGodownRecord(id: string): Promise<{ success: boolea
             data: {
               date: record.entryDate,
               moveType: "RECEIVED",
+              stockType: "FILLED",
+              godownRecordId: id,
               productId: item.productId,
+              productName: item.productName || null,
               qty: item.qty,
               notes: `Approved: Co. Vehicle Entry (${record.vehicleNo})`,
               recordedById: record.submittedById,
@@ -545,7 +584,10 @@ export async function restoreGodownRecord(id: string): Promise<{ success: boolea
             data: {
               date: new Date(exitDateStr),
               moveType: "DISPATCHED",
+              stockType: "EMPTY",
+              godownRecordId: id,
               productId: item.productId,
+              productName: item.productName || null,
               qty: item.qty,
               notes: `Approved: Co. Vehicle Exit (${record.vehicleNo})`,
               recordedById: record.submittedById,
@@ -589,13 +631,17 @@ export async function permanentDeleteGodownRecord(id: string): Promise<{ success
     });
     if (!record) return { success: false, error: "Record not found" };
 
-    // Clean up any inventory movement records
+    // Clean up inventory movement records linked to this record
     await prisma.godownInventory.deleteMany({
       where: {
         agencyId: session.agencyId,
-        notes: {
-          contains: `(${record.vehicleNo})`,
-        },
+        OR: [
+          { godownRecordId: id },
+          {
+            godownRecordId: null,
+            notes: { contains: `(${record.vehicleNo})` },
+          },
+        ],
       },
     });
 

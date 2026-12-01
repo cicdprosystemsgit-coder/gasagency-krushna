@@ -3,6 +3,13 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import {
+  getAgencyLiveStockSummary,
+  isPlantMirrorMovement,
+  parseGodownRecordItems,
+  resolveProductId,
+  sortCatalogProducts,
+} from "@/lib/stock-accounting";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -404,6 +411,7 @@ export async function getMonthlyMasterSheet(
       select: {
         type: true,
         qty: true,
+        inventoryId: true,
         productName: true,
         amount: true,
       },
@@ -516,7 +524,7 @@ export async function getMonthlyMasterSheet(
     }
 
     // ── 5. Block 5: स्टॉक तपशील (Stock Details & Valuation - Agency Specific) ──
-    const products = await prisma.product.findMany({
+    const rawProducts = await prisma.product.findMany({
       where: { agencyId, isActive: true, isDeleted: false },
       select: {
         id: true,
@@ -524,48 +532,57 @@ export async function getMonthlyMasterSheet(
         isCylinder: true,
         saleRate: true,
         unitCost: true,
+        sortOrder: true,
       },
-      orderBy: { sortOrder: "asc" },
     });
+    const products = sortCatalogProducts(rawProducts);
+    const productIdSet = new Set(products.map((p) => p.id));
+    const nameToIdMap = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
+    const cylinderFallback = products.filter((p) => p.isCylinder).length === 1
+      ? products.find((p) => p.isCylinder)!
+      : null;
 
-    // Inward stock movements in month
-    const monthGodownMoves = await prisma.godownInventory.findMany({
-      where: {
-        agencyId,
-        date: { gte: monthStart, lte: monthEnd },
-      },
-      select: {
-        productId: true,
-        qty: true,
-        moveType: true,
-      },
-    });
-
-    // Inward loads from plant truckloads
-    const monthPlantLoads = await prisma.godownRecord.findMany({
-      where: {
-        agencyId,
-        entryDate: { gte: monthStart, lte: monthEnd },
-        isDeleted: false,
-      },
-      select: {
-        items: true,
-        filledCylindersReceived: true,
-      },
-    });
-
-    // Prior inventory for opening stock calculation
-    const priorGodownMoves = await prisma.godownInventory.findMany({
-      where: {
-        agencyId,
-        date: { lt: monthStart },
-      },
-      select: {
-        productId: true,
-        qty: true,
-        moveType: true,
-      },
-    });
+    // Inward/Outward filled stock movements in month
+    const [monthGodownMoves, monthPlantLoads, monthCommercialSales, priorLiveSummary] = await Promise.all([
+      prisma.godownInventory.findMany({
+        where: {
+          agencyId,
+          stockType: "FILLED",
+          date: { gte: monthStart, lte: monthEnd },
+        },
+        select: {
+          productId: true,
+          qty: true,
+          moveType: true,
+          godownRecordId: true,
+          notes: true,
+        },
+      }),
+      prisma.godownRecord.findMany({
+        where: {
+          agencyId,
+          entryDate: { gte: monthStart, lte: monthEnd },
+          isDeleted: false,
+          status: "APPROVED",
+        },
+        select: {
+          items: true,
+          filledCylindersReceived: true,
+          emptyCylindersReturned: true,
+        },
+      }),
+      prisma.commercialSale.findMany({
+        where: {
+          agencyId,
+          date: { gte: monthStart, lte: monthEnd },
+        },
+        select: {
+          productId: true,
+          qty: true,
+        },
+      }),
+      getAgencyLiveStockSummary(agencyId, new Date(monthStart.getTime() - 1)),
+    ]);
 
     const stockDetails: MonthlyStockRow[] = products.map((p) => {
       const pNameLower = p.name.toLowerCase();
@@ -584,57 +601,52 @@ export async function getMonthlyMasterSheet(
         category = "ACCESSORY";
       }
 
-      // 1. Opening stock: net sum of prior movements
-      let openStock = 0;
-      priorGodownMoves
-        .filter((m) => m.productId === p.id)
-        .forEach((m) => {
-          if (m.moveType === "RECEIVED") openStock += m.qty;
-          else if (m.moveType === "DISPATCHED") openStock -= m.qty;
-        });
+      // 1. Opening stock: exact total filled stock before monthStart
+      const openStock = priorLiveSummary.byProductId[p.id]?.totalFilled ?? 0;
 
-      // 2. Load: inward receipts during this month
+      // 2. Load: inward filled receipts during this month (standalone GodownInventory + approved GodownRecords)
       let loadQty = 0;
       monthGodownMoves
-        .filter((m) => m.productId === p.id && m.moveType === "RECEIVED")
+        .filter((m) => m.productId === p.id && m.moveType === "RECEIVED" && !isPlantMirrorMovement(m))
         .forEach((m) => {
           loadQty += m.qty;
         });
 
       monthPlantLoads.forEach((gr) => {
-        if (gr.items) {
-          try {
-            const itms = typeof gr.items === "string" ? JSON.parse(gr.items) : gr.items;
-            if (Array.isArray(itms)) {
-              itms.forEach((it: any) => {
-                if (it.productId === p.id || String(it.productName || "").toLowerCase() === pNameLower) {
-                  loadQty += Number(it.filledReceived) || 0;
-                }
-              });
-            }
-          } catch {}
-        } else if (category === "CYLINDER" && pNameLower.includes("14.2")) {
-          loadQty += gr.filledCylindersReceived || 0;
-        }
+        const parsed = parseGodownRecordItems(gr, cylinderFallback);
+        parsed.entryItems.forEach((it) => {
+          const pid = resolveProductId(it, productIdSet, nameToIdMap);
+          if (pid === p.id) loadQty += it.qty;
+        });
       });
 
-      // 3. Sale: delivered quantity in this month
+      // 3. Sale: deliveries + commercial sales + office refills/accessories in this month
       let saleQty = 0;
       monthDeliveries
         .filter((d) => d.productId === p.id || (d.productName && d.productName.toLowerCase() === pNameLower))
         .forEach((d) => {
           saleQty += d.deliveredQty || 0;
         });
+      monthCommercialSales
+        .filter((cs) => cs.productId === p.id)
+        .forEach((cs) => {
+          saleQty += cs.qty || 0;
+        });
+      monthOfficeTxns
+        .filter((tx) => tx.type !== "NEW_CONNECTION" && (tx.inventoryId === p.id || (tx.productName && tx.productName.toLowerCase() === pNameLower)))
+        .forEach((tx) => {
+          saleQty += tx.qty || 1;
+        });
 
       // 4. NC: New Connections issued in this month
       let ncQty = 0;
       monthOfficeTxns
-        .filter((tx) => tx.type === "NEW_CONNECTION" && (tx.productName && tx.productName.toLowerCase() === pNameLower))
+        .filter((tx) => tx.type === "NEW_CONNECTION" && (tx.inventoryId === p.id || (tx.productName && tx.productName.toLowerCase() === pNameLower)))
         .forEach((tx) => {
           ncQty += tx.qty || 1;
         });
 
-      const closingStock = openStock + loadQty - saleQty - ncQty;
+      const closingStock = Math.max(0, openStock + loadQty - saleQty - ncQty);
       const rate = p.saleRate || 0;
       const amount = Math.round(closingStock * rate);
 
@@ -1553,137 +1565,64 @@ export async function getMonthlyDaySheet(
     const totalDue14 = driverEmptyDues.reduce((s, d) => s + d.cylinder14Due, 0);
     const totalDue19 = driverEmptyDues.reduce((s, d) => s + d.cylinder19Due, 0);
 
-    // ── E. Physical vs Computer Stock
-    const godownInventory = await prisma.godownInventory.findMany({
-      where: {
-        agencyId,
-        date: { lte: dayEnd },
-      },
-      select: {
-        moveType: true,
-        qty: true,
-        productId: true,
-        productName: true,
-        date: true,
-      },
-    });
+    // ── E. Physical vs Computer Stock (synced with unified stock & empty accounting)
+    const [liveAsOfDayEnd, prevDaySummary] = await Promise.all([
+      getAgencyLiveStockSummary(agencyId, dayEnd),
+      getAgencyLiveStockSummary(agencyId, new Date(year, month - 1, day - 1, 23, 59, 59, 999)),
+    ]);
 
-    // Compute computer stock per product
-    const computerStockMap = new Map<
-      string,
-      { name: string; full: number; empty: number }
-    >();
-
-    godownInventory.forEach((inv) => {
-      const pid = inv.productId;
-      const pName = inv.productName || pid;
-      if (!computerStockMap.has(pid)) {
-        computerStockMap.set(pid, { name: pName, full: 0, empty: 0 });
-      }
-      const entry = computerStockMap.get(pid)!;
-      const moveType = String(inv.moveType);
-      if (moveType === "RECEIVED" || moveType === "IN") entry.full += inv.qty;
-      if (moveType === "DISPATCHED" || moveType === "OUT") entry.full -= inv.qty;
-      if (moveType === "ADJUSTMENT") entry.full += inv.qty;
-    });
-
-    // ── E. Physical vs Computer Stock
-    const agencyProducts = await prisma.product.findMany({
-      where: { agencyId, isActive: true, isDeleted: false },
-      select: { id: true, name: true, isCylinder: true },
-      orderBy: { sortOrder: "asc" },
-    });
-
-    const productKeys =
-      agencyProducts.length > 0
-        ? agencyProducts.map((p) => p.name)
-        : ["14.2 kg Domestic", "19 kg Commercial"];
-
-    // Physical stock from daily register
-    const physicalStockAudit: PhysicalStockEntry[] = [];
-
-    productKeys.forEach((key) => {
-      const phys = physicalStockData[key] || { full: 0, empty: 0 };
-      let compFull = 0;
-      const compEmpty = 0;
-
-      computerStockMap.forEach((val) => {
-        if (
-          val.name.toLowerCase() === key.toLowerCase() ||
-          val.name
-            .toLowerCase()
-            .includes(key.toLowerCase().replace(" kg", ""))
-        ) {
-          compFull += val.full;
-        }
-      });
-
-      physicalStockAudit.push({
-        productName: key,
-        physicalFull: Number(phys.full) || 0,
-        physicalEmpty: Number(phys.empty) || 0,
-        computerFull: compFull,
-        computerEmpty: compEmpty,
-        diffFull: (Number(phys.full) || 0) - compFull,
-        diffEmpty: (Number(phys.empty) || 0) - compEmpty,
-      });
-    });
-
-    // ── F. Daily Stock Movements
-    // Get previous day's closing stock from DailyStockRegister
-    const prevDayEnd = new Date(year, month - 1, day - 1, 23, 59, 59, 999);
-    const prevRegister = await prisma.dailyStockRegister.findFirst({
-      where: {
-        agencyId,
-        date: { lte: prevDayEnd },
-      },
-      orderBy: { date: "desc" },
-    });
-
-    let prevPhysicalStock: Record<
-      string,
-      { full: number; empty: number }
-    > = {};
-    if (prevRegister?.physicalStock) {
-      try {
-        prevPhysicalStock =
-          typeof prevRegister.physicalStock === "string"
-            ? JSON.parse(prevRegister.physicalStock)
-            : (prevRegister.physicalStock as Record<
-                string,
-                { full: number; empty: number }
-              >);
-      } catch {
-        prevPhysicalStock = {};
-      }
-    }
-
-    const stockMovements: DailyStockMovement[] = productKeys.map((key) => {
-      const prev = prevPhysicalStock[key] || { full: 0, empty: 0 };
-      const openFull = Number(prev.full) || 0;
-      const openEmpty = Number(prev.empty) || 0;
-
-      // Load from plant today
-      const loadFull = key.includes("19")
-        ? plantLoadsToday.reduce((s, l) => s + l.full19Received, 0)
-        : plantLoadsToday.reduce((s, l) => s + l.full14Received, 0);
-      const loadEmpty = key.includes("19")
-        ? plantLoadsToday.reduce((s, l) => s + l.empty19Returned, 0)
-        : plantLoadsToday.reduce((s, l) => s + l.empty14Returned, 0);
-
-      // Dispatched on vehicles today
-      const dispFull = key.includes("19")
-        ? totalDispatched19Full
-        : totalDispatched14Full;
-      const dispEmpty = key.includes("19")
-        ? totalDispatched19Empty
-        : totalDispatched14Empty;
-
-      const closingFull = openFull + loadFull - dispFull;
-      const closingEmpty = openEmpty + loadEmpty - dispEmpty;
+    const physicalStockAudit: PhysicalStockEntry[] = liveAsOfDayEnd.products.map((prod) => {
+      const phys =
+        physicalStockData[prod.productId] ||
+        physicalStockData[prod.productName] ||
+        { full: 0, empty: 0 };
+      const pFull = Number(phys.full) || 0;
+      const pEmpty = prod.isCylinder ? Number(phys.empty) || 0 : 0;
 
       return {
-        productName: key,
+        productName: prod.productName,
+        physicalFull: pFull,
+        physicalEmpty: pEmpty,
+        computerFull: prod.totalFilled,
+        computerEmpty: prod.totalEmpty,
+        diffFull: pFull - prod.totalFilled,
+        diffEmpty: prod.isCylinder ? pEmpty - prod.totalEmpty : 0,
+      };
+    });
+
+    // ── F. Daily Stock Movements (per catalog product using productId)
+    const productIdSetDay = new Set(liveAsOfDayEnd.products.map((p) => p.productId));
+    const nameToIdDay = new Map(
+      liveAsOfDayEnd.products.map((p) => [p.productName.trim().toLowerCase(), p.productId])
+    );
+
+    const plantInFullByProd: Record<string, number> = {};
+    const plantOutEmptyByProd: Record<string, number> = {};
+    for (const gr of godownRecords) {
+      const parsed = parseGodownRecordItems(gr, null);
+      parsed.entryItems.forEach((it) => {
+        const pid = resolveProductId(it, productIdSetDay, nameToIdDay);
+        if (pid) plantInFullByProd[pid] = (plantInFullByProd[pid] || 0) + it.qty;
+      });
+      parsed.exitItems.forEach((it) => {
+        const pid = resolveProductId(it, productIdSetDay, nameToIdDay);
+        if (pid) plantOutEmptyByProd[pid] = (plantOutEmptyByProd[pid] || 0) + it.qty;
+      });
+    }
+
+    const stockMovements: DailyStockMovement[] = liveAsOfDayEnd.products.map((prod) => {
+      const prev = prevDaySummary.byProductId[prod.productId];
+      const openFull = prev?.totalFilled ?? 0;
+      const openEmpty = prev?.totalEmpty ?? 0;
+      const loadFull = plantInFullByProd[prod.productId] || 0;
+      const loadEmpty = plantOutEmptyByProd[prod.productId] || 0;
+      const dispFull = Math.max(0, openFull + loadFull - prod.totalFilled);
+      const dispEmpty = prod.isCylinder
+        ? Math.max(0, prod.totalEmpty - openEmpty + loadEmpty)
+        : 0;
+
+      return {
+        productName: prod.productName,
         openingFull: openFull,
         openingEmpty: openEmpty,
         loadFull,
@@ -1692,8 +1631,8 @@ export async function getMonthlyDaySheet(
         dispatchedEmpty: dispEmpty,
         ncQty: 0,
         tvQty: 0,
-        closingFull: Math.max(0, closingFull),
-        closingEmpty: Math.max(0, closingEmpty),
+        closingFull: prod.totalFilled,
+        closingEmpty: prod.totalEmpty,
       };
     });
 

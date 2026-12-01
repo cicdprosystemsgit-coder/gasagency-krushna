@@ -49,6 +49,9 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { useGodownGps } from "@/hooks/useGodownGps";
 import { GpsStatusBox, LocationStatusCard } from "@/components/ui/GpsStatusBox";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 /* ── Types ──────────────────────────────────────────────────────────────────── */
 
@@ -95,6 +98,12 @@ interface GodownClientProps {
   userRole?: string;
   cylinderTypes: Product[];
   selectedDate?: string;
+  liveGodownStocks?: Array<{
+    productId: string;
+    productName: string;
+    godownFilled: number;
+    godownEmpty: number;
+  }>;
 }
 
 /* â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -402,6 +411,12 @@ function AddTypeModal({
 }
 
 const EMPTY_GODOWN_RECORDS: GodownRecord[] = [];
+const EMPTY_LIVE_STOCKS: Array<{
+  productId: string;
+  productName: string;
+  godownFilled: number;
+  godownEmpty: number;
+}> = [];
 
 export function GodownClient({
   initialRecords,
@@ -413,6 +428,7 @@ export function GodownClient({
   userRole = "ADMIN",
   cylinderTypes,
   selectedDate,
+  liveGodownStocks = EMPTY_LIVE_STOCKS,
 }: GodownClientProps) {
   const [records, setRecords] = useState(initialRecords);
   const [deletedRecords, setDeletedRecords] = useState<GodownRecord[]>(initialDeletedRecords);
@@ -808,6 +824,140 @@ export function GodownClient({
   ).length;
   const pendingCount = records.filter((r) => r.status === "PENDING").length;
 
+  async function handleExportGodownPDF() {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Godown Plant Supply Trips & Live Stock Report",
+      subtitle: `Filter: ${statusFilter} (${filteredRecords.length} trips)`,
+      filename: `Godown_Supply_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Filled Received", value: pdfInt(totalFilled), tone: "info" },
+        { label: "Total Empty Returned", value: pdfInt(totalEmpty), tone: "warning" },
+        { label: "Today's Arrivals", value: pdfInt(todayCount), tone: "positive" },
+        { label: "Awaiting Review", value: pdfInt(pendingCount), tone: pendingCount > 0 ? "warning" : "neutral" },
+      ],
+      sections: [
+        ...(liveGodownStocks.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "1. Live Godown Stock in Hand",
+                head: [["Product", "Filled Cylinders", "Empty Cylinders", "Total Cylinders"]],
+                body: liveGodownStocks.map((st) => [
+                  st.productName,
+                  pdfInt(st.godownFilled),
+                  pdfInt(st.godownEmpty),
+                  pdfInt(st.godownFilled + st.godownEmpty),
+                ]),
+                foot: [[
+                  "TOTAL",
+                  pdfInt(liveGodownStocks.reduce((s, x) => s + x.godownFilled, 0)),
+                  pdfInt(liveGodownStocks.reduce((s, x) => s + x.godownEmpty, 0)),
+                  pdfInt(liveGodownStocks.reduce((s, x) => s + x.godownFilled + x.godownEmpty, 0)),
+                ]],
+                columnStyles: { 1: { halign: "right" as const }, 2: { halign: "right" as const }, 3: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+        {
+          kind: "table",
+          heading: "2. Supply Vehicle Arrivals & Returns Log",
+          head: [["Vehicle No", "Entry Date", "Exit Date", "ERV No", "Filled Recd", "Empty Ret.", "Items Breakdown", "Status", "Submitted By"]],
+          body: filteredRecords.map((r) => {
+            const exitDt = getExitDate(r);
+            const entrySummary = getEntryItems(r).map((it) => `${it.productName}:${it.qty}`).join(", ");
+            const exitSummary = getExitItems(r).map((it) => `${it.productName}:${it.qty}`).join(", ");
+            const breakdown = [entrySummary ? `In[${entrySummary}]` : "", exitSummary ? `Out[${exitSummary}]` : ""].filter(Boolean).join(" ") || "-";
+            return [
+              r.vehicleNo,
+              formatDateTime(r.entryDate),
+              exitDt ? formatDateTime(exitDt) : "In Godown",
+              r.ervNo || "-",
+              pdfInt(r.filledCylindersReceived),
+              pdfInt(r.emptyCylindersReturned),
+              breakdown,
+              r.status,
+              r.submittedBy.name,
+            ];
+          }),
+          foot: [[
+            "TOTAL",
+            "",
+            "",
+            "",
+            pdfInt(filteredRecords.reduce((s, r) => s + r.filledCylindersReceived, 0)),
+            pdfInt(filteredRecords.reduce((s, r) => s + r.emptyCylindersReturned, 0)),
+            "",
+            "",
+            "",
+          ]],
+          columnStyles: { 4: { halign: "right" }, 5: { halign: "right" } },
+        },
+      ],
+      signatures: ["Godown Keeper", "Manager Verification"],
+    });
+  }
+
+  async function handleExportGodownExcel() {
+    await exportSheetsToExcel(`Godown_Supply_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Supply Trips",
+        title: "Godown Supply Vehicle Log",
+        subtitle: `Filter: ${statusFilter}`,
+        orientation: "landscape",
+        columns: [
+          { header: "Vehicle No", key: "vehicleNo", type: "text" },
+          { header: "Entry Date", key: "entryDate", type: "text" },
+          { header: "Exit Date", key: "exitDate", type: "text" },
+          { header: "ERV No", key: "ervNo", type: "text" },
+          { header: "Filled Received", key: "filled", type: "int", sumTotal: true },
+          { header: "Empty Returned", key: "empty", type: "int", sumTotal: true },
+          { header: "Entry Items", key: "entryItems", type: "text", wrap: true, width: 28 },
+          { header: "Exit Items", key: "exitItems", type: "text", wrap: true, width: 28 },
+          { header: "Status", key: "status", type: "text" },
+          { header: "Submitted By", key: "submittedBy", type: "text" },
+        ],
+        rows: filteredRecords.map((r) => {
+          const exitDt = getExitDate(r);
+          return {
+            vehicleNo: r.vehicleNo,
+            entryDate: formatDateTime(r.entryDate),
+            exitDate: exitDt ? formatDateTime(exitDt) : "In Godown",
+            ervNo: r.ervNo ?? "",
+            filled: r.filledCylindersReceived,
+            empty: r.emptyCylindersReturned,
+            entryItems: getEntryItems(r).map((it) => `${it.productName}: ${it.qty}`).join(", "),
+            exitItems: getExitItems(r).map((it) => `${it.productName}: ${it.qty}`).join(", "),
+            status: r.status,
+            submittedBy: r.submittedBy.name,
+          };
+        }),
+      },
+      ...(liveGodownStocks.length > 0
+        ? [
+            {
+              name: "Live Godown Stock",
+              title: "Live Godown Cylinder Stock in Hand",
+              orientation: "portrait" as const,
+              columns: [
+                { header: "Product", key: "productName", type: "text" as const, width: 26 },
+                { header: "Filled Cylinders", key: "godownFilled", type: "int" as const, sumTotal: true },
+                { header: "Empty Cylinders", key: "godownEmpty", type: "int" as const, sumTotal: true },
+                { header: "Total", key: "total", type: "int" as const, sumTotal: true },
+              ],
+              rows: liveGodownStocks.map((st) => ({
+                ...st,
+                total: st.godownFilled + st.godownEmpty,
+              })),
+            },
+          ]
+        : []),
+    ]);
+  }
+
   return (
     <div className="space-y-6">
       {/* Stats */}
@@ -817,6 +967,47 @@ export function GodownClient({
         <StatsCard title="Today's Arrivals" value={todayCount} subtitle="Supply vehicles today" icon={<Truck className="w-5 h-5 text-green-600" />} color="green" />
         <StatsCard title="Awaiting Review" value={pendingCount} subtitle="Pending approvals" icon={<CheckCircle2 className="w-5 h-5 text-rose-600" />} color={pendingCount > 0 ? "orange" : "green"} />
       </div>
+
+      {/* Live Godown Cylinder Stock in Hand (Filled & Empty per Product) */}
+      {liveGodownStocks.length > 0 && (
+        <div className="p-4 rounded-xl border bg-white shadow-xs" style={{ borderColor: "var(--color-border)" }}>
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Live Godown Stock in Hand (Filled &amp; Empty Cylinders)
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Includes starting stock, approved plant arrivals/exits, deliveries, and vehicle loads
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                Total Filled: {liveGodownStocks.reduce((s, x) => s + x.godownFilled, 0)}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+                Total Empty: {liveGodownStocks.reduce((s, x) => s + x.godownEmpty, 0)}
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {liveGodownStocks.map((st) => (
+              <div key={st.productId} className="p-3 rounded-lg border border-slate-200 bg-slate-50/60">
+                <p className="text-xs font-bold text-slate-800 truncate mb-2" title={st.productName}>
+                  {st.productName}
+                </p>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-blue-700 font-semibold">
+                    Filled: <strong>{st.godownFilled}</strong>
+                  </span>
+                  <span className="text-amber-700 font-semibold">
+                    Empty: <strong>{st.godownEmpty}</strong>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Control Panel */}
       <div className="p-4 rounded-xl border flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center shadow-sm bg-white" style={{ borderColor: "var(--color-border)" }}>
@@ -865,7 +1056,8 @@ export function GodownClient({
             })}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <ExportActions onExportPDF={handleExportGodownPDF} onExportExcel={handleExportGodownExcel} />
           <button onClick={() => { setError(""); setModifyRecordId(null); setEntryVehicleNo(""); setEntryDate(new Date().toISOString().slice(0, 16)); setEntryNotes(""); setEntryErvNo(""); setEntryErvDate(""); if (products.length > 0) setEntryItems([newRow(products)]); entryGps.resetGps(); setEntryOpen(true); }} className="btn btn-primary py-2 px-4 shadow-sm">
             <LogIn className="w-4 h-4" /> Record Entry
           </button>

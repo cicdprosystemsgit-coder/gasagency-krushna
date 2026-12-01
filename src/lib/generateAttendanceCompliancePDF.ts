@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { openPdfBlobPreview } from "@/lib/export-preview-bridge";
+
 const MONTHS = [
   "January","February","March","April","May","June",
   "July","August","September","October","November","December",
@@ -201,5 +203,12 @@ export async function generateAttendanceCompliancePDF(data: CompliancePDFData): 
   t("This compliance document aggregates automated digital check-in records.", PW / 2, footerY + 8, { size:7, hex:"#9CA3AF", align:"center" });
 
   const safeName = `${MONTHS[data.month - 1]}_${data.year}_Attendance_Report`.replace(/\s+/g, "_");
-  doc.save(`${safeName}.pdf`);
+  const filename = `${safeName}.pdf`;
+  if (typeof window !== "undefined") {
+    const blob = doc.output("blob");
+    if (openPdfBlobPreview({ filename, title: `Attendance Compliance (${MONTHS[data.month - 1]} ${data.year})`, blob })) {
+      return;
+    }
+  }
+  doc.save(filename);
 }

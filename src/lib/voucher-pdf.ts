@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { openPdfBlobPreview } from "@/lib/export-preview-bridge";
 
 export function numberToWords(num: number): string {
   const a = [
@@ -164,6 +165,12 @@ export function generateVoucherPDF(data: VoucherData) {
   doc.line(114, sigY, 136, sigY);
   doc.text("Authorized Sign", 125, sigY + 4, { align: "center" });
 
-  // Save PDF
-  doc.save(`Voucher_${data.voucherNo}.pdf`);
+  const filename = `Voucher_${data.voucherNo}.pdf`;
+  if (typeof window !== "undefined") {
+    const blob = doc.output("blob");
+    if (openPdfBlobPreview({ filename, title: `Voucher #${data.voucherNo}`, blob })) {
+      return;
+    }
+  }
+  doc.save(filename);
 }

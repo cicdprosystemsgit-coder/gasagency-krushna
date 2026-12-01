@@ -12,6 +12,9 @@ import { ExpenseCategoriesClient } from "../expense-categories/ExpenseCategories
 import type { VehicleAgencyAsset } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Expense {
   id: string;
@@ -167,14 +170,77 @@ export function ExpensesClient({
               </span>
               <DateRangePicker dateFrom={dateFrom} dateTo={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
             </div>
-            {canEdit && (
-              <button
-                onClick={() => { setError(""); setExpenseModal(true); }}
-                className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition"
-              >
-                <Plus className="w-4 h-4" /> Add Expense
-              </button>
-            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <ExportActions
+                onExportPDF={async () => {
+                  const agency = await getClientAgencyHeader();
+                  const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Dates";
+                  const totalExp = filteredExpenses.reduce((a, e) => a + e.amount, 0);
+                  await buildPdfReport({
+                    agencyName: agency.name,
+                    agencySubtitle: agency.subtitle,
+                    title: "Operating Expenses Ledger",
+                    subtitle: `Period: ${period}`,
+                    filename: `Expenses_${new Date().toISOString().slice(0, 10)}.pdf`,
+                    orientation: "portrait",
+                    kpis: [
+                      { label: "Expense Entries", value: pdfInt(filteredExpenses.length), tone: "info" },
+                      { label: "Total Expenses", value: pdfCurrency(totalExp), tone: "negative" },
+                    ],
+                    sections: [
+                      {
+                        kind: "table",
+                        head: [["Date", "Description", "Category", "Added By", "Amount"]],
+                        body: filteredExpenses.map((e) => [
+                          formatDate(e.date),
+                          e.description,
+                          e.category,
+                          e.addedBy.name,
+                          pdfCurrency(e.amount),
+                        ]),
+                        foot: [["TOTAL", `${pdfInt(filteredExpenses.length)} entries`, "", "", pdfCurrency(totalExp)]],
+                        columnStyles: { 4: { halign: "right", fontStyle: "bold" } },
+                      },
+                    ],
+                    signatures: ["Accountant", "Manager Approval"],
+                  });
+                }}
+                onExportExcel={async () => {
+                  const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Dates";
+                  await exportSheetsToExcel(`Expenses_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+                    {
+                      name: "Expenses",
+                      title: "Operating Expenses Ledger",
+                      subtitle: `Period: ${period}`,
+                      orientation: "landscape",
+                      columns: [
+                        { header: "Date", key: "date", type: "date" },
+                        { header: "Description", key: "description", type: "text", wrap: true, width: 34 },
+                        { header: "Category", key: "category", type: "text" },
+                        { header: "Added By", key: "addedBy", type: "text" },
+                        { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+                      ],
+                      rows: filteredExpenses.map((e) => ({
+                        date: formatDate(e.date),
+                        description: e.description,
+                        category: e.category,
+                        addedBy: e.addedBy.name,
+                        amount: e.amount,
+                      })),
+                    },
+                  ]);
+                }}
+                disabled={filteredExpenses.length === 0}
+              />
+              {canEdit && (
+                <button
+                  onClick={() => { setError(""); setExpenseModal(true); }}
+                  className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition"
+                >
+                  <Plus className="w-4 h-4" /> Add Expense
+                </button>
+              )}
+            </div>
           </div>
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
             {/* MOBILE STACKED CARDS (<768px) */}

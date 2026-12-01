@@ -32,6 +32,9 @@ import {
   getOvertimeReport
 } from "@/app/actions/attendance";
 import { generateAttendanceCompliancePDF } from "@/lib/generateAttendanceCompliancePDF";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { formatDate } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
@@ -368,54 +371,159 @@ export function AttendancePageClient({
     });
   };
 
-  const downloadCSV = (data: any[], headers: string[], filename: string) => {
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [
-        headers.join(","),
-        ...data.map((row) =>
-          Object.values(row)
-            .map((val) => `"${String(val).replace(/"/g, '""')}"`)
-            .join(",")
-        ),
-      ].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownloadComplianceExcel = async () => {
+    const selectedMonthRecords = monthAttendance.filter((r: any) => {
+      const d = new Date(r.date);
+      return d.getMonth() + 1 === complianceMonth && d.getFullYear() === complianceYear;
+    });
+
+    const rows = employees.map((emp) => {
+      const empRecords = selectedMonthRecords.filter((r: any) => r.employeeId === emp.id);
+      const present = empRecords.filter((r: any) => r.status === "PRESENT").length;
+      const absent = empRecords.filter((r: any) => r.status === "ABSENT").length;
+      const halfDay = empRecords.filter((r: any) => r.status === "HALF_DAY").length;
+      const leave = empRecords.filter((r: any) => r.status === "ON_LEAVE").length;
+      const totalDays = empRecords.length || 1;
+      const rate = Number((((present + halfDay * 0.5) / totalDays) * 100).toFixed(1));
+      return {
+        employeeName: emp.name,
+        role: emp.role.replace(/_/g, " "),
+        present,
+        absent,
+        halfDay,
+        leave,
+        rate,
+      };
+    });
+
+    await exportSheetsToExcel(`Attendance_Compliance_${complianceMonth}_${complianceYear}.xlsx`, [
+      {
+        name: "Attendance Muster",
+        title: `Monthly Attendance Compliance (${complianceMonth}/${complianceYear})`,
+        orientation: "landscape",
+        columns: [
+          { header: "Employee", key: "employeeName", type: "text", width: 24 },
+          { header: "Role", key: "role", type: "text" },
+          { header: "Present", key: "present", type: "int", sumTotal: true },
+          { header: "Absent", key: "absent", type: "int", sumTotal: true },
+          { header: "Half Day", key: "halfDay", type: "int", sumTotal: true },
+          { header: "Leave", key: "leave", type: "int", sumTotal: true },
+          { header: "Attendance Rate (%)", key: "rate", type: "percent" },
+        ],
+        rows,
+      },
+    ]);
   };
 
-  const exportLateEarlyCSV = () => {
+  const exportLateEarlyPDF = async () => {
     if (lateEarlyData.length === 0) return;
-    const headers = ["Employee", "Date", "Shift Start", "Shift End", "Punch In", "Punch Out", "Late Min", "Early Min"];
-    const formatted = lateEarlyData.map((d) => ({
-      name: d.employeeName,
-      date: d.date,
-      start: d.shiftStart,
-      end: d.shiftEnd,
-      in: d.punchIn,
-      out: d.punchOut,
-      late: d.lateMinutes,
-      early: d.earlyMinutes,
-    }));
-    downloadCSV(formatted, headers, `Late_Early_Report_${reportStartDate}_to_${reportEndDate}.csv`);
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Late Arrival & Early Departure Report",
+      subtitle: `Period: ${reportStartDate} to ${reportEndDate}`,
+      filename: `Late_Early_Report_${reportStartDate}_to_${reportEndDate}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Records", value: pdfInt(lateEarlyData.length), tone: "info" },
+        { label: "Total Late Mins", value: pdfInt(lateEarlyData.reduce((s, d) => s + d.lateMinutes, 0)), tone: "negative" },
+        { label: "Total Early Mins", value: pdfInt(lateEarlyData.reduce((s, d) => s + d.earlyMinutes, 0)), tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Employee", "Date", "Shift Start", "Shift End", "Punch In", "Punch Out", "Late (Min)", "Early (Min)"]],
+          body: lateEarlyData.map((d) => [
+            d.employeeName,
+            d.date,
+            d.shiftStart,
+            d.shiftEnd,
+            d.punchIn,
+            d.punchOut,
+            pdfInt(d.lateMinutes),
+            pdfInt(d.earlyMinutes),
+          ]),
+          columnStyles: { 6: { halign: "right" }, 7: { halign: "right" } },
+        },
+      ],
+    });
   };
 
-  const exportOvertimeCSV = () => {
+  const exportLateEarlyExcel = async () => {
+    if (lateEarlyData.length === 0) return;
+    await exportSheetsToExcel(`Late_Early_Report_${reportStartDate}_to_${reportEndDate}.xlsx`, [
+      {
+        name: "Late & Early",
+        title: "Late Arrival & Early Departure Report",
+        subtitle: `Period: ${reportStartDate} to ${reportEndDate}`,
+        orientation: "landscape",
+        columns: [
+          { header: "Employee", key: "employeeName", type: "text", width: 22 },
+          { header: "Date", key: "date", type: "text" },
+          { header: "Shift Start", key: "shiftStart", type: "text" },
+          { header: "Shift End", key: "shiftEnd", type: "text" },
+          { header: "Punch In", key: "punchIn", type: "text" },
+          { header: "Punch Out", key: "punchOut", type: "text" },
+          { header: "Late (Min)", key: "lateMinutes", type: "int", sumTotal: true },
+          { header: "Early (Min)", key: "earlyMinutes", type: "int", sumTotal: true },
+        ],
+        rows: lateEarlyData,
+      },
+    ]);
+  };
+
+  const exportOvertimePDF = async () => {
     if (overtimeData.length === 0) return;
-    const headers = ["Employee", "Date", "Regular Hrs", "Overtime Min", "Overtime Hrs", "Total Hrs"];
-    const formatted = overtimeData.map((d) => ({
-      name: d.employeeName,
-      date: d.date,
-      reg: d.regularHours,
-      otMin: d.overtimeMinutes,
-      otHrs: d.overtimeHours,
-      tot: d.totalHours,
-    }));
-    downloadCSV(formatted, headers, `Overtime_Report_${overtimeMonth}_${overtimeYear}.csv`);
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Employee Overtime Report",
+      subtitle: `Period: ${overtimeMonth}/${overtimeYear}`,
+      filename: `Overtime_Report_${overtimeMonth}_${overtimeYear}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Records", value: pdfInt(overtimeData.length), tone: "info" },
+        { label: "Total OT Hours", value: overtimeData.reduce((s, d) => s + Number(d.overtimeHours || 0), 0).toFixed(1), tone: "positive" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Employee", "Date", "Regular Hrs", "Overtime (Min)", "Overtime Hrs", "Total Hrs"]],
+          body: overtimeData.map((d) => [
+            d.employeeName,
+            d.date,
+            String(d.regularHours),
+            pdfInt(d.overtimeMinutes),
+            String(d.overtimeHours),
+            String(d.totalHours),
+          ]),
+          columnStyles: { 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right", fontStyle: "bold" }, 5: { halign: "right" } },
+        },
+      ],
+    });
+  };
+
+  const exportOvertimeExcel = async () => {
+    if (overtimeData.length === 0) return;
+    await exportSheetsToExcel(`Overtime_Report_${overtimeMonth}_${overtimeYear}.xlsx`, [
+      {
+        name: "Overtime",
+        title: "Employee Overtime Report",
+        subtitle: `Period: ${overtimeMonth}/${overtimeYear}`,
+        orientation: "landscape",
+        columns: [
+          { header: "Employee", key: "employeeName", type: "text", width: 22 },
+          { header: "Date", key: "date", type: "text" },
+          { header: "Regular Hrs", key: "regularHours", type: "number", sumTotal: true },
+          { header: "Overtime (Min)", key: "overtimeMinutes", type: "int", sumTotal: true },
+          { header: "Overtime Hrs", key: "overtimeHours", type: "number", sumTotal: true },
+          { header: "Total Hrs", key: "totalHours", type: "number", sumTotal: true },
+        ],
+        rows: overtimeData,
+      },
+    ]);
   };
 
   const getEmployeeStreakInfo = (employeeId: string) => {
@@ -1172,12 +1280,20 @@ export function AttendancePageClient({
                   </select>
                 </div>
               </div>
-              <button
-                onClick={handleDownloadCompliance}
-                className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
-              >
-                <Download className="w-4 h-4" /> Download PDF Report
-              </button>
+              <div className="space-y-2">
+                <button
+                  onClick={handleDownloadCompliance}
+                  className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                >
+                  <Download className="w-4 h-4" /> Download Compliance PDF
+                </button>
+                <button
+                  onClick={handleDownloadComplianceExcel}
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                >
+                  <FileSpreadsheet className="w-4 h-4" /> Download Compliance Excel
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1206,12 +1322,10 @@ export function AttendancePageClient({
                         Date range: {reportStartDate} to {reportEndDate}
                       </p>
                     </div>
-                    <button
-                      onClick={exportLateEarlyCSV}
-                      className="px-3 py-1.5 border border-zinc-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:bg-zinc-50 transition"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Export CSV
-                    </button>
+                    <ExportActions
+                      onExportPDF={exportLateEarlyPDF}
+                      onExportExcel={exportLateEarlyExcel}
+                    />
                   </div>
 
                   {/* Mobile Vertical Cards (< 768px) */}
@@ -1275,12 +1389,10 @@ export function AttendancePageClient({
                         Period: {new Date(0, overtimeMonth - 1).toLocaleString("en", { month: "long" })} {overtimeYear}
                       </p>
                     </div>
-                    <button
-                      onClick={exportOvertimeCSV}
-                      className="px-3 py-1.5 border border-zinc-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:bg-zinc-50 transition"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Export CSV
-                    </button>
+                    <ExportActions
+                      onExportPDF={exportOvertimePDF}
+                      onExportExcel={exportOvertimeExcel}
+                    />
                   </div>
 
                   {/* Mobile Vertical Cards (< 768px) */}

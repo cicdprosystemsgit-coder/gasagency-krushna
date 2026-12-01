@@ -30,6 +30,9 @@ import {
 import { createCommercialSale, deleteCommercialSale } from "@/app/actions/commercial-sales";
 import type { Customer, Product } from "@/generated/prisma";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Sale {
   id: string;
@@ -362,120 +365,184 @@ export function CommercialSalesClient({
     return mapped.reverse();
   }, [filteredCylDeliveries]);
 
-  // PDF Export logic for Customer Cylinders Statement
+  // PDF Export logic for Customer Cylinders Statement (opens Preview & Customization Studio)
   async function handleExportCylinderPDF() {
     if (!selectedCylCustomer) return;
-    try {
-      const { jsPDF } = await import("jspdf");
-      const { default: autoTable } = await import("jspdf-autotable");
-
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const width = doc.internal.pageSize.width;
-
-      // Header Brand
-      doc.setFillColor(15, 23, 42); // Dark slate
-      doc.rect(0, 0, width, 35, "F");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(18);
-      doc.setTextColor(255, 255, 255);
-      doc.text("CUSTOMER CYLINDER STATEMENT", 14, 15);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(156, 163, 175);
-      doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, 22);
-
-      // Customer Info Panel
-      doc.setFillColor(248, 250, 252);
-      doc.rect(14, 42, width - 28, 25, "F");
-      doc.setDrawColor(226, 232, 240);
-      doc.rect(14, 42, width - 28, 25, "S");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
-      doc.setTextColor(15, 23, 42);
-      doc.text(selectedCylCustomer.name, 18, 48);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.setTextColor(71, 85, 105);
-      doc.text(`Consumer No: ${selectedCylCustomer.customerCode ?? "N/A"}`, 18, 54);
-      doc.text(`Mobile: ${selectedCylCustomer.phone}`, 18, 60);
-
-      doc.text(`Address: ${selectedCylCustomer.address ?? "No address recorded"}`, 100, 48);
-      doc.text(`Type: ${selectedCylCustomer.type}`, 100, 54);
-
-      // Summary Stats
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(15, 23, 42);
-      doc.text("CYLINDER SUMMARY", 14, 76);
-
-      const statsHeaders = [["Total Refills Delivered", "Total Empty Returned", "Pending Empty Liability"]];
-      const statsRows = [
-        [
-          String(selectedCylStats.delivered) + " pcs",
-          String(selectedCylStats.returned) + " pcs",
-          String(selectedCylStats.pending) + " pcs",
-        ],
-      ];
-
-      autoTable(doc, {
-        startY: 80,
-        head: statsHeaders,
-        body: statsRows,
-        theme: "striped",
-        headStyles: { fillColor: [79, 70, 229], fontSize: 9 }, // Indigo
-        bodyStyles: { fontSize: 9.5, fontStyle: "bold" },
-        styles: { cellPadding: 3 },
-      });
-
-      // Ledger Entries
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(15, 23, 42);
-      doc.text("DELIVERY LOG", 14, 104);
-
-      const tableHeaders = [
-        [
-          "Date",
-          "Product",
-          "Delivered Qty",
-          "Returned Qty",
-          "Pending Change",
-          "Delivery Boy",
-          "Status/Notes",
-        ],
-      ];
-
-      const pdfTableRows = [...deliveriesWithRunningBalance].map((d) => [
-        new Date(d.date).toLocaleDateString("en-IN"),
-        d.product?.name ?? "Cylinder",
-        String(d.deliveredQty),
-        String(d.returnedQty),
-        String(d.deliveredQty - d.returnedQty),
-        d.deliveredBy?.name ?? "—",
-        d.notes || d.status || "DELIVERED",
-      ]);
-
-      autoTable(doc, {
-        startY: 108,
-        head: tableHeaders,
-        body: pdfTableRows,
-        theme: "grid",
-        headStyles: { fillColor: [15, 23, 42], fontSize: 9 },
-        bodyStyles: { fontSize: 8.5 },
-        styles: { cellPadding: 2.5 },
-        columnStyles: {
-          2: { halign: "center" },
-          3: { halign: "center" },
-          4: { halign: "center" },
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Customer Cylinder Statement - ${selectedCylCustomer.name}`,
+      subtitle: `Consumer No: ${selectedCylCustomer.customerCode ?? "N/A"} | Phone: ${selectedCylCustomer.phone}`,
+      filename: `cylinders_${selectedCylCustomer.name.replace(/\s+/g, "_")}.pdf`,
+      orientation: "portrait",
+      accentColor: [79, 70, 229],
+      kpis: [
+        { label: "Total Refills Delivered", value: `${selectedCylStats.delivered} pcs`, tone: "info" },
+        { label: "Total Empty Returned", value: `${selectedCylStats.returned} pcs`, tone: "positive" },
+        { label: "Pending Liability", value: `${selectedCylStats.pending} pcs`, tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "keyValue",
+          heading: "Customer Details",
+          pairs: [
+            { label: "Customer Name", value: selectedCylCustomer.name },
+            { label: "Type", value: selectedCylCustomer.type },
+            { label: "Consumer Code", value: selectedCylCustomer.customerCode ?? "N/A" },
+            { label: "Phone", value: selectedCylCustomer.phone },
+            { label: "Address", value: selectedCylCustomer.address ?? "No address recorded" },
+          ],
+          columns: 2,
         },
-      });
+        {
+          kind: "table",
+          heading: "Cylinder Delivery & Return Log",
+          head: [["Date", "Product", "Delivered", "Returned", "Pending Change", "Delivery Boy", "Status/Notes"]],
+          body: [...deliveriesWithRunningBalance].map((d) => [
+            new Date(d.date).toLocaleDateString("en-IN"),
+            d.product?.name ?? "Cylinder",
+            pdfInt(d.deliveredQty),
+            pdfInt(d.returnedQty),
+            pdfInt(d.deliveredQty - d.returnedQty),
+            d.deliveredBy?.name ?? "-",
+            d.notes || d.status || "DELIVERED",
+          ]),
+          foot: [[
+            "TOTAL",
+            "",
+            pdfInt(selectedCylStats.delivered),
+            pdfInt(selectedCylStats.returned),
+            pdfInt(selectedCylStats.pending),
+            "",
+            "",
+          ]],
+          columnStyles: {
+            2: { halign: "right" },
+            3: { halign: "right" },
+            4: { halign: "right", fontStyle: "bold" },
+          },
+        },
+      ],
+      signatures: ["Customer Sign", "Authorized Signatory"],
+    });
+  }
 
-      doc.save(`cylinders_${selectedCylCustomer.name.replace(/\s+/g, "_")}.pdf`);
-    } catch (err) {
-      console.error("PDF export failed:", err);
-    }
+  async function handleExportCylinderExcel() {
+    if (!selectedCylCustomer) return;
+    await exportSheetsToExcel(`Cylinders_${selectedCylCustomer.name.replace(/\s+/g, "_")}.xlsx`, [
+      {
+        name: "Cylinder Statement",
+        title: `Customer Cylinder Statement - ${selectedCylCustomer.name}`,
+        subtitle: `Phone: ${selectedCylCustomer.phone} | Code: ${selectedCylCustomer.customerCode ?? "N/A"}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Refills Delivered", value: selectedCylStats.delivered, type: "int" },
+          { label: "Empty Returned", value: selectedCylStats.returned, type: "int" },
+          { label: "Pending Liability", value: selectedCylStats.pending, type: "int" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Product", key: "product", type: "text" },
+          { header: "Delivered Qty", key: "deliveredQty", type: "int", sumTotal: true },
+          { header: "Returned Qty", key: "returnedQty", type: "int", sumTotal: true },
+          { header: "Pending Change", key: "pendingChange", type: "int", sumTotal: true },
+          { header: "Delivery Boy", key: "deliveredBy", type: "text" },
+          { header: "Status / Notes", key: "notes", type: "text", wrap: true, width: 28 },
+        ],
+        rows: deliveriesWithRunningBalance.map((d) => ({
+          date: new Date(d.date).toLocaleDateString("en-IN"),
+          product: d.product?.name ?? "Cylinder",
+          deliveredQty: d.deliveredQty,
+          returnedQty: d.returnedQty,
+          pendingChange: d.deliveredQty - d.returnedQty,
+          deliveredBy: d.deliveredBy?.name ?? "",
+          notes: d.notes || d.status || "DELIVERED",
+        })),
+      },
+    ]);
+  }
+
+  async function handleExportCommercialSalesPDF() {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Commercial Sales Ledger",
+      subtitle: `Date: ${formatDate(selectedDate)} (${filteredSales.length} sales)`,
+      filename: `Commercial_Sales_${selectedDate}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Sales", value: pdfInt(filteredSales.length), tone: "info" },
+        { label: "Total Amount", value: pdfCurrency(filteredSales.reduce((s: number, x: any) => s + x.amount, 0)), tone: "neutral" },
+        { label: "Cash Collected", value: pdfCurrency(filteredSales.reduce((s: number, x: any) => s + x.cashCollected, 0)), tone: "positive" },
+        { label: "New Udhari", value: pdfCurrency(filteredSales.reduce((s: number, x: any) => s + x.udhariNew, 0)), tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Customer", "Product", "Qty", "Rate", "Amount", "Cash", "New Udhari", "Balance", "Channel / Boy"]],
+          body: filteredSales.map((s: any) => [
+            s.customer.name,
+            s.product.name,
+            pdfInt(s.qty),
+            pdfCurrency(s.rate),
+            pdfCurrency(s.amount),
+            pdfCurrency(s.cashCollected),
+            pdfCurrency(s.udhariNew),
+            pdfCurrency(s.balance),
+            s.isOfficeSale ? "Office Invoice" : s.deliveredBy?.name || "Delivery",
+          ]),
+          foot: [[
+            "TOTAL",
+            "",
+            pdfInt(filteredSales.reduce((sum: number, s: any) => sum + s.qty, 0)),
+            "",
+            pdfCurrency(filteredSales.reduce((sum: number, s: any) => sum + s.amount, 0)),
+            pdfCurrency(filteredSales.reduce((sum: number, s: any) => sum + s.cashCollected, 0)),
+            pdfCurrency(filteredSales.reduce((sum: number, s: any) => sum + s.udhariNew, 0)),
+            pdfCurrency(filteredSales.reduce((sum: number, s: any) => sum + s.balance, 0)),
+            "",
+          ]],
+          columnStyles: {
+            2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right", fontStyle: "bold" },
+            5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" },
+          },
+        },
+      ],
+    });
+  }
+
+  async function handleExportCommercialSalesExcel() {
+    await exportSheetsToExcel(`Commercial_Sales_${selectedDate}.xlsx`, [
+      {
+        name: "Commercial Sales",
+        title: `Commercial Sales Ledger - ${formatDate(selectedDate)}`,
+        orientation: "landscape",
+        columns: [
+          { header: "Customer", key: "customer", type: "text", width: 24 },
+          { header: "Product", key: "product", type: "text", width: 22 },
+          { header: "Qty", key: "qty", type: "int", sumTotal: true },
+          { header: "Rate", key: "rate", type: "currency" },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+          { header: "Cash Collected", key: "cash", type: "currency", sumTotal: true },
+          { header: "New Udhari", key: "udhari", type: "currency", sumTotal: true },
+          { header: "Balance", key: "balance", type: "currency", sumTotal: true },
+          { header: "Channel / Delivery Boy", key: "channel", type: "text" },
+        ],
+        rows: filteredSales.map((s: any) => ({
+          customer: s.customer.name,
+          product: s.product.name,
+          qty: s.qty,
+          rate: s.rate,
+          amount: s.amount,
+          cash: s.cashCollected,
+          udhari: s.udhariNew,
+          balance: s.balance,
+          channel: s.isOfficeSale ? "Office Invoice" : s.deliveredBy?.name || "Delivery",
+        })),
+      },
+    ]);
   }
 
   return (
@@ -545,10 +612,15 @@ export function CommercialSalesClient({
 
           {/* Sales Table / Cards */}
           <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition duration-300">
-            <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/20">
+            <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/20 flex items-center justify-between flex-wrap gap-3">
               <h3 className="font-extrabold text-slate-800 text-base tracking-tight">
                 Sales Ledger Statement — {formatDate(selectedDate)}
               </h3>
+              <ExportActions
+                onExportPDF={handleExportCommercialSalesPDF}
+                onExportExcel={handleExportCommercialSalesExcel}
+                disabled={filteredSales.length === 0}
+              />
             </div>
 
             {/* MOBILE STACKED CARDS (<768px) */}
@@ -893,13 +965,12 @@ export function CommercialSalesClient({
                         </div>
                       </div>
                     </div>
-                    <button
-                      onClick={handleExportCylinderPDF}
-                      className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm hover:shadow transition-all active:scale-95 duration-150 self-stretch sm:self-auto justify-center"
-                    >
-                      <Download className="w-4 h-4 text-slate-500" />
-                      Cylinder Statement PDF
-                    </button>
+                    <ExportActions
+                      onExportPDF={handleExportCylinderPDF}
+                      onExportExcel={handleExportCylinderExcel}
+                      pdfLabel="Cylinder Statement PDF"
+                      excelLabel="Statement Excel"
+                    />
                   </div>
 
                   {/* Summary row for this specific customer */}

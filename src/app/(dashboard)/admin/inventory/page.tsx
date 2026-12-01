@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Boxes, Package } from "lucide-react";
 import { InventoryClient } from "./InventoryClient";
 import { OfficeInventorySection } from "@/components/ui/OfficeInventorySection";
-import { naturalSortCompare } from "@/lib/utils";
+import { getAgencyLiveStockSummary, sortCatalogProducts } from "@/lib/stock-accounting";
 
 export default async function InventoryPage() {
   const session = await getSessionWithFeatures();
@@ -18,7 +18,7 @@ export default async function InventoryPage() {
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  const [products, deletedProducts, allGodownMovements, latestStockRecords, deliveries, commercialSales] = await Promise.all([
+  const [rawProducts, deletedProducts, allGodownMovements, liveStockSummary, deliveries, commercialSales] = await Promise.all([
     prisma.product.findMany({
       where: { agencyId: session.agencyId!, isActive: true, isDeleted: false },
       include: {
@@ -69,10 +69,7 @@ export default async function InventoryPage() {
         recordedBy: { select: { name: true } },
       },
     }),
-    prisma.stockRecord.findMany({
-      where: { agencyId: session.agencyId! },
-      orderBy: { date: "desc" },
-    }),
+    getAgencyLiveStockSummary(session.agencyId!),
     prisma.deliveryRecord.findMany({
       where: { agencyId: session.agencyId!, date: { gte: startOfMonth } },
       select: {
@@ -93,42 +90,17 @@ export default async function InventoryPage() {
     }),
   ]);
 
-  // Natural sorting: 0 to 9 numerical sequence first, then A to Z
-  // If user has customized order via drag & drop (non-zero sortOrder), respect sortOrder
-  const hasCustomSort = products.some((p) => (p as any).sortOrder !== 0);
-  if (!hasCustomSort) {
-    products.sort((a, b) => naturalSortCompare(a.name, b.name));
-  } else {
-    products.sort((a, b) => ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0) || naturalSortCompare(a.name, b.name));
-  }
+  const products = sortCatalogProducts(rawProducts);
 
   const godownMovements = allGodownMovements.filter(gm => gm.product && !gm.product.isCylinder);
-
-  // Map of product ID -> latest stock record closingStock
-  const latestStockMap = new Map<string, number>();
-  latestStockRecords.forEach((sr) => {
-    if (!latestStockMap.has(sr.productId)) {
-      latestStockMap.set(sr.productId, sr.closingStock);
-    }
-  });
-
-  // Calculate Godown stock levels
-  const godownStockMap = new Map<string, number>();
-  allGodownMovements.forEach((gm) => {
-    const cur = godownStockMap.get(gm.productId) ?? 0;
-    if (gm.moveType === "RECEIVED") {
-      godownStockMap.set(gm.productId, cur + gm.qty);
-    } else {
-      godownStockMap.set(gm.productId, Math.max(0, cur - gm.qty));
-    }
-  });
 
   // Catalog valuations
   let catalogCostValue = 0;
   let catalogSaleValue = 0;
 
-  // Godown valuations
+  // Godown valuations (filled stock only; empty cylinders tracked separately)
   let godownStockTotal = 0;
+  let godownEmptyTotal = 0;
   let godownStockCost = 0;
   let godownStockSale = 0;
 
@@ -138,14 +110,17 @@ export default async function InventoryPage() {
   let officeStockSale = 0;
 
   const stockValuationList = products.map((p) => {
-    const officeStock = latestStockMap.get(p.id) ?? 0;
-    const godownStock = godownStockMap.get(p.id) ?? 0;
+    const live = liveStockSummary.byProductId[p.id];
+    const officeStock = live?.officeStock ?? 0;
+    const godownStock = live?.godownFilled ?? 0;
+    const godownEmpty = live?.godownEmpty ?? 0;
     const totalStock = officeStock + godownStock;
 
     catalogCostValue += p.unitCost;
     catalogSaleValue += p.saleRate;
 
     godownStockTotal += godownStock;
+    godownEmptyTotal += godownEmpty;
     godownStockCost += godownStock * p.unitCost;
     godownStockSale += godownStock * p.saleRate;
 
@@ -156,10 +131,12 @@ export default async function InventoryPage() {
     return {
       productId: p.id,
       productName: p.name,
+      isCylinder: p.isCylinder,
       unitCost: p.unitCost,
       saleRate: p.saleRate,
       officeStock,
       godownStock,
+      godownEmpty,
       officeCostValuation: officeStock * p.unitCost,
       godownCostValuation: godownStock * p.unitCost,
       totalStock,
@@ -222,6 +199,7 @@ export default async function InventoryPage() {
     catalogSaleValue,
 
     godownStockTotal,
+    godownEmptyTotal,
     godownStockCost,
     godownStockSale,
 

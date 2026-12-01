@@ -28,6 +28,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { exportStockRegisterPDF, exportStockRegisterExcel } from "@/lib/exports/stock-export";
 import {
   saveDailyStockAudit,
   updateAgencyStockLimits,
@@ -328,6 +330,33 @@ export function StockRegisterClient({
             </button>
           )}
 
+          <ExportActions
+            onExportPDF={() =>
+              exportStockRegisterPDF({
+                selectedDate,
+                categories,
+                staffBalances,
+                expenses,
+                deliveryBoyUdhariList,
+                cashNotes,
+                cashTotal,
+                physicalCounts,
+              })
+            }
+            onExportExcel={() =>
+              exportStockRegisterExcel({
+                selectedDate,
+                categories,
+                staffBalances,
+                expenses,
+                deliveryBoyUdhariList,
+                cashNotes,
+                cashTotal,
+                physicalCounts,
+              })
+            }
+          />
+
           <button
             onClick={handleSaveAudit}
             disabled={isPending}
@@ -497,10 +526,10 @@ export function StockRegisterClient({
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Opening</p><p className="font-semibold">{c.openingFull} Full / {c.openingEmpty} MT</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Plant Load</p><p className="font-semibold text-emerald-700">+{c.loadReceivedFull} Full / {c.loadReceivedEmpty} MT</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Opening</p><p className="font-semibold">{c.openingFull} Full{c.isCylinder ? ` / ${c.openingEmpty} MT` : ""}</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Plant Inward</p><p className="font-semibold text-emerald-700">+{c.loadReceivedFull} Full{c.isCylinder && c.loadReceivedEmpty > 0 ? ` / -${c.loadReceivedEmpty} MT out` : ""}</p></div>
                     <div><p className="text-[10px] text-zinc-400">Delivered</p><p className="font-semibold text-rose-600">-{c.deliveredQty} Full</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Empties Ret.</p><p className="font-semibold text-blue-600">+{c.emptiesReceived} MT</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Empties Ret.</p><p className="font-semibold text-blue-600">{c.isCylinder ? `+${c.emptiesReceived} MT` : "—"}</p></div>
                   </div>
                 </div>
               ))}
@@ -542,14 +571,14 @@ export function StockRegisterClient({
                         <td className="px-3 py-2 text-center font-bold text-blue-700 border-l border-zinc-200">
                           {c.openingFull}
                         </td>
-                        <td className="px-3 py-2 text-center text-zinc-600">
-                          {c.openingEmpty}
+                        <td className="px-3 py-2 text-center font-semibold text-zinc-600">
+                          {c.isCylinder ? c.openingEmpty : "—"}
                         </td>
                       </Fragment>
                     ))}
                   </tr>
 
-                  {/* Row 2: Truck Load Received */}
+                  {/* Row 2: Truck Load Received (Filled Inward) */}
                   <tr className="hover:bg-zinc-50/80 bg-emerald-50/30">
                     <td className="px-4 py-3 font-semibold text-emerald-800 flex items-center gap-1.5">
                       <Truck className="w-3.5 h-3.5 text-emerald-600" />
@@ -560,8 +589,8 @@ export function StockRegisterClient({
                         <td className="px-3 py-2 text-center font-bold text-emerald-700 border-l border-zinc-200">
                           +{c.loadReceivedFull}
                         </td>
-                        <td className="px-3 py-2 text-center text-zinc-600">
-                          {c.loadReceivedEmpty}
+                        <td className="px-3 py-2 text-center text-zinc-400">
+                          —
                         </td>
                       </Fragment>
                     ))}
@@ -602,7 +631,7 @@ export function StockRegisterClient({
                     ))}
                   </tr>
 
-                  {/* Row 5: Empties Returned */}
+                  {/* Row 5: Empties Received */}
                   <tr className="hover:bg-zinc-50/80 bg-blue-50/20">
                     <td className="px-4 py-3 font-semibold text-blue-900 flex items-center gap-1.5">
                       <ArrowDownLeft className="w-3.5 h-3.5 text-blue-600" />
@@ -614,7 +643,25 @@ export function StockRegisterClient({
                           —
                         </td>
                         <td className="px-3 py-2 text-center font-bold text-blue-700">
-                          +{c.emptiesReceived}
+                          {c.isCylinder ? `+${c.emptiesReceived}` : "—"}
+                        </td>
+                      </Fragment>
+                    ))}
+                  </tr>
+
+                  {/* Row 5b: Empties Returned to Oil Company Plant */}
+                  <tr className="hover:bg-zinc-50/80 bg-amber-50/25">
+                    <td className="px-4 py-3 font-semibold text-amber-900 flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-amber-600" />
+                      Empties Returned to Plant (प्लांटला परत खाली)
+                    </td>
+                    {categories.map((c) => (
+                      <Fragment key={`plant-ret-${c.categoryKey}`}>
+                        <td className="px-3 py-2 text-center text-zinc-400 border-l border-zinc-200">
+                          —
+                        </td>
+                        <td className="px-3 py-2 text-center font-bold text-amber-700">
+                          {c.isCylinder ? `-${c.loadReceivedEmpty}` : "—"}
                         </td>
                       </Fragment>
                     ))}
@@ -631,7 +678,7 @@ export function StockRegisterClient({
                           {c.closingFull}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-800 font-extrabold text-[13px]">
-                          {c.closingEmpty}
+                          {c.isCylinder ? c.closingEmpty : "—"}
                         </td>
                       </Fragment>
                     ))}
@@ -663,20 +710,24 @@ export function StockRegisterClient({
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
-                            <input
-                              type="number"
-                              min="0"
-                              placeholder={String(c.closingEmpty)}
-                              value={cur.empty}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPhysicalCounts((prev) => ({
-                                  ...prev,
-                                  [c.categoryKey]: { ...(prev[c.categoryKey] || { full: "" }), empty: val },
-                                }));
-                              }}
-                              className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 rounded bg-white text-zinc-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                            />
+                            {c.isCylinder ? (
+                              <input
+                                type="number"
+                                min="0"
+                                placeholder={String(c.closingEmpty)}
+                                value={cur.empty}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPhysicalCounts((prev) => ({
+                                    ...prev,
+                                    [c.categoryKey]: { ...(prev[c.categoryKey] || { full: "" }), empty: val },
+                                  }));
+                                }}
+                                className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 rounded bg-white text-zinc-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              />
+                            ) : (
+                              <span className="text-zinc-400">—</span>
+                            )}
                           </td>
                         </Fragment>
                       );
@@ -691,7 +742,7 @@ export function StockRegisterClient({
                     {categories.map((c) => {
                       const phys = physicalCounts[c.categoryKey];
                       const diffFull = phys?.full ? parseInt(phys.full, 10) - c.closingFull : 0;
-                      const diffEmpty = phys?.empty ? parseInt(phys.empty, 10) - c.closingEmpty : 0;
+                      const diffEmpty = c.isCylinder && phys?.empty ? parseInt(phys.empty, 10) - c.closingEmpty : 0;
                       return (
                         <Fragment key={`diff-${c.categoryKey}`}>
                           <td
@@ -703,10 +754,16 @@ export function StockRegisterClient({
                           </td>
                           <td
                             className={`px-3 py-2 text-center ${
-                              diffEmpty < 0 ? "text-rose-600" : diffEmpty > 0 ? "text-emerald-600" : "text-zinc-400"
+                              !c.isCylinder
+                                ? "text-zinc-400"
+                                : diffEmpty < 0
+                                  ? "text-rose-600"
+                                  : diffEmpty > 0
+                                    ? "text-emerald-600"
+                                    : "text-zinc-400"
                             }`}
                           >
-                            {diffEmpty > 0 ? `+${diffEmpty}` : diffEmpty}
+                            {!c.isCylinder ? "—" : diffEmpty > 0 ? `+${diffEmpty}` : diffEmpty}
                           </td>
                         </Fragment>
                       );
@@ -1220,13 +1277,13 @@ export function StockRegisterClient({
 
           {/* Product Stats Summary Pills */}
           {productStats && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-blue-700 block">Truck Loaded In</span>
+                <span className="text-[10px] uppercase font-bold text-blue-700 block">Filled Loaded In</span>
                 <span className="text-base font-extrabold text-blue-900">+{productStats.totalLoadedIn}</span>
               </div>
               <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-emerald-700 block">Delivered to Customers</span>
+                <span className="text-[10px] uppercase font-bold text-emerald-700 block">Delivered / Sold</span>
                 <span className="text-base font-extrabold text-emerald-900">-{productStats.totalDelivered}</span>
               </div>
               <div className="p-3 bg-purple-50/70 border border-purple-200/80 rounded-xl">
@@ -1238,8 +1295,12 @@ export function StockRegisterClient({
                 <span className="text-base font-extrabold text-amber-900">+{productStats.totalReturnedEmpties}</span>
               </div>
               <div className="p-3 bg-zinc-100 border border-zinc-200 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-zinc-600 block">Current Balance</span>
+                <span className="text-[10px] uppercase font-bold text-zinc-600 block">Filled Balance</span>
                 <span className="text-base font-extrabold text-zinc-900">{productStats.currentNetBalance}</span>
+              </div>
+              <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-slate-600 block">Empty Balance</span>
+                <span className="text-base font-extrabold text-slate-900">{productStats.currentEmptyBalance ?? 0}</span>
               </div>
             </div>
           )}
@@ -1280,17 +1341,28 @@ export function StockRegisterClient({
                         {new Date(ev.timestamp).toLocaleDateString()} {new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td className="px-4 py-2.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                            ev.quantityChange > 0
-                              ? "bg-emerald-100 text-emerald-800"
-                              : ev.quantityChange < 0
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-zinc-200 text-zinc-800"
-                          }`}
-                        >
-                          {ev.typeLabel}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                              ev.quantityChange > 0
+                                ? "bg-emerald-100 text-emerald-800"
+                                : ev.quantityChange < 0
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-zinc-200 text-zinc-800"
+                            }`}
+                          >
+                            {ev.typeLabel}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                              ev.stockCondition === "EMPTY"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-blue-100 text-blue-800"
+                            }`}
+                          >
+                            {ev.stockCondition}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 font-bold text-zinc-800">{ev.sourceOrParty}</td>
                       <td className="px-4 py-2.5 text-center">

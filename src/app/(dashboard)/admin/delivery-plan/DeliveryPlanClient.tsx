@@ -25,6 +25,9 @@ import { getPhotoDisplayUrl, getPhotoFullResUrl } from "@/lib/photo-utils";
 import { PhotoPreviewModal } from "@/components/ui/PhotoPreviewModal";
 
 import { CylinderLoader } from "@/components/ui/CylinderLoader";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 const AdminDeliveryMap = dynamic(
   () => import("@/components/attendance/AdminDeliveryMap"),
@@ -375,11 +378,141 @@ export function DeliveryPlanClient({ deliveries, selectedDate }: DeliveryPlanCli
 
       {/* Deliveries Table/Map Card */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/20">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/20 flex-wrap gap-3">
           <h2 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
             <Users className="w-4 h-4 text-blue-600" />
             Deliveries List ({filteredDeliveries.length} records)
           </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <ExportActions
+              onExportPDF={async () => {
+                const agency = await getClientAgencyHeader();
+                await buildPdfReport({
+                  agencyName: agency.name,
+                  agencySubtitle: agency.subtitle,
+                  title: "Daily Delivery Route & Collection Sheet",
+                  subtitle: `Date: ${selectedDate} | ${filteredDeliveries.length} deliveries`,
+                  filename: `Delivery_Plan_${selectedDate}.pdf`,
+                  orientation: "landscape",
+                  kpis: [
+                    { label: "Delivered", value: `${pdfInt(totalDelivered)} cyl`, tone: "info" },
+                    { label: "Returned", value: `${pdfInt(totalReturned)} cyl`, tone: "positive" },
+                    { label: "Pending MT", value: `${pdfInt(totalPending)} cyl`, tone: "warning" },
+                    { label: "Cash Collected", value: pdfCurrency(totals.cash), tone: "positive" },
+                    { label: "Online / Udhari", value: `${pdfCurrency(totals.online)} / ${pdfCurrency(totals.udhari)}`, tone: "neutral" },
+                  ],
+                  sections: [
+                    {
+                      kind: "table",
+                      head: [["Customer", "Phone", "Product", "Deliv.", "Ret.", "Pend.", "Cash", "Online", "Udhari", "Delivery Boy"]],
+                      body: filteredDeliveries.map((d) => {
+                        const isDom = d.customer.type === "DOMESTIC";
+                        const isPartial = d.paymentMode === "PARTIAL";
+                        const isCredit = d.paymentMode === "CREDIT";
+                        const isCash = d.paymentMode === "CASH";
+                        let cashVal = 0, onlineVal = 0, creditVal = 0;
+                        if (isCash) cashVal = d.cashCollected;
+                        else if (isCredit) creditVal = d.creditAmount || 0;
+                        else if (isPartial) {
+                          cashVal = d.cashCollected;
+                          if (isDom) onlineVal = d.creditAmount || 0;
+                          else creditVal = d.creditAmount || 0;
+                        } else onlineVal = d.cashCollected;
+
+                        return [
+                          d.customer.name,
+                          d.customer.phone || "-",
+                          d.product.name,
+                          pdfInt(d.deliveredQty),
+                          pdfInt(d.returnedQty),
+                          pdfInt(d.pendingQty),
+                          pdfCurrency(cashVal),
+                          pdfCurrency(onlineVal),
+                          pdfCurrency(creditVal),
+                          d.deliveredBy.name,
+                        ];
+                      }),
+                      foot: [[
+                        "TOTAL",
+                        `${pdfInt(filteredDeliveries.length)} drops`,
+                        "",
+                        pdfInt(totalDelivered),
+                        pdfInt(totalReturned),
+                        pdfInt(totalPending),
+                        pdfCurrency(totals.cash),
+                        pdfCurrency(totals.online),
+                        pdfCurrency(totals.udhari),
+                        "",
+                      ]],
+                      columnStyles: {
+                        3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" },
+                        6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right" },
+                      },
+                    },
+                  ],
+                  signatures: ["Dispatcher / Godown", "Cashier / Manager"],
+                });
+              }}
+              onExportExcel={async () => {
+                await exportSheetsToExcel(`Delivery_Plan_${selectedDate}.xlsx`, [
+                  {
+                    name: "Delivery Plan",
+                    title: `Daily Delivery Route Sheet (${selectedDate})`,
+                    orientation: "landscape",
+                    kpis: [
+                      { label: "Delivered", value: totalDelivered, type: "int" },
+                      { label: "Returned", value: totalReturned, type: "int" },
+                      { label: "Pending", value: totalPending, type: "int" },
+                      { label: "Cash", value: totals.cash, type: "currency" },
+                      { label: "Online", value: totals.online, type: "currency" },
+                      { label: "Udhari", value: totals.udhari, type: "currency" },
+                    ],
+                    columns: [
+                      { header: "Customer", key: "customer", type: "text", width: 24 },
+                      { header: "Phone", key: "phone", type: "text" },
+                      { header: "Type", key: "custType", type: "text" },
+                      { header: "Product", key: "product", type: "text" },
+                      { header: "Delivered", key: "delivered", type: "int", sumTotal: true },
+                      { header: "Returned", key: "returned", type: "int", sumTotal: true },
+                      { header: "Pending", key: "pending", type: "int", sumTotal: true },
+                      { header: "Cash", key: "cash", type: "currency", sumTotal: true },
+                      { header: "Online", key: "online", type: "currency", sumTotal: true },
+                      { header: "Udhari", key: "udhari", type: "currency", sumTotal: true },
+                      { header: "Delivery Boy", key: "boy", type: "text" },
+                    ],
+                    rows: filteredDeliveries.map((d) => {
+                      const isDom = d.customer.type === "DOMESTIC";
+                      const isPartial = d.paymentMode === "PARTIAL";
+                      const isCredit = d.paymentMode === "CREDIT";
+                      const isCash = d.paymentMode === "CASH";
+                      let cashVal = 0, onlineVal = 0, creditVal = 0;
+                      if (isCash) cashVal = d.cashCollected;
+                      else if (isCredit) creditVal = d.creditAmount || 0;
+                      else if (isPartial) {
+                        cashVal = d.cashCollected;
+                        if (isDom) onlineVal = d.creditAmount || 0;
+                        else creditVal = d.creditAmount || 0;
+                      } else onlineVal = d.cashCollected;
+
+                      return {
+                        customer: d.customer.name,
+                        phone: d.customer.phone ?? "",
+                        custType: d.customer.type,
+                        product: d.product.name,
+                        delivered: d.deliveredQty,
+                        returned: d.returnedQty,
+                        pending: d.pendingQty,
+                        cash: cashVal,
+                        online: onlineVal,
+                        udhari: creditVal,
+                        boy: d.deliveredBy.name,
+                      };
+                    }),
+                  },
+                ]);
+              }}
+              disabled={filteredDeliveries.length === 0}
+            />
           <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             <button
               onClick={() => setViewMode("list")}
@@ -401,6 +534,7 @@ export function DeliveryPlanClient({ deliveries, selectedDate }: DeliveryPlanCli
             >
               <Map className="w-3.5 h-3.5" /> Map View
             </button>
+          </div>
           </div>
         </div>
 

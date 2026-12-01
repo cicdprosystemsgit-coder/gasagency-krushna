@@ -27,6 +27,9 @@ import {
   Pencil,
 } from "lucide-react";
 import { createCreditEntry, addCustomer, updateCreditEntry } from "@/app/actions/credit-ledger";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
+import { buildPdfReport, pdfCurrency } from "@/lib/pdf-builder";
 import type { Customer } from "@/generated/prisma";
 
 interface Entry {
@@ -253,104 +256,83 @@ export function CreditLedgerClient({ customers, initialEntries, canEdit, userId 
 
   async function handleExportPDF() {
     if (!selectedCustomer) return;
-    try {
-      const { jsPDF } = await import("jspdf");
-      const { default: autoTable } = await import("jspdf-autotable");
+    const agency = await getClientAgencyHeader();
+    const netText = customerStats.netBalance > 0 ? "Outstanding Due" : "Settled/Advance";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Customer Credit Statement - ${selectedCustomer.name}`,
+      subtitle: `Consumer No: ${selectedCustomer.customerCode ?? "N/A"} | Mobile: ${selectedCustomer.phone}`,
+      filename: `statement_${selectedCustomer.name.replace(/\s+/g, "_")}.pdf`,
+      orientation: "portrait",
+      accentColor: [30, 58, 138],
+      kpis: [
+        { label: "Total Credit", value: pdfCurrency(customerStats.totalCredit), tone: "warning" },
+        { label: "Total Paid", value: pdfCurrency(customerStats.totalPayment), tone: "positive" },
+        { label: netText, value: pdfCurrency(Math.abs(customerStats.netBalance)), tone: customerStats.netBalance > 0 ? "negative" : "positive" },
+      ],
+      sections: [
+        {
+          kind: "keyValue",
+          heading: "Customer Account Info",
+          pairs: [
+            { label: "Customer Name", value: selectedCustomer.name },
+            { label: "Account Type", value: selectedCustomer.type },
+            { label: "Consumer No", value: selectedCustomer.customerCode ?? "N/A" },
+            { label: "Mobile", value: selectedCustomer.phone },
+            { label: "Address", value: selectedCustomer.address ?? "No address recorded" },
+          ],
+          columns: 2,
+        },
+        {
+          kind: "table",
+          heading: "Transaction Ledger",
+          head: [["Date", "Type", "Details", "Amount (Rs.)", "Running Balance (Rs.)"]],
+          body: [...filteredCustomerEntries].reverse().map((e) => [
+            new Date(e.date).toLocaleDateString("en-IN"),
+            e.type === "CREDIT" ? "Credit Given" : "Payment Received",
+            e.description ?? "-",
+            pdfCurrency(e.amount),
+            pdfCurrency(e.runningBalance),
+          ]),
+          columnStyles: { 3: { halign: "right" }, 4: { halign: "right", fontStyle: "bold" } },
+        },
+      ],
+      signatures: ["Customer Sign", "Authorized Signatory"],
+    });
+  }
 
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const width = doc.internal.pageSize.width;
-
-      // Header Brand
-      doc.setFillColor(30, 58, 138); // Dark Blue
-      doc.rect(0, 0, width, 35, "F");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(18);
-      doc.setTextColor(255, 255, 255);
-      doc.text("CUSTOMER STATEMENT", 14, 15);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(191, 219, 254);
-      doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, 22);
-
-      // Customer Info Panel
-      doc.setFillColor(248, 250, 252);
-      doc.rect(14, 42, width - 28, 25, "F");
-      doc.setDrawColor(226, 232, 240);
-      doc.rect(14, 42, width - 28, 25, "S");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
-      doc.setTextColor(15, 23, 42);
-      doc.text(selectedCustomer.name, 18, 48);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.setTextColor(71, 85, 105);
-      doc.text(`Consumer No: ${selectedCustomer.customerCode ?? "N/A"}`, 18, 54);
-      doc.text(`Mobile: ${selectedCustomer.phone}`, 18, 60);
-
-      doc.text(`Address: ${selectedCustomer.address ?? "No address recorded"}`, 100, 48);
-      doc.text(`Type: ${selectedCustomer.type}`, 100, 54);
-
-      // Summary Stats
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(15, 23, 42);
-      doc.text("STATEMENT SUMMARY", 14, 76);
-
-      const netText = customerStats.netBalance > 0 ? "Outstanding Due" : "Settled/Advance";
-      const statsHeaders = [["Total Credit", "Total Paid", "Net Balance Status", "Current Balance"]];
-      const statsRows = [[
-        formatCurrency(customerStats.totalCredit),
-        formatCurrency(customerStats.totalPayment),
-        netText,
-        formatCurrency(Math.abs(customerStats.netBalance))
-      ]];
-
-      autoTable(doc, {
-        startY: 80,
-        head: statsHeaders,
-        body: statsRows,
-        theme: "striped",
-        headStyles: { fillColor: [51, 65, 85], fontSize: 9 },
-        bodyStyles: { fontSize: 9.5, fontStyle: "bold" },
-        styles: { cellPadding: 3 },
-      });
-
-      // Ledger Entries
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(15, 23, 42);
-      doc.text("TRANSACTION LEDGER", 14, 104);
-
-      const tableHeaders = [["Date", "Type", "Details", "Amount (₹)", "Running Balance (₹)"]];
-      // Reverse again to print chronological in PDF table
-      const pdfTableRows = [...filteredCustomerEntries].reverse().map((e) => [
-        new Date(e.date).toLocaleDateString("en-IN"),
-        e.type === "CREDIT" ? "Credit Given" : "Payment Received",
-        e.description ?? "—",
-        e.amount.toFixed(2),
-        e.runningBalance.toFixed(2),
-      ]);
-
-      autoTable(doc, {
-        startY: 108,
-        head: tableHeaders,
-        body: pdfTableRows,
-        theme: "grid",
-        headStyles: { fillColor: [30, 58, 138], fontSize: 9 },
-        bodyStyles: { fontSize: 8.5 },
-        styles: { cellPadding: 2.5 },
-        columnStyles: {
-          3: { halign: "right" },
-          4: { halign: "right" }
-        }
-      });
-
-      doc.save(`statement_${selectedCustomer.name.replace(/\s+/g, "_")}.pdf`);
-    } catch (err) {
-      console.error("PDF export failed:", err);
-    }
+  async function handleExportCreditExcel() {
+    if (!selectedCustomer) return;
+    await exportSheetsToExcel(`Credit_Statement_${selectedCustomer.name.replace(/\s+/g, "_")}.xlsx`, [
+      {
+        name: "Credit Statement",
+        title: `Customer Credit Statement - ${selectedCustomer.name}`,
+        subtitle: `Phone: ${selectedCustomer.phone} | Code: ${selectedCustomer.customerCode ?? "N/A"}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Total Credit", value: customerStats.totalCredit, type: "currency" },
+          { label: "Total Paid", value: customerStats.totalPayment, type: "currency" },
+          { label: "Net Balance", value: customerStats.netBalance, type: "currency" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Type", key: "type", type: "text" },
+          { header: "Details / Description", key: "description", type: "text", wrap: true, width: 32 },
+          { header: "Credit (+)", key: "credit", type: "currency", sumTotal: true },
+          { header: "Payment (-)", key: "payment", type: "currency", sumTotal: true },
+          { header: "Running Balance", key: "runningBalance", type: "currency" },
+        ],
+        rows: [...filteredCustomerEntries].reverse().map((e) => ({
+          date: new Date(e.date).toLocaleDateString("en-IN"),
+          type: e.type === "CREDIT" ? "Credit Given" : "Payment Received",
+          description: e.description ?? "",
+          credit: e.type === "CREDIT" ? e.amount : 0,
+          payment: e.type !== "CREDIT" ? e.amount : 0,
+          runningBalance: e.runningBalance,
+        })),
+      },
+    ]);
   }
 
   function handleEntry(e: React.FormEvent) {
@@ -648,13 +630,12 @@ export function CreditLedgerClient({ customers, initialEntries, canEdit, userId 
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2.5 flex-wrap">
-                <button
-                  onClick={handleExportPDF}
-                  className="flex items-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm hover:shadow transition-all active:scale-95 duration-150"
-                >
-                  <Download className="w-4 h-4 text-slate-500" />
-                  Statement PDF
-                </button>
+                <ExportActions
+                  onExportPDF={handleExportPDF}
+                  onExportExcel={handleExportCreditExcel}
+                  pdfLabel="Statement PDF"
+                  excelLabel="Statement Excel"
+                />
                 {canEdit && (
                   <button
                     onClick={() => {

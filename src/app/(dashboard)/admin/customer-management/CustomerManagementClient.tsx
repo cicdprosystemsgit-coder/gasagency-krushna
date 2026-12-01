@@ -20,6 +20,9 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { BulkImportModal } from "@/components/customers/BulkImportModal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { toast } from "sonner";
 import {
   Plus, Search, Edit2, Trash2, Users, Phone, MapPin,
@@ -583,6 +586,76 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
             <option value="ACTIVE">Active</option>
             <option value="INACTIVE">Inactive</option>
           </select>
+        )}
+
+        {activeTab !== "DELETED" && (
+          <ExportActions
+            onExportPDF={async () => {
+              const agency = await getClientAgencyHeader();
+              await buildPdfReport({
+                agencyName: agency.name,
+                agencySubtitle: agency.subtitle,
+                title: `Customer Directory (${activeTab})`,
+                subtitle: `Loaded Page ${page} of ${totalPages} (${customers.length} records shown)`,
+                filename: `Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.pdf`,
+                orientation: "landscape",
+                kpis: [
+                  { label: "Shown Records", value: pdfInt(customers.length), tone: "info" },
+                  { label: "Total Domestic", value: pdfInt(counts.domestic), tone: "neutral" },
+                  { label: "Total Commercial", value: pdfInt(counts.commercial), tone: "positive" },
+                ],
+                sections: [
+                  {
+                    kind: "table",
+                    head: [["Code", "Customer Name", "Phone", "Type", "Area / Route", "Address", "GST No", "Status"]],
+                    body: customers.map((c) => [
+                      c.customerCode || "-",
+                      c.name,
+                      c.phone,
+                      c.type,
+                      c.areaRoute || "-",
+                      c.address || "-",
+                      c.gstNumber || "-",
+                      c.isActive ? "Active" : "Inactive",
+                    ]),
+                  },
+                ],
+              });
+            }}
+            onExportExcel={async () => {
+              await exportSheetsToExcel(`Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+                {
+                  name: `${activeTab} Customers`,
+                  title: `Customer Directory (${activeTab})`,
+                  subtitle: `Page ${page} of ${totalPages} | Filter: ${statusFilter}`,
+                  orientation: "landscape",
+                  columns: [
+                    { header: "Code", key: "code", type: "text" },
+                    { header: "Name", key: "name", type: "text", width: 24 },
+                    { header: "Phone", key: "phone", type: "text" },
+                    { header: "Type", key: "type", type: "text" },
+                    { header: "Area / Route", key: "areaRoute", type: "text" },
+                    { header: "Address", key: "address", type: "text", wrap: true, width: 32 },
+                    { header: "Email", key: "email", type: "text" },
+                    { header: "GST Number", key: "gstNumber", type: "text" },
+                    { header: "Status", key: "status", type: "text" },
+                  ],
+                  rows: customers.map((c) => ({
+                    code: c.customerCode ?? "",
+                    name: c.name,
+                    phone: c.phone,
+                    type: c.type,
+                    areaRoute: c.areaRoute ?? "",
+                    address: c.address ?? "",
+                    email: c.email ?? "",
+                    gstNumber: c.gstNumber ?? "",
+                    status: c.isActive ? "Active" : "Inactive",
+                  })),
+                },
+              ]);
+            }}
+            disabled={customers.length === 0}
+          />
         )}
 
         {activeTab !== "DELETED" && (

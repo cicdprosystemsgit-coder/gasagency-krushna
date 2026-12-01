@@ -4,7 +4,14 @@ import { useState, useEffect, useTransition } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatCurrency } from "@/lib/utils";
-import { Plus, ClipboardCheck, CheckCircle2, ChevronDown, ChevronRight, CheckSquare, Calendar, AlertTriangle, AlertCircle, Printer, User, Edit2 } from "lucide-react";
+import { Plus, ClipboardCheck, CheckCircle2, ChevronDown, ChevronRight, CheckSquare, Calendar, AlertTriangle, AlertCircle, User, Edit2 } from "lucide-react";
+import { ExportActions } from "@/components/ui/ExportActions";
+import {
+  exportSingleClosingPDF,
+  exportSingleClosingExcel,
+  exportClosingsRegisterPDF,
+  exportClosingsRegisterExcel,
+} from "@/lib/exports/closing-export";
 import { createDailyClosingWithEmployees, getDeliveryBoysForDate, getOfficeStaffForDate, approveDailyClosing, updateDailyClosingEmployee } from "@/app/actions/daily-closing";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
@@ -384,12 +391,19 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             }}
           />
         </div>
-        <button
-          onClick={handleOpenModal}
-          className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Record Daily Closing
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <ExportActions
+            onExportPDF={() => exportClosingsRegisterPDF(filteredClosings, dateFrom, dateTo)}
+            onExportExcel={() => exportClosingsRegisterExcel(filteredClosings, dateFrom, dateTo)}
+            disabled={filteredClosings.length === 0}
+          />
+          <button
+            onClick={handleOpenModal}
+            className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Record Daily Closing
+          </button>
+        </div>
       </div>
 
       {/* Closings List Table */}
@@ -1010,13 +1024,13 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
               </div>
             )}
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-              <button
-                onClick={() => window.print()}
-                className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-800 font-bold bg-white border border-slate-200 px-4 py-2 rounded-xl transition"
-              >
-                <Printer className="w-4 h-4" /> Print Report
-              </button>
+            <div className="flex justify-between items-center pt-3 border-t border-slate-100 flex-wrap gap-2">
+              <ExportActions
+                onExportPDF={() => exportSingleClosingPDF(detailClosing)}
+                onExportExcel={() => exportSingleClosingExcel(detailClosing)}
+                pdfLabel="Closing PDF"
+                excelLabel="Closing Excel"
+              />
 
               <div className="flex gap-3">
                 {editMode ? (

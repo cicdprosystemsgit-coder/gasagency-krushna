@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import { Package } from "lucide-react";
+import { DeliveryLedgerExport } from "@/components/delivery/DeliveryLedgerExport";
 
 function PaymentBadge({ mode }: { mode: string }) {
   const cfg: Record<string, { label: string; bg: string; color: string }> = {
@@ -79,9 +80,45 @@ export default async function DeliveryLedgerPage() {
     { cash: 0, online: 0, udhari: 0 }
   );
 
+  const exportRows = deliveries.map((d) => {
+    const isDom = d.customer.type === "DOMESTIC";
+    const isPartial = d.paymentMode === "PARTIAL";
+    const isCredit = d.paymentMode === "CREDIT";
+    const isCash = d.paymentMode === "CASH";
+    const isOnline = ["PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(d.paymentMode);
+    let cashVal = 0, onlineVal = 0, creditVal = 0;
+    if (isCash) cashVal = d.cashCollected;
+    else if (isCredit) creditVal = d.creditAmount || 0;
+    else if (isPartial) {
+      cashVal = d.cashCollected;
+      if (isDom) onlineVal = d.creditAmount || 0;
+      else creditVal = d.creditAmount || 0;
+    } else if (isOnline) onlineVal = d.cashCollected;
+
+    return {
+      id: d.id,
+      date: new Date(d.date).toISOString(),
+      customerName: d.customer.name,
+      customerType: d.customer.type,
+      productName: d.product.name,
+      deliveredQty: d.deliveredQty,
+      returnedQty: d.returnedQty,
+      pendingQty: d.pendingQty,
+      paymentMode: d.paymentMode || "CASH",
+      cashVal,
+      onlineVal,
+      creditVal,
+    };
+  });
+
   return (
     <div>
-      <PageHeader title="Delivery Ledger" subtitle="Complete delivery history" icon={<Package className="w-5 h-5" />} />
+      <div className="flex items-start justify-between flex-wrap gap-3 mb-2">
+        <PageHeader title="Delivery Ledger" subtitle="Complete delivery history" icon={<Package className="w-5 h-5" />} />
+        <div className="pt-1">
+          <DeliveryLedgerExport rows={exportRows} totals={totals} />
+        </div>
+      </div>
 
       {/* Summary strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-5">

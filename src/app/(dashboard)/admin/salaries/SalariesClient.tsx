@@ -3,6 +3,9 @@
 import { useState, useTransition, useMemo } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { formatCurrency, formatDate, ROLE_LABELS } from "@/lib/utils";
 import {
   Plus, Wallet, Trash2, Users, AlertCircle, Gift,
@@ -330,6 +333,98 @@ function PayrollOverview({
     totalBonus: employeeSummaries.reduce((s, e) => s + e.bonusThisMonth, 0),
   }), [employeeSummaries, advances]);
 
+  async function handleExportPayrollPDF() {
+    const agency = await getClientAgencyHeader();
+    const monthLabel = `${MONTH_NAMES[month - 1]} ${year}`;
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Monthly Payroll & Salary Sheet - ${monthLabel}`,
+      subtitle: `${employeeSummaries.length} Employees`,
+      filename: `Payroll_${MONTH_NAMES[month - 1]}_${year}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Payable", value: pdfCurrency(totals.totalPayable), tone: "info" },
+        { label: "Total Paid", value: pdfCurrency(totals.totalPaid), tone: "positive" },
+        { label: "Advances Outstanding", value: pdfCurrency(totals.totalAdvances), tone: "negative" },
+        { label: "Bonuses", value: pdfCurrency(totals.totalBonus), tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Employee", "Role", "Base Salary", "Bonus", "Abs/Half Ded.", "Adv. Bal.", "Paid", "Net Remaining", "Status"]],
+          body: employeeSummaries.map((e) => [
+            e.emp.name,
+            ROLE_LABELS[e.emp.role] ?? e.emp.role,
+            pdfCurrency(e.baseSalary),
+            pdfCurrency(e.bonusThisMonth),
+            pdfCurrency(e.deduction),
+            pdfCurrency(e.pendingAdvance),
+            pdfCurrency(e.salaryPaid),
+            pdfCurrency(Math.max(0, e.netPayable)),
+            e.baseSalary === 0 ? "No Profile" : e.isPaid ? "Paid" : e.salaryPaid > 0 ? "Partial" : "Pending",
+          ]),
+          foot: [[
+            "TOTAL",
+            `${pdfInt(employeeSummaries.length)} staff`,
+            pdfCurrency(employeeSummaries.reduce((s, e) => s + e.baseSalary, 0)),
+            pdfCurrency(totals.totalBonus),
+            pdfCurrency(employeeSummaries.reduce((s, e) => s + e.deduction, 0)),
+            pdfCurrency(employeeSummaries.reduce((s, e) => s + e.pendingAdvance, 0)),
+            pdfCurrency(totals.totalPaid),
+            pdfCurrency(employeeSummaries.reduce((s, e) => s + Math.max(0, e.netPayable), 0)),
+            "",
+          ]],
+          columnStyles: {
+            2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" },
+            5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right", fontStyle: "bold" },
+          },
+        },
+      ],
+      signatures: ["Prepared By", "Manager", "Owner / Admin"],
+    });
+  }
+
+  async function handleExportPayrollExcel() {
+    const monthLabel = `${MONTH_NAMES[month - 1]} ${year}`;
+    await exportSheetsToExcel(`Payroll_${MONTH_NAMES[month - 1]}_${year}.xlsx`, [
+      {
+        name: "Monthly Payroll",
+        title: `Staff Payroll Register - ${monthLabel}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Total Payable", value: totals.totalPayable, type: "currency" },
+          { label: "Total Paid", value: totals.totalPaid, type: "currency" },
+          { label: "Advances Outstanding", value: totals.totalAdvances, type: "currency" },
+        ],
+        columns: [
+          { header: "Employee", key: "name", type: "text", width: 24 },
+          { header: "Role", key: "role", type: "text" },
+          { header: "Base Salary", key: "baseSalary", type: "currency", sumTotal: true },
+          { header: "Bonus", key: "bonus", type: "currency", sumTotal: true },
+          { header: "Deduction", key: "deduction", type: "currency", sumTotal: true },
+          { header: "Adv. Recovery", key: "recovery", type: "currency", sumTotal: true },
+          { header: "Advance Balance", key: "pendingAdvance", type: "currency", sumTotal: true },
+          { header: "Paid", key: "salaryPaid", type: "currency", sumTotal: true },
+          { header: "Net Remaining", key: "netRemaining", type: "currency", sumTotal: true },
+          { header: "Status", key: "status", type: "text" },
+        ],
+        rows: employeeSummaries.map((e) => ({
+          name: e.emp.name,
+          role: ROLE_LABELS[e.emp.role] ?? e.emp.role,
+          baseSalary: e.baseSalary,
+          bonus: e.bonusThisMonth,
+          deduction: e.deduction,
+          recovery: e.recoveryThisMonth,
+          pendingAdvance: e.pendingAdvance,
+          salaryPaid: e.salaryPaid,
+          netRemaining: Math.max(0, e.netPayable),
+          status: e.baseSalary === 0 ? "No Profile" : e.isPaid ? "Paid" : e.salaryPaid > 0 ? "Partial" : "Pending",
+        })),
+      },
+    ]);
+  }
+
   return (
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -340,10 +435,19 @@ function PayrollOverview({
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
-          <Users className="w-4 h-4 text-slate-400" />
-          <h2 className="font-semibold text-slate-700 text-sm">Payroll — {MONTH_NAMES[month - 1]} {year}</h2>
-          <span className="ml-auto text-xs text-slate-400">{staff.length} employees</span>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-slate-400" />
+            <h2 className="font-semibold text-slate-700 text-sm">Payroll — {MONTH_NAMES[month - 1]} {year}</h2>
+            <span className="text-xs text-slate-400">({staff.length} employees)</span>
+          </div>
+          <ExportActions
+            onExportPDF={handleExportPayrollPDF}
+            onExportExcel={handleExportPayrollExcel}
+            pdfLabel="Payroll PDF"
+            excelLabel="Payroll Excel"
+            disabled={employeeSummaries.length === 0}
+          />
         </div>
         {/* Mobile Vertical Cards (< 768px) */}
         <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">

@@ -1,10 +1,11 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Boxes, Package } from "lucide-react";
 import { InventoryClient } from "@/app/(dashboard)/admin/inventory/InventoryClient";
 import { OfficeInventorySection } from "@/components/ui/OfficeInventorySection";
+import { getAgencyLiveStockSummary, sortCatalogProducts } from "@/lib/stock-accounting";
 
 import { checkPermission } from "@/lib/rbac";
 
@@ -20,9 +21,9 @@ export default async function ManagerInventoryPage() {
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  const [products, allGodownMovements, latestStockRecords, deliveries, commercialSales] = await Promise.all([
+  const [rawProducts, allGodownMovements, liveStockSummary, deliveries, commercialSales] = await Promise.all([
     prisma.product.findMany({
-      where: { agencyId: session.agencyId!, isActive: true },
+      where: { agencyId: session.agencyId!, isActive: true, isDeleted: false },
       orderBy: { createdAt: "desc" },
     }),
     prisma.godownInventory.findMany({
@@ -33,10 +34,7 @@ export default async function ManagerInventoryPage() {
         recordedBy: { select: { name: true } },
       },
     }),
-    prisma.stockRecord.findMany({
-      where: { agencyId: session.agencyId! },
-      orderBy: { date: "desc" },
-    }),
+    getAgencyLiveStockSummary(session.agencyId!),
     prisma.deliveryRecord.findMany({
       where: { agencyId: session.agencyId!, date: { gte: startOfMonth } },
       select: {
@@ -57,26 +55,8 @@ export default async function ManagerInventoryPage() {
     }),
   ]);
 
+  const products = sortCatalogProducts(rawProducts);
   const godownMovements = allGodownMovements.filter(gm => !gm.product.isCylinder);
-
-  // Map of product ID -> latest stock record closingStock
-  const latestStockMap = new Map<string, number>();
-  latestStockRecords.forEach((sr) => {
-    if (!latestStockMap.has(sr.productId)) {
-      latestStockMap.set(sr.productId, sr.closingStock);
-    }
-  });
-
-  // Calculate Godown stock levels
-  const godownStockMap = new Map<string, number>();
-  allGodownMovements.forEach((gm) => {
-    const cur = godownStockMap.get(gm.productId) ?? 0;
-    if (gm.moveType === "RECEIVED") {
-      godownStockMap.set(gm.productId, cur + gm.qty);
-    } else {
-      godownStockMap.set(gm.productId, Math.max(0, cur - gm.qty));
-    }
-  });
 
   // Catalog valuations
   let catalogCostValue = 0;
@@ -84,6 +64,7 @@ export default async function ManagerInventoryPage() {
 
   // Godown valuations
   let godownStockTotal = 0;
+  let godownEmptyTotal = 0;
   let godownStockCost = 0;
   let godownStockSale = 0;
 
@@ -93,14 +74,17 @@ export default async function ManagerInventoryPage() {
   let officeStockSale = 0;
 
   const stockValuationList = products.map((p) => {
-    const officeStock = latestStockMap.get(p.id) ?? 0;
-    const godownStock = godownStockMap.get(p.id) ?? 0;
+    const live = liveStockSummary.byProductId[p.id];
+    const officeStock = live?.officeStock ?? 0;
+    const godownStock = live?.godownFilled ?? 0;
+    const godownEmpty = live?.godownEmpty ?? 0;
     const totalStock = officeStock + godownStock;
 
     catalogCostValue += p.unitCost;
     catalogSaleValue += p.saleRate;
 
     godownStockTotal += godownStock;
+    godownEmptyTotal += godownEmpty;
     godownStockCost += godownStock * p.unitCost;
     godownStockSale += godownStock * p.saleRate;
 
@@ -111,10 +95,12 @@ export default async function ManagerInventoryPage() {
     return {
       productId: p.id,
       productName: p.name,
+      isCylinder: p.isCylinder,
       unitCost: p.unitCost,
       saleRate: p.saleRate,
       officeStock,
       godownStock,
+      godownEmpty,
       officeCostValuation: officeStock * p.unitCost,
       godownCostValuation: godownStock * p.unitCost,
       totalStock,
@@ -171,6 +157,7 @@ export default async function ManagerInventoryPage() {
     catalogSaleValue,
 
     godownStockTotal,
+    godownEmptyTotal,
     godownStockCost,
     godownStockSale,
 

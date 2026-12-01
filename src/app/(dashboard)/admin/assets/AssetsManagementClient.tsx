@@ -41,7 +41,10 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { toast } from "sonner";
-import { getFinancialSummary, getExpenseBreakdown, updateAsset, generateAssetsReport } from "@/app/actions/assets";
+import { getFinancialSummary, getExpenseBreakdown, updateAsset, generateAssetsReport, getAssetsExcelSpec } from "@/app/actions/assets";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { exportSheetsToExcel } from "@/lib/download-client";
+import { openPdfBase64Preview } from "@/lib/export-preview-bridge";
 import { createCompanyPayment, getCompanyPayments } from "@/app/actions/company-payments";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -224,26 +227,23 @@ export function AssetsManagementClient({
   }
 
   async function handleExportPDF() {
-    startExportTransition(async () => {
-      try {
-        const result = await generateAssetsReport(from, to);
-        if ("error" in result) {
-          toast.error(result.error || "Export failed");
-          return;
-        }
-        // Trigger browser download of PDF
-        const link = document.createElement("a");
-        link.href = `data:application/pdf;base64,${result.base64}`;
-        link.download = result.filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        toast.success("Report downloaded successfully");
-      } catch (err) {
-        console.error("Export error:", err);
-        toast.error("Failed to generate report");
-      }
+    const result = await generateAssetsReport(from, to);
+    if ("error" in result) {
+      throw new Error(result.error || "Export failed");
+    }
+    openPdfBase64Preview({
+      filename: result.filename,
+      title: `Assets & Finance Report (${from} to ${to})`,
+      base64: result.base64,
     });
+  }
+
+  async function handleExportExcel() {
+    const spec = await getAssetsExcelSpec(from, to);
+    if ("error" in spec) {
+      throw new Error(spec.error || "Excel preview failed");
+    }
+    await exportSheetsToExcel(spec.filename, spec.sheets);
   }
 
   async function handleQuickPayment(e: React.FormEvent) {
@@ -352,20 +352,11 @@ export function AssetsManagementClient({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 self-end md:self-auto">
-            <button
-              type="button"
-              disabled={isExporting}
-              onClick={handleExportPDF}
-              className="btn bg-slate-800 hover:bg-slate-900 text-white py-2 px-4 text-xs flex items-center gap-1.5 rounded-xl font-semibold transition disabled:opacity-60"
-            >
-              {isExporting ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              Export PDF
-            </button>
+          <div className="flex items-center gap-2 self-end md:self-auto flex-wrap">
+            <ExportActions
+              onExportPDF={handleExportPDF}
+              onExportExcel={handleExportExcel}
+            />
             {canEdit && (
               <button
                 type="button"

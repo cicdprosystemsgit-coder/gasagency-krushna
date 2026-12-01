@@ -15,6 +15,9 @@ import {
   ArrowRightLeft
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface RegulatorRecordItem {
   id: string;
@@ -74,6 +77,78 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
   const activeRegulators = records.filter((r) => r.status === "ISSUED").length;
   const totalReplaced = records.filter((r) => r.status === "REPLACED").length;
 
+  async function handleExportPDF() {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Regulator Serial Tracking Audit Report",
+      subtitle: `Filter: ${statusFilter} (${filteredRecords.length} devices)`,
+      filename: `Regulators_Audit_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Tracked", value: pdfInt(totalIssued), tone: "info" },
+        { label: "Active (Issued)", value: pdfInt(activeRegulators), tone: "positive" },
+        { label: "Faulty / Replaced", value: pdfInt(totalReplaced), tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Serial No", "Customer", "Phone", "Code", "Status", "Issued Date", "Charges", "Mode", "Replacement Info"]],
+          body: filteredRecords.map((r) => [
+            r.regulatorNo,
+            r.customer.name,
+            r.customer.phone,
+            r.customer.customerCode || "-",
+            r.status,
+            formatDate(r.issuedAt),
+            r.officeTransaction ? pdfCurrency(r.officeTransaction.amount) : "-",
+            r.officeTransaction ? r.officeTransaction.paymentMode : "-",
+            r.replacedBy ? `Replaced by #${r.replacedBy.regulatorNo}` : r.replaces ? `Replaces #${r.replaces.regulatorNo}` : "-",
+          ]),
+          columnStyles: { 6: { halign: "right" } },
+        },
+      ],
+    });
+  }
+
+  async function handleExportExcel() {
+    await exportSheetsToExcel(`Regulators_Audit_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Regulators Ledger",
+        title: "Regulator Serial Tracking Audit",
+        subtitle: `Status Filter: ${statusFilter}`,
+        orientation: "landscape",
+        columns: [
+          { header: "Serial No", key: "serialNo", type: "text" },
+          { header: "Customer Name", key: "customerName", type: "text", width: 24 },
+          { header: "Phone", key: "phone", type: "text" },
+          { header: "Consumer Code", key: "code", type: "text" },
+          { header: "Status", key: "status", type: "text" },
+          { header: "Issued Date", key: "issuedAt", type: "date" },
+          { header: "Charges", key: "amount", type: "currency", sumTotal: true },
+          { header: "Payment Mode", key: "mode", type: "text" },
+          { header: "Replaced By / Replaces", key: "history", type: "text", width: 24 },
+        ],
+        rows: filteredRecords.map((r) => ({
+          serialNo: r.regulatorNo,
+          customerName: r.customer.name,
+          phone: r.customer.phone,
+          code: r.customer.customerCode ?? "",
+          status: r.status,
+          issuedAt: formatDate(r.issuedAt),
+          amount: r.officeTransaction?.amount ?? 0,
+          mode: r.officeTransaction?.paymentMode ?? "",
+          history: r.replacedBy
+            ? `Replaced by #${r.replacedBy.regulatorNo}`
+            : r.replaces
+            ? `Replaces #${r.replaces.regulatorNo}`
+            : "",
+        })),
+      },
+    ]);
+  }
+
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header Banner */}
@@ -87,6 +162,11 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
             Complete audit history of customer regulator issuances, serial numbers, and replacement exchanges.
           </p>
         </div>
+        <ExportActions
+          onExportPDF={handleExportPDF}
+          onExportExcel={handleExportExcel}
+          disabled={filteredRecords.length === 0}
+        />
       </div>
 
       {/* KPI Cards */}

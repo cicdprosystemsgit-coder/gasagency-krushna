@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { openPdfBlobPreview } from "@/lib/export-preview-bridge";
+
 export interface GstInvoicePDFData {
   invoiceNo: string;
   invoiceDate: string;           // DD/MM/YYYY
@@ -291,6 +293,12 @@ export async function generateGstInvoicePDF(data: GstInvoicePDFData): Promise<vo
     { align: "center", size: 7.5, hex: "#93C5FD" }
   );
 
-  // ── Save ──────────────────────────────────────────────────────────────────
-  doc.save(`GST_Invoice_${data.invoiceNo}.pdf`);
+  const filename = `GST_Invoice_${data.invoiceNo}.pdf`;
+  if (typeof window !== "undefined") {
+    const blob = doc.output("blob");
+    if (openPdfBlobPreview({ filename, title: `GST Tax Invoice #${data.invoiceNo}`, blob })) {
+      return;
+    }
+  }
+  doc.save(filename);
 }

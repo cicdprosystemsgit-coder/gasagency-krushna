@@ -73,6 +73,11 @@ enum GodownMoveType {
   DISPATCHED      // Product sent from godown to office
 }
 
+enum StockCondition {
+  FILLED
+  EMPTY
+}
+
 enum SalaryEntryType {
   SALARY          // Regular monthly salary payment
   DRAWING         // Owner drawing
@@ -418,26 +423,31 @@ model ProductUpdateHistory {
 
 /// Tracks product movements in the godown — received from company or dispatched to agency office
 model GodownInventory {
-  id          String          @id @default(cuid())
-  date        DateTime
-  moveType    GodownMoveType
-  productId   String
-  productName String?
-  product     Product         @relation(fields: [productId], references: [id])
-  qty         Int
-  batchNo     String?
-  invoiceNo   String?
-  invoiceDate DateTime?
-  notes       String?
-  recordedById String
-  recordedBy  User            @relation(fields: [recordedById], references: [id])
-  agencyId    String
-  agency      Agency          @relation(fields: [agencyId], references: [id])
-  recordLat   Float?
-  recordLng   Float?
+  id             String          @id @default(cuid())
+  date           DateTime
+  moveType       GodownMoveType
+  stockType      StockCondition  @default(FILLED)
+  productId      String
+  productName    String?
+  product        Product         @relation(fields: [productId], references: [id])
+  qty            Int
+  batchNo        String?
+  invoiceNo      String?
+  invoiceDate    DateTime?
+  notes          String?
+  godownRecordId String?
+  recordedById   String
+  recordedBy     User            @relation(fields: [recordedById], references: [id])
+  agencyId       String
+  agency         Agency          @relation(fields: [agencyId], references: [id])
+  recordLat      Float?
+  recordLng      Float?
   recordAccuracy Float?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([agencyId, productId, stockType])
+  @@index([godownRecordId])
 }
 
 model Customer {

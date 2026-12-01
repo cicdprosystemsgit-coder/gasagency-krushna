@@ -30,6 +30,9 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from "recharts";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 export type DeletedProductItem = Product & {
   _count?: {
@@ -52,6 +55,7 @@ interface InventoryClientProps {
     catalogSaleValue: number;
 
     godownStockTotal: number;
+    godownEmptyTotal?: number;
     godownStockCost: number;
     godownStockSale: number;
 
@@ -66,10 +70,12 @@ interface InventoryClientProps {
     stockValuationList: Array<{
       productId: string;
       productName: string;
+      isCylinder?: boolean;
       unitCost: number;
       saleRate: number;
       officeStock: number;
       godownStock: number;
+      godownEmpty?: number;
       officeCostValuation: number;
       godownCostValuation: number;
       totalStock: number;
@@ -183,7 +189,7 @@ function InventoryDashboard({
         <StatCard
           title="Godown Stock"
           value={formatCurrency(data.godownStockCost)}
-          sub={`${data.godownStockTotal} units · Sale Val: ₹${data.godownStockSale.toLocaleString()}`}
+          sub={`${data.godownStockTotal} filled · ${data.godownEmptyTotal ?? 0} empty · Sale Val: ₹${data.godownStockSale.toLocaleString()}`}
           color="#F97316"
           icon={<Package className="w-4 h-4" />}
         />
@@ -305,7 +311,7 @@ function InventoryDashboard({
                     #
                   </th>
                 )}
-                {["Product", "Unit Cost", "Sale Rate (Gross)", "Office Stock", "Godown Stock", "Total Stock", "Stock Cost Value", "Stock Sale Value", "Potential Margin"].map((h) => (
+                {["Product", "Unit Cost", "Sale Rate (Gross)", "Office Stock", "Godown Filled", "Empty Cyl.", "Total Filled", "Stock Cost Value", "Stock Sale Value", "Potential Margin"].map((h) => (
                   <th key={h} className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400">{h}</th>
                 ))}
                 {isAdmin && (
@@ -352,6 +358,7 @@ function InventoryDashboard({
                     <td className="px-4 py-3 text-emerald-700 font-bold">{formatCurrency(sv.saleRate)}</td>
                     <td className="px-4 py-3 font-medium text-emerald-600">{sv.officeStock}</td>
                     <td className="px-4 py-3 font-medium text-orange-600">{sv.godownStock}</td>
+                    <td className="px-4 py-3 font-medium text-zinc-600">{sv.isCylinder ? (sv.godownEmpty ?? 0) : "—"}</td>
                     <td className="px-4 py-3 font-bold text-zinc-900">{sv.totalStock}</td>
                     <td className="px-4 py-3 font-semibold text-zinc-800">{formatCurrency(sv.totalCostValuation)}</td>
                     <td className="px-4 py-3 font-semibold text-zinc-800">{formatCurrency(sv.totalSaleValuation)}</td>
@@ -1082,10 +1089,136 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
     return clean.includes(deletedSearch.toLowerCase()) || (p.hsnCode && p.hsnCode.toLowerCase().includes(deletedSearch.toLowerCase()));
   });
 
+  async function handleExportInventoryPDF() {
+    const agency = await getClientAgencyHeader();
+    const list = dashboardData.stockValuationList || [];
+    const activeCatalog = products.filter((p: any) => p.isActive !== false && !p.name?.endsWith("(Deleted)"));
+
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Inventory Valuation & Stock Report",
+      subtitle: `Catalog Items: ${activeCatalog.length} | Date: ${new Date().toLocaleDateString("en-IN")}`,
+      filename: `Inventory_Valuation_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Full Stock", value: pdfInt(dashboardData.godownStockTotal + dashboardData.officeStockTotal), tone: "info" },
+        { label: "Godown Empty", value: pdfInt(dashboardData.godownEmptyTotal ?? 0), tone: "warning" },
+        { label: "Godown Cost Val.", value: pdfCurrency(dashboardData.godownStockCost), tone: "neutral" },
+        { label: "Office Cost Val.", value: pdfCurrency(dashboardData.officeStockCost), tone: "neutral" },
+        { label: "Total Stock Cost Val.", value: pdfCurrency(list.reduce((s, x) => s + x.totalCostValuation, 0)), tone: "positive" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: "1. Live Product Stock & Valuation Breakdown",
+          head: [["Product", "Unit Cost", "Sale Rate", "Office Full", "Godown Full", "Godown Empty", "Total Full", "Total Cost Value"]],
+          body: list.map((s) => [
+            s.productName,
+            pdfCurrency(s.unitCost),
+            pdfCurrency(s.saleRate),
+            pdfInt(s.officeStock),
+            pdfInt(s.godownStock),
+            pdfInt(s.godownEmpty ?? 0),
+            pdfInt(s.totalStock),
+            pdfCurrency(s.totalCostValuation),
+          ]),
+          foot: [[
+            "TOTAL",
+            "",
+            "",
+            pdfInt(list.reduce((a, b) => a + b.officeStock, 0)),
+            pdfInt(list.reduce((a, b) => a + b.godownStock, 0)),
+            pdfInt(list.reduce((a, b) => a + (b.godownEmpty ?? 0), 0)),
+            pdfInt(list.reduce((a, b) => a + b.totalStock, 0)),
+            pdfCurrency(list.reduce((a, b) => a + b.totalCostValuation, 0)),
+          ]],
+          columnStyles: {
+            1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" },
+            4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right", fontStyle: "bold" },
+            7: { halign: "right", fontStyle: "bold" },
+          },
+        },
+        {
+          kind: "table",
+          heading: "2. Active Product Catalog & Pricing",
+          head: [["Product Name", "Type", "HSN Code", "GST %", "Unit Cost", "Sale Rate", "Margin"]],
+          body: activeCatalog.map((p: any) => [
+            p.name,
+            p.isCylinder ? "Cylinder" : "Accessory / Other",
+            p.hsnCode || "-",
+            `${p.gstRate ?? 5}%`,
+            pdfCurrency(p.unitCost),
+            pdfCurrency(p.saleRate),
+            pdfCurrency(p.margin ?? p.saleRate - p.unitCost),
+          ]),
+          columnStyles: { 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right", fontStyle: "bold" } },
+        },
+      ],
+      signatures: ["Store Keeper", "Accountant", "Admin / Owner"],
+    });
+  }
+
+  async function handleExportInventoryExcel() {
+    const list = dashboardData.stockValuationList || [];
+    const activeCatalog = products.filter((p: any) => p.isActive !== false && !p.name?.endsWith("(Deleted)"));
+
+    await exportSheetsToExcel(`Inventory_Valuation_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Stock Valuation",
+        title: "Inventory Live Stock & Valuation",
+        orientation: "landscape",
+        kpis: [
+          { label: "Godown Full", value: dashboardData.godownStockTotal, type: "int" },
+          { label: "Godown Empty", value: dashboardData.godownEmptyTotal ?? 0, type: "int" },
+          { label: "Office Full", value: dashboardData.officeStockTotal, type: "int" },
+          { label: "Total Valuation", value: list.reduce((s, x) => s + x.totalCostValuation, 0), type: "currency" },
+        ],
+        columns: [
+          { header: "Product", key: "productName", type: "text", width: 26 },
+          { header: "Unit Cost", key: "unitCost", type: "currency" },
+          { header: "Sale Rate", key: "saleRate", type: "currency" },
+          { header: "Office Full", key: "officeStock", type: "int", sumTotal: true },
+          { header: "Godown Full", key: "godownStock", type: "int", sumTotal: true },
+          { header: "Godown Empty", key: "godownEmpty", type: "int", sumTotal: true },
+          { header: "Total Full", key: "totalStock", type: "int", sumTotal: true },
+          { header: "Office Value", key: "officeCostValuation", type: "currency", sumTotal: true },
+          { header: "Godown Value", key: "godownCostValuation", type: "currency", sumTotal: true },
+          { header: "Total Cost Value", key: "totalCostValuation", type: "currency", sumTotal: true },
+        ],
+        rows: list.map((s) => ({ ...s, godownEmpty: s.godownEmpty ?? 0 })),
+      },
+      {
+        name: "Product Catalog",
+        title: "Active Product Catalog & Rates",
+        orientation: "landscape",
+        columns: [
+          { header: "Product Name", key: "name", type: "text", width: 26 },
+          { header: "Category", key: "category", type: "text" },
+          { header: "HSN Code", key: "hsnCode", type: "text" },
+          { header: "GST Rate (%)", key: "gstRate", type: "percent" },
+          { header: "Unit Cost", key: "unitCost", type: "currency" },
+          { header: "Sale Rate", key: "saleRate", type: "currency" },
+          { header: "Margin", key: "margin", type: "currency" },
+        ],
+        rows: activeCatalog.map((p: any) => ({
+          name: p.name,
+          category: p.isCylinder ? "Cylinder" : "Accessory / Other",
+          hsnCode: p.hsnCode ?? "",
+          gstRate: p.gstRate ?? 5,
+          unitCost: p.unitCost,
+          saleRate: p.saleRate,
+          margin: p.margin ?? p.saleRate - p.unitCost,
+        })),
+      },
+    ]);
+  }
+
   return (
     <>
       {/* Category Tabs */}
-      <div className="flex border-b border-gray-200 mb-6 overflow-x-auto">
+      <div className="flex items-center justify-between gap-3 border-b border-gray-200 mb-6 flex-wrap">
+      <div className="flex overflow-x-auto">
         <button
           onClick={() => { setActiveTab("dashboard"); setSelected(new Set()); }}
           className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${activeTab === "dashboard"
@@ -1128,6 +1261,13 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
             </span>
           )}
         </button>
+      </div>
+      <div className="pb-2">
+        <ExportActions
+          onExportPDF={handleExportInventoryPDF}
+          onExportExcel={handleExportInventoryExcel}
+        />
+      </div>
       </div>
 
       {/* Success banner */}
@@ -2094,8 +2234,8 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
             <div>
               <p className="font-semibold text-blue-950">How Starting Stock Works:</p>
               <ul className="list-disc list-inside mt-1 space-y-0.5 text-blue-800">
-                <li><span className="font-medium text-blue-950">Filled Cylinders:</span> Full cylinders physically present — saved as opening stock (StockRecord).</li>
-                <li><span className="font-medium text-blue-950">Empty Cylinders:</span> Empty cylinders at your location — saved as an inward godown movement (for tracking empties).</li>
+                <li><span className="font-medium text-blue-950">Filled Stock:</span> Full cylinders / accessories physically present — saved as opening filled stock across Godown, Inventory &amp; Stock Register.</li>
+                <li><span className="font-medium text-blue-950">Empty Cylinders:</span> Empty cylinders at your location — tracked separately in Empty Stock across Godown &amp; Stock Register (cylinders only).</li>
                 <li>Leave inputs blank or 0 for products that are currently out of stock.</li>
               </ul>
             </div>
@@ -2190,21 +2330,27 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
                         />
                       </div>
                       <div className="col-span-3 sm:col-span-3">
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          placeholder="0"
-                          value={val.emptyQty}
-                          onChange={(e) => {
-                            const newQty = e.target.value;
-                            setStartingStockValues((prev) => ({
-                              ...prev,
-                              [p.id]: { ...(prev[p.id] || { filledQty: "" }), emptyQty: newQty },
-                            }));
-                          }}
-                          className="w-full text-center px-2 py-1.5 text-[13px] font-bold border border-zinc-200 focus:border-zinc-400 rounded-lg bg-zinc-50/40 text-zinc-700 focus:outline-none focus:ring-1 focus:ring-zinc-400"
-                        />
+                        {p.isCylinder ? (
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            placeholder="0"
+                            value={val.emptyQty}
+                            onChange={(e) => {
+                              const newQty = e.target.value;
+                              setStartingStockValues((prev) => ({
+                                ...prev,
+                                [p.id]: { ...(prev[p.id] || { filledQty: "" }), emptyQty: newQty },
+                              }));
+                            }}
+                            className="w-full text-center px-2 py-1.5 text-[13px] font-bold border border-zinc-200 focus:border-zinc-400 rounded-lg bg-zinc-50/40 text-zinc-700 focus:outline-none focus:ring-1 focus:ring-zinc-400"
+                          />
+                        ) : (
+                          <div className="w-full text-center px-2 py-1.5 text-[11px] font-medium text-zinc-400 bg-zinc-50 rounded-lg border border-dashed border-zinc-200">
+                            N/A
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

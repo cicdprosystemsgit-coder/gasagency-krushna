@@ -7,6 +7,9 @@ import { useGodownGps } from "@/hooks/useGodownGps";
 import { LocationStatusCard } from "@/components/ui/GpsStatusBox";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Movement {
   id: string; date: Date | string; moveType: "RECEIVED" | "DISPATCHED";
@@ -147,15 +150,111 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
   const fmtDate = (d: Date | string) => { const dt = new Date(d); return `${dt.getDate()} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}`; };
   const fmtTime = (d: Date | string) => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
+  async function handleExportPDF() {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Godown Inventory Stock & Movement Log",
+      subtitle: `Total Products: ${stock.length} | Movements: ${movements.length}`,
+      filename: `Godown_Inventory_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Products Tracked", value: pdfInt(stock.length), tone: "info" },
+        { label: "Total Received", value: pdfInt(movements.filter(m => m.moveType === "RECEIVED").reduce((a, m) => a + m.qty, 0)), tone: "positive" },
+        { label: "Total Dispatched", value: pdfInt(movements.filter(m => m.moveType === "DISPATCHED").reduce((a, m) => a + m.qty, 0)), tone: "warning" },
+        { label: "Net Available", value: pdfInt(stock.reduce((a, s) => a + s.available, 0)), tone: "neutral" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: "1. Current Stock Levels",
+          head: [["Product", "Total Received", "Dispatched to Office", "Available Stock"]],
+          body: stock.map((s) => [s.name, pdfInt(s.received), pdfInt(s.dispatched), pdfInt(s.available)]),
+          foot: [[
+            "TOTAL",
+            pdfInt(stock.reduce((a, s) => a + s.received, 0)),
+            pdfInt(stock.reduce((a, s) => a + s.dispatched, 0)),
+            pdfInt(stock.reduce((a, s) => a + s.available, 0)),
+          ]],
+          columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right", fontStyle: "bold" } },
+        },
+        ...(movements.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "2. Movement History (Recent 100)",
+                head: [["Date", "Type", "Product", "Qty", "Batch / Invoice", "Recorded By", "Notes"]],
+                body: movements.slice(0, 100).map((m) => [
+                  fmtDate(m.date),
+                  m.moveType,
+                  m.product.name,
+                  pdfInt(m.qty),
+                  m.invoiceNo || m.batchNo || "-",
+                  m.recordedBy.name,
+                  m.notes || "-",
+                ]),
+                columnStyles: { 3: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+      ],
+      signatures: ["Godown Keeper", "Manager Verification"],
+    });
+  }
+
+  async function handleExportExcel() {
+    await exportSheetsToExcel(`Godown_Inventory_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Stock Levels",
+        title: "Godown Current Stock Levels",
+        orientation: "portrait",
+        columns: [
+          { header: "Product", key: "name", type: "text", width: 26 },
+          { header: "Total Received", key: "received", type: "int", sumTotal: true },
+          { header: "Dispatched to Office", key: "dispatched", type: "int", sumTotal: true },
+          { header: "Available Stock", key: "available", type: "int", sumTotal: true },
+        ],
+        rows: stock,
+      },
+      {
+        name: "Movement History",
+        title: "Godown Stock Movements",
+        orientation: "landscape",
+        columns: [
+          { header: "Date", key: "date", type: "text" },
+          { header: "Type", key: "moveType", type: "text" },
+          { header: "Product", key: "productName", type: "text", width: 24 },
+          { header: "Qty", key: "qty", type: "int", sumTotal: true },
+          { header: "Batch No", key: "batchNo", type: "text" },
+          { header: "Invoice No", key: "invoiceNo", type: "text" },
+          { header: "Recorded By", key: "recordedBy", type: "text" },
+          { header: "Notes", key: "notes", type: "text", wrap: true, width: 28 },
+        ],
+        rows: movements.map((m) => ({
+          date: fmtDate(m.date),
+          moveType: m.moveType,
+          productName: m.product.name,
+          qty: m.qty,
+          batchNo: m.batchNo ?? "",
+          invoiceNo: m.invoiceNo ?? "",
+          recordedBy: m.recordedBy.name,
+          notes: m.notes ?? "",
+        })),
+      },
+    ]);
+  }
+
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[18px] font-bold" style={{ color: "#18181B" }}>Godown Inventory</h1>
           <p className="text-[12px] mt-0.5" style={{ color: "#71717A" }}>Manage product stock — receive from company, dispatch to office</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <ExportActions onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} />
           <button onClick={openReceive} className="btn btn-primary">
             <ArrowDownToLine className="w-3.5 h-3.5" /> Receive Stock
           </button>

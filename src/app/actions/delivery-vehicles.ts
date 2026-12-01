@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { getUnifiedProductStockMap } from "@/lib/stock-accounting";
 
 // ─── Delivery Vehicles ─────────────────────────────────────────────────────
 
@@ -137,25 +138,14 @@ export async function createVehicleTripLog(formData: FormData) {
       }
     }
 
-    // ── Godown stock availability check per product ───────────────────────────
+    // ── Godown stock availability check per product (FILLED stock only) ───────
     if (Array.isArray(items) && items.length > 0) {
-      const godownAgg = await prisma.godownInventory.groupBy({
-        by: ["productId", "moveType"],
-        where: { agencyId: session.agencyId },
-        _sum: { qty: true },
-      });
-
-      const godownStockMap: Record<string, number> = {};
-      godownAgg.forEach((m) => {
-        if (!godownStockMap[m.productId]) godownStockMap[m.productId] = 0;
-        if (m.moveType === "RECEIVED") godownStockMap[m.productId] += m._sum.qty ?? 0;
-        if (m.moveType === "DISPATCHED") godownStockMap[m.productId] -= m._sum.qty ?? 0;
-      });
+      const stockMap = await getUnifiedProductStockMap(session.agencyId);
 
       for (const item of items) {
         const requestedQty = Number(item.loaded) || 0;
         if (!item.productId || requestedQty <= 0) continue;
-        const available = Math.max(0, godownStockMap[item.productId] ?? 0);
+        const available = Math.max(0, stockMap[item.productId]?.godownStock ?? 0);
         if (requestedQty > available) {
           const product = await prisma.product.findUnique({
             where: { id: item.productId },
@@ -164,8 +154,8 @@ export async function createVehicleTripLog(formData: FormData) {
           const productName = product?.name ?? item.productName ?? "Unknown product";
           return {
             error: available === 0
-              ? `Cannot assign cylinders: "${productName}" has 0 stock in inventory. You cannot dispatch cylinders when stock is zero.`
-              : `Insufficient inventory stock for "${productName}". Requested: ${requestedQty}, Available in inventory: ${available}. Cannot assign more than available stock.`,
+              ? `Cannot assign cylinders: "${productName}" has 0 filled stock in godown. You cannot dispatch cylinders when stock is zero.`
+              : `Insufficient filled stock for "${productName}". Requested: ${requestedQty}, Available in godown: ${available}. Cannot assign more than available stock.`,
           };
         }
       }
@@ -333,23 +323,32 @@ export async function updateTripLog(id: string, formData: FormData) {
 
     // ── Godown stock availability check for loaded quantities (on edit) ───────
     if (Array.isArray(items) && items.length > 0 && cylindersLoaded !== undefined) {
-      const godownAgg = await prisma.godownInventory.groupBy({
-        by: ["productId", "moveType"],
-        where: { agencyId: session.agencyId },
-        _sum: { qty: true },
-      });
+      const [stockMap, existingTrip] = await Promise.all([
+        getUnifiedProductStockMap(session.agencyId),
+        prisma.vehicleTripLog.findUnique({
+          where: { id },
+          select: { items: true },
+        }),
+      ]);
 
-      const godownStockMap: Record<string, number> = {};
-      godownAgg.forEach((m) => {
-        if (!godownStockMap[m.productId]) godownStockMap[m.productId] = 0;
-        if (m.moveType === "RECEIVED") godownStockMap[m.productId] += m._sum.qty ?? 0;
-        if (m.moveType === "DISPATCHED") godownStockMap[m.productId] -= m._sum.qty ?? 0;
-      });
+      // Add back this trip's previously loaded quantities before validating new totals
+      const prevLoadedByProduct: Record<string, number> = {};
+      const rawPrev = existingTrip?.items;
+      const prevArr = Array.isArray(rawPrev) ? rawPrev : [];
+      for (const pit of prevArr as any[]) {
+        if (pit?.productId) {
+          prevLoadedByProduct[pit.productId] =
+            (prevLoadedByProduct[pit.productId] ?? 0) + (Number(pit.loaded) || 0);
+        }
+      }
 
       for (const item of items) {
         const requestedQty = Number(item.loaded) || 0;
         if (!item.productId || requestedQty <= 0) continue;
-        const currentStock = Math.max(0, godownStockMap[item.productId] ?? 0);
+        const currentStock = Math.max(
+          0,
+          (stockMap[item.productId]?.godownStock ?? 0) + (prevLoadedByProduct[item.productId] ?? 0)
+        );
         if (requestedQty > currentStock) {
           const product = await prisma.product.findUnique({
             where: { id: item.productId },
@@ -358,8 +357,8 @@ export async function updateTripLog(id: string, formData: FormData) {
           const productName = product?.name ?? item.productName ?? "Unknown product";
           return {
             error: currentStock === 0
-              ? `Cannot assign cylinders: "${productName}" has 0 stock in inventory. You cannot dispatch cylinders when stock is zero.`
-              : `Insufficient inventory stock for "${productName}". Requested: ${requestedQty}, Available in inventory: ${currentStock}. Cannot assign more than available stock.`,
+              ? `Cannot assign cylinders: "${productName}" has 0 filled stock in godown. You cannot dispatch cylinders when stock is zero.`
+              : `Insufficient filled stock for "${productName}". Requested: ${requestedQty}, Available in godown: ${currentStock}. Cannot assign more than available stock.`,
           };
         }
       }

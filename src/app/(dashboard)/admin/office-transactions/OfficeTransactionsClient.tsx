@@ -14,6 +14,9 @@ import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import type { Product } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Transaction {
   id: string;
@@ -491,6 +494,95 @@ export function OfficeTransactionsClient({
 
   const dayTotal = filteredTxns.reduce((a, t) => a + t.amount, 0);
 
+  async function handleExportOfficePDF() {
+    const agency = await getClientAgencyHeader();
+    const scope = dateScope === "SINGLE" ? `Date: ${selectedDate}` : "All Dates";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Office Transactions Ledger (${activeTab})`,
+      subtitle: `${scope} | Filter: ${filterType} / ${filterPayment}`,
+      filename: `Office_Transactions_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Entries", value: pdfInt(filteredTxns.length), tone: "info" },
+        { label: "Total Revenue", value: pdfCurrency(dayTotal), tone: "positive" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Date", "Type", "Customer", "Description / Product", "Qty", "Unit Rate", "Mode", "Amount", "Remarks"]],
+          body: filteredTxns.map((t) => [
+            formatDate(t.date),
+            t.type,
+            t.customer?.name || "-",
+            t.product?.name || t.description || "-",
+            pdfInt(t.qty),
+            pdfCurrency(t.unitRate),
+            getPaymentModeDisplay(t.paymentMode),
+            pdfCurrency(t.amount),
+            t.remarks || "-",
+          ]),
+          foot: [[
+            "TOTAL",
+            `${pdfInt(filteredTxns.length)} txns`,
+            "",
+            "",
+            pdfInt(filteredTxns.reduce((s, t) => s + t.qty, 0)),
+            "",
+            "",
+            pdfCurrency(dayTotal),
+            "",
+          ]],
+          columnStyles: { 4: { halign: "right" }, 5: { halign: "right" }, 7: { halign: "right", fontStyle: "bold" } },
+        },
+      ],
+      signatures: ["Office Staff", "Manager Verification"],
+    });
+  }
+
+  async function handleExportOfficeExcel() {
+    const scope = dateScope === "SINGLE" ? `Date: ${selectedDate}` : "All Dates";
+    await exportSheetsToExcel(`Office_Transactions_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Office Transactions",
+        title: `Office Counter Transactions (${activeTab})`,
+        subtitle: `${scope} | Payment: ${filterPayment}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Transactions", value: filteredTxns.length, type: "int" },
+          { label: "Total Amount", value: dayTotal, type: "currency" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Type", key: "type", type: "text" },
+          { header: "Customer", key: "customer", type: "text", width: 22 },
+          { header: "Phone", key: "phone", type: "text" },
+          { header: "Product / Item", key: "product", type: "text", width: 22 },
+          { header: "Qty", key: "qty", type: "int", sumTotal: true },
+          { header: "Unit Rate", key: "unitRate", type: "currency" },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+          { header: "Payment Mode", key: "mode", type: "text" },
+          { header: "Added By", key: "addedBy", type: "text" },
+          { header: "Remarks", key: "remarks", type: "text", wrap: true, width: 24 },
+        ],
+        rows: filteredTxns.map((t) => ({
+          date: formatDate(t.date),
+          type: t.type,
+          customer: t.customer?.name ?? "",
+          phone: t.customer?.phone ?? "",
+          product: t.product?.name ?? t.description ?? "",
+          qty: t.qty,
+          unitRate: t.unitRate,
+          amount: t.amount,
+          mode: getPaymentModeDisplay(t.paymentMode),
+          addedBy: t.addedBy?.name ?? "",
+          remarks: t.remarks ?? "",
+        })),
+      },
+    ]);
+  }
+
   const selectedProduct = products.find((p) => p.id === form.inventoryId);
 
   return (
@@ -645,6 +737,12 @@ export function OfficeTransactionsClient({
                 <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
             )}
+
+            <ExportActions
+              onExportPDF={handleExportOfficePDF}
+              onExportExcel={handleExportOfficeExcel}
+              disabled={filteredTxns.length === 0}
+            />
           </div>
         </div>
       </div>

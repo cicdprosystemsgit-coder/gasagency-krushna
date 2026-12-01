@@ -1,31 +1,31 @@
 "use client";
 
 import { useState, useTransition, useRef } from "react";
-import { Download, Upload, FileSpreadsheet, Users, Truck, DollarSign, CreditCard, CheckCircle2, AlertTriangle, X, FileText, Package } from "lucide-react";
-import { exportToExcel, exportToPDF, importCustomersFromExcel, importOpeningStockFromExcel } from "@/app/actions/export";
-
-type ExportType = "customers" | "employees" | "deliveries" | "expenses" | "credit-ledger";
-type PdfType    = "deliveries" | "expenses";
+import { Download, Upload, FileSpreadsheet, Users, Truck, DollarSign, CreditCard, CheckCircle2, AlertTriangle, X, FileText, Package, Landmark, Receipt, Wallet } from "lucide-react";
+import { getExportExcelSpec, exportToPDF, importCustomersFromExcel, importOpeningStockFromExcel, type ExportType, type PdfExportType } from "@/app/actions/export";
+import { exportSheetsToExcel } from "@/lib/download-client";
+import { openPdfBase64Preview } from "@/lib/export-preview-bridge";
 
 const EXPORTS: { type: ExportType; label: string; desc: string; icon: React.ReactNode; color: string }[] = [
-  { type: "customers",     label: "Customers",     desc: "All customers with outstanding balance",  icon: <Users className="w-5 h-5" />,        color: "#2563EB" },
-  { type: "employees",     label: "Employees",     desc: "Staff list with bank and role details",   icon: <Users className="w-5 h-5" />,        color: "#7C3AED" },
-  { type: "deliveries",    label: "Deliveries",    desc: "Delivery records with cash collected",    icon: <Truck className="w-5 h-5" />,        color: "#16A34A" },
-  { type: "expenses",      label: "Expenses",      desc: "Expense ledger by category",              icon: <DollarSign className="w-5 h-5" />,   color: "#D97706" },
-  { type: "credit-ledger", label: "Credit Ledger", desc: "Full udhari and payment history",         icon: <CreditCard className="w-5 h-5" />,   color: "#DC2626" },
+  { type: "customers",        label: "Customers",        desc: "All customers with outstanding balance",  icon: <Users className="w-5 h-5" />,       color: "#2563EB" },
+  { type: "employees",        label: "Employees",        desc: "Staff list with bank and role details",   icon: <Users className="w-5 h-5" />,       color: "#7C3AED" },
+  { type: "deliveries",       label: "Deliveries",       desc: "Delivery records with cash collected",    icon: <Truck className="w-5 h-5" />,       color: "#16A34A" },
+  { type: "expenses",         label: "Expenses",         desc: "Expense ledger by category",              icon: <DollarSign className="w-5 h-5" />,  color: "#D97706" },
+  { type: "credit-ledger",    label: "Credit Ledger",    desc: "Full udhari and payment history",         icon: <CreditCard className="w-5 h-5" />,  color: "#DC2626" },
+  { type: "company-payments", label: "Company Payments", desc: "Oil company COGS & UTR ledger",           icon: <Landmark className="w-5 h-5" />,    color: "#B91C1C" },
+  { type: "commercial-sales", label: "Commercial Sales", desc: "Commercial cylinder sales & balances",    icon: <Package className="w-5 h-5" />,     color: "#0891B2" },
+  { type: "payment-receipts", label: "Payment Receipts", desc: "Customer payment receipt register",       icon: <Receipt className="w-5 h-5" />,     color: "#059669" },
+  { type: "salaries",         label: "Salary Drawings",  desc: "Monthly payroll & advance drawings",      icon: <Wallet className="w-5 h-5" />,      color: "#4F46E5" },
 ];
 
-const PDF_EXPORTS: { type: PdfType; label: string; desc: string; color: string }[] = [
-  { type: "deliveries", label: "Deliveries PDF",  desc: "Date-range delivery report",  color: "#16A34A" },
-  { type: "expenses",   label: "Expenses PDF",    desc: "Date-range expense report",   color: "#D97706" },
+const PDF_EXPORTS: { type: PdfExportType; label: string; desc: string; color: string }[] = [
+  { type: "deliveries",       label: "Deliveries PDF",       desc: "Date-range delivery report",     color: "#16A34A" },
+  { type: "expenses",         label: "Expenses PDF",         desc: "Date-range expense report",      color: "#D97706" },
+  { type: "credit-ledger",    label: "Credit Ledger PDF",    desc: "Udhari & payment statement PDF", color: "#DC2626" },
+  { type: "company-payments", label: "Company Payments PDF", desc: "Oil company COGS ledger PDF",    color: "#B91C1C" },
+  { type: "commercial-sales", label: "Commercial Sales PDF", desc: "Commercial sales report PDF",    color: "#0891B2" },
+  { type: "payment-receipts", label: "Payment Receipts PDF", desc: "Receipts register PDF",          color: "#059669" },
 ];
-
-function triggerDownload(base64: string, filename: string, mime: string) {
-  const link = document.createElement("a");
-  link.href = `data:${mime};base64,${base64}`;
-  link.download = filename;
-  link.click();
-}
 
 export function ExportPageClient() {
   const [fromDate, setFromDate] = useState("");
@@ -46,20 +46,24 @@ export function ExportPageClient() {
   const handleExcelExport = (type: ExportType) => {
     setActiveExport(type);
     startTransition(async () => {
-      const result = await exportToExcel(type, { from: fromDate || undefined, to: toDate || undefined });
+      const spec = await getExportExcelSpec(type, { from: fromDate || undefined, to: toDate || undefined });
       setActiveExport(null);
-      if ("error" in result) { alert(result.error); return; }
-      triggerDownload(result.base64, result.filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      if ("error" in spec) { alert(spec.error); return; }
+      await exportSheetsToExcel(spec.filename, spec.sheets);
     });
   };
 
-  const handlePdfExport = (type: PdfType) => {
+  const handlePdfExport = (type: PdfExportType) => {
     setActiveExport(`pdf-${type}`);
     startTransition(async () => {
       const result = await exportToPDF(type, { from: fromDate || undefined, to: toDate || undefined });
       setActiveExport(null);
       if ("error" in result) { alert(result.error); return; }
-      triggerDownload(result.base64, result.filename, "application/pdf");
+      openPdfBase64Preview({
+        filename: result.filename,
+        title: PDF_EXPORTS.find((x) => x.type === type)?.label || "PDF Report",
+        base64: result.base64,
+      });
     });
   };
 

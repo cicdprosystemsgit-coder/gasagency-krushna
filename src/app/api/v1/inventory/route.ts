@@ -1,41 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiAuth, requireScope } from "../_middleware";
-import { prisma } from "@/lib/prisma";
+import { getAgencyLiveStockSummary } from "@/lib/stock-accounting";
 
-// GET /api/v1/inventory — current stock from GodownInventory moves (aggregated)
+// GET /api/v1/inventory — current live stock per product (filled & empty separated)
 export async function GET(req: NextRequest) {
   return withApiAuth(req, async (agencyId, scopes) => {
     if (!requireScope(scopes, "inventory:read")) {
       return NextResponse.json({ error: "Insufficient scope: inventory:read required" }, { status: 403 });
     }
 
-    // Aggregate qty by product and moveType
-    const moves = await prisma.godownInventory.findMany({
-      where: { agencyId },
-      include: { product: { select: { name: true, unitCost: true, saleRate: true } } },
-      orderBy: { createdAt: "desc" },
-    });
+    const summary = await getAgencyLiveStockSummary(agencyId);
 
-    // Group by product
-    const productMap = new Map<string, { name: string; unitCost: number; saleRate: number; inQty: number; outQty: number }>();
-    for (const move of moves) {
-      const key = move.productId;
-      if (!productMap.has(key)) {
-        productMap.set(key, { name: move.product.name, unitCost: move.product.unitCost, saleRate: move.product.saleRate, inQty: 0, outQty: 0 });
-      }
-      const entry = productMap.get(key)!;
-      if (move.moveType === "RECEIVED") entry.inQty += move.qty;
-      else entry.outQty += move.qty;
-    }
-
-    const data = Array.from(productMap.entries()).map(([productId, v]) => ({
-      productId,
-      product: v.name,
-      unitCost: v.unitCost,
-      saleRate: v.saleRate,
-      totalIn: v.inQty,
-      totalOut: v.outQty,
-      netStock: v.inQty - v.outQty,
+    const data = summary.products.map((p) => ({
+      productId: p.productId,
+      product: p.productName,
+      isCylinder: p.isCylinder,
+      unitCost: p.unitCost,
+      saleRate: p.saleRate,
+      godownFilled: p.godownFilled,
+      godownEmpty: p.godownEmpty,
+      officeStock: p.officeStock,
+      netStock: p.totalFilled,
+      emptyStock: p.totalEmpty,
     }));
 
     return NextResponse.json({

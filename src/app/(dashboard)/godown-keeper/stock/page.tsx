@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ClipboardCheck } from "lucide-react";
 import { StockRegisterClient } from "@/app/(dashboard)/admin/stock/StockRegisterClient";
 import { getDailyStockRegisterData } from "@/app/actions/daily-stock-register";
-import { naturalSortCompare } from "@/lib/utils";
+import { getLocalDayBounds, sortCatalogProducts } from "@/lib/stock-accounting";
 import { checkPermission } from "@/lib/rbac";
 
 interface PageProps {
@@ -21,9 +21,9 @@ export default async function GodownKeeperStockPage({ searchParams }: PageProps)
   if (!isAllowed) redirect("/godown-keeper");
 
   const resolvedParams = await searchParams;
-  const targetDate = resolvedParams?.date || new Date().toISOString().slice(0, 10);
+  const targetDate = resolvedParams?.date || getLocalDayBounds(new Date()).dateStr;
 
-  const [registerData, products] = await Promise.all([
+  const [registerData, rawProducts] = await Promise.all([
     getDailyStockRegisterData(targetDate),
     prisma.product.findMany({
       where: { agencyId: session.agencyId!, isActive: true, isDeleted: false },
@@ -39,16 +39,7 @@ export default async function GodownKeeperStockPage({ searchParams }: PageProps)
     }),
   ]);
 
-  const hasCustomSort = products.some((p) => (p as any).sortOrder !== 0);
-  if (!hasCustomSort) {
-    products.sort((a, b) => naturalSortCompare(a.name, b.name));
-  } else {
-    products.sort(
-      (a, b) =>
-        ((a as any).sortOrder ?? 0) - ((b as any).sortOrder ?? 0) ||
-        naturalSortCompare(a.name, b.name)
-    );
-  }
+  const products = sortCatalogProducts(rawProducts);
 
   return (
     <div className="space-y-6">

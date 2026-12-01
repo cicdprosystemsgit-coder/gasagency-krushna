@@ -9,6 +9,9 @@ import { createCompanyPayment, updateCompanyPayment, deleteCompanyPayment, getCo
 import { type CompanyPayment } from "@/generated/prisma";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface PaymentWithRelations extends CompanyPayment {
   product?: { name: string } | null;
@@ -92,6 +95,95 @@ export function CompanyPaymentsClient({
       amount: Math.round(amount),
     }));
   })();
+
+  async function handleExportPDF() {
+    const agency = await getClientAgencyHeader();
+    const period = filters.from || filters.to ? `${filters.from || "Start"} to ${filters.to || "Today"}` : "All Records";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Oil Company Payments (COGS) Ledger",
+      subtitle: `Period: ${period} | Company: ${filters.oilCompany}`,
+      filename: `Company_Payments_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Paid (Filtered)", value: pdfCurrency(totalPaidAllTime), tone: "negative" },
+        { label: "This Month", value: pdfCurrency(totalPaidThisMonth), tone: "info" },
+        { label: "Payment Count", value: pdfInt(payments.length), tone: "neutral" },
+        { label: "Average Payment", value: pdfCurrency(averagePayment), tone: "neutral" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Date", "Oil Company", "Invoice No", "UTR / Ref", "Product", "Qty", "Mode", "Recorded By", "Amount"]],
+          body: payments.map((p) => [
+            formatDate(p.date),
+            p.oilCompany || "-",
+            p.invoiceNo || "-",
+            p.referenceNo || "-",
+            p.product?.name || "Mixed",
+            pdfInt(p.qtyCylinders ?? 0),
+            p.paymentMode,
+            p.addedBy.name,
+            pdfCurrency(p.amount),
+          ]),
+          foot: [[
+            "TOTAL",
+            `${pdfInt(payments.length)} txns`,
+            "",
+            "",
+            "",
+            pdfInt(payments.reduce((s, p) => s + (p.qtyCylinders ?? 0), 0)),
+            "",
+            "",
+            pdfCurrency(totalPaidAllTime),
+          ]],
+          columnStyles: { 5: { halign: "right" }, 8: { halign: "right", fontStyle: "bold" } },
+        },
+      ],
+      signatures: ["Accountant", "Admin Approval"],
+    });
+  }
+
+  async function handleExportExcel() {
+    const period = filters.from || filters.to ? `${filters.from || "Start"} to ${filters.to || "Today"}` : "All Records";
+    await exportSheetsToExcel(`Company_Payments_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Company Payments",
+        title: "Oil Company Payments (COGS) Ledger",
+        subtitle: `Period: ${period} | Oil Company: ${filters.oilCompany}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Total Paid", value: totalPaidAllTime, type: "currency" },
+          { label: "Transactions", value: payments.length, type: "int" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Oil Company", key: "oilCompany", type: "text" },
+          { header: "Invoice No", key: "invoiceNo", type: "text" },
+          { header: "UTR / Reference", key: "refNo", type: "text" },
+          { header: "Product", key: "product", type: "text", width: 22 },
+          { header: "Qty Cylinders", key: "qty", type: "int", sumTotal: true },
+          { header: "Payment Mode", key: "mode", type: "text" },
+          { header: "Recorded By", key: "addedBy", type: "text" },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+          { header: "Description", key: "description", type: "text", wrap: true, width: 28 },
+        ],
+        rows: payments.map((p) => ({
+          date: formatDate(p.date),
+          oilCompany: p.oilCompany ?? "",
+          invoiceNo: p.invoiceNo ?? "",
+          refNo: p.referenceNo ?? "",
+          product: p.product?.name ?? "Mixed",
+          qty: p.qtyCylinders ?? 0,
+          mode: p.paymentMode,
+          addedBy: p.addedBy.name,
+          amount: p.amount,
+          description: p.description ?? "",
+        })),
+      },
+    ]);
+  }
 
   async function handleFilterChange(newFilters: typeof filters) {
     setFilters(newFilters);
@@ -321,7 +413,12 @@ export function CompanyPaymentsClient({
             </div>
           </div>
 
-          <div className="flex gap-2 self-end md:self-auto">
+          <div className="flex gap-2 self-end md:self-auto flex-wrap">
+            <ExportActions
+              onExportPDF={handleExportPDF}
+              onExportExcel={handleExportExcel}
+              disabled={payments.length === 0}
+            />
             <button
               onClick={() => handleFilterChange({ from: "", to: "", productId: "ALL", oilCompany: "ALL" })}
               className="btn btn-secondary py-2 text-xs flex items-center gap-1.5"

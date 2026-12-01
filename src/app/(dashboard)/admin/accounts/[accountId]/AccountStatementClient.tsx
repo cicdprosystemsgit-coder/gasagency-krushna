@@ -24,6 +24,9 @@ import { editTransaction, deleteTransaction } from "@/app/actions/personal-trans
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
 import { generateVoucherPDF } from "@/lib/voucher-pdf";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Transaction {
   id: string;
@@ -273,56 +276,105 @@ export function AccountStatementClient({ account, initialTransactions }: Account
     });
   }
 
-  // Export to CSV
-  function handleExportCSV() {
-    try {
-      const headers = [
-        "Date",
-        "Description",
-        "Party",
-        "Type",
-        "Mode",
-        "Reference No",
-        "Amount (INR)",
-        "Running Balance (INR)",
-      ];
+  async function handleExportStatementPDF() {
+    const agency = await getClientAgencyHeader();
+    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
 
-      const csvRows = filteredTransactions.map((t) => {
-        const isCredit = [
-          "INCOME",
-          "RECEIVED_FROM",
-          "UDHAARI_RECEIVED",
-          "TRANSFER_IN",
-          "AGENCY_DEPOSIT",
-        ].includes(t.type);
-        const typeLabel = isCredit ? "CREDIT" : "DEBIT";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Account Statement - ${account.name}`,
+      subtitle: `${account.bankName || account.accountType}${account.accountNo ? ` (${account.accountNo})` : ""} | ${period}`,
+      filename: `${account.name.replace(/\s+/g, "_")}_Statement_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Opening Balance", value: pdfCurrency(account.openingBalance), tone: "neutral" },
+        { label: "Total Credits (In)", value: pdfCurrency(totalCredits), tone: "positive" },
+        { label: "Total Debits (Out)", value: pdfCurrency(totalDebits), tone: "negative" },
+        { label: "Current Balance", value: pdfCurrency(account.currentBalance), tone: "info" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: `Transactions Ledger (${filteredTransactions.length} entries)`,
+          head: [["Date", "Description", "Party", "Type", "Mode", "Ref No", "Credit (+)", "Debit (-)", "Running Balance"]],
+          body: filteredTransactions.map((t) => {
+            const isCredit = isCreditType(t.type);
+            return [
+              formatDate(t.date),
+              t.description,
+              t.partyName || "-",
+              isCredit ? "CREDIT" : "DEBIT",
+              t.paymentMode || "-",
+              t.referenceNo || "-",
+              isCredit ? pdfCurrency(t.amount) : "-",
+              !isCredit ? pdfCurrency(t.amount) : "-",
+              pdfCurrency(t.runningBalance),
+            ];
+          }),
+          foot: [[
+            "TOTAL",
+            `${pdfInt(filteredTransactions.length)} entries`,
+            "",
+            "",
+            "",
+            "",
+            pdfCurrency(totalCredits),
+            pdfCurrency(totalDebits),
+            pdfCurrency(account.currentBalance),
+          ]],
+          columnStyles: {
+            6: { halign: "right" },
+            7: { halign: "right" },
+            8: { halign: "right", fontStyle: "bold" },
+          },
+        },
+      ],
+      signatures: ["Accountant", "Verified By"],
+    });
+  }
 
-        return [
-          formatDate(t.date),
-          t.description.replace(/"/g, '""'),
-          (t.partyName || "").replace(/"/g, '""'),
-          typeLabel,
-          t.paymentMode || "",
-          t.referenceNo || "",
-          t.amount,
-          t.runningBalance,
-        ];
-      });
-
-      const csvContent =
-        "data:text/csv;charset=utf-8,\uFEFF" + // BOM for excel
-        [headers.join(","), ...csvRows.map((r) => r.map((val) => `"${val}"`).join(","))].join("\n");
-
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `${account.name}_Statement_${new Date().toISOString().split("T")[0]}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (err: any) {
-      setError("Failed to export statement: " + err.message);
-    }
+  async function handleExportStatementExcel() {
+    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
+    await exportSheetsToExcel(`${account.name.replace(/\s+/g, "_")}_Statement_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Account Statement",
+        title: `Account Statement - ${account.name}`,
+        subtitle: `${account.bankName || account.accountType} | ${period}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Opening Balance", value: account.openingBalance, type: "currency" },
+          { label: "Total Credits", value: totalCredits, type: "currency" },
+          { label: "Total Debits", value: totalDebits, type: "currency" },
+          { label: "Current Balance", value: account.currentBalance, type: "currency" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Description", key: "description", type: "text", wrap: true, width: 32 },
+          { header: "Party", key: "party", type: "text", width: 22 },
+          { header: "Type", key: "type", type: "text" },
+          { header: "Mode", key: "mode", type: "text" },
+          { header: "Reference No", key: "refNo", type: "text" },
+          { header: "Credit (+)", key: "credit", type: "currency", sumTotal: true },
+          { header: "Debit (-)", key: "debit", type: "currency", sumTotal: true },
+          { header: "Running Balance", key: "balance", type: "currency" },
+        ],
+        rows: filteredTransactions.map((t) => {
+          const isCredit = isCreditType(t.type);
+          return {
+            date: formatDate(t.date),
+            description: t.description,
+            party: t.partyName ?? "",
+            type: isCredit ? "CREDIT" : "DEBIT",
+            mode: t.paymentMode ?? "",
+            refNo: t.referenceNo ?? "",
+            credit: isCredit ? t.amount : 0,
+            debit: !isCredit ? t.amount : 0,
+            balance: t.runningBalance,
+          };
+        }),
+      },
+    ]);
   }
 
   const isCreditType = (type: PersonalTxnType) => {
@@ -387,15 +439,13 @@ export function AccountStatementClient({ account, initialTransactions }: Account
           <div className="flex items-center gap-2 font-bold text-slate-800 text-[14px]">
             <Filter className="w-4 h-4 text-indigo-600" /> Filter Statement
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleExportCSV}
-              disabled={filteredTransactions.length === 0}
-              className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" /> Export to CSV
-            </button>
-          </div>
+          <ExportActions
+            onExportPDF={handleExportStatementPDF}
+            onExportExcel={handleExportStatementExcel}
+            pdfLabel="Statement PDF"
+            excelLabel="Statement Excel"
+            disabled={filteredTransactions.length === 0}
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">

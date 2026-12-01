@@ -8,6 +8,9 @@ import {
   Package, FileSpreadsheet
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import type { SerializedDeliveryCountRequest } from "../delivery-count/DeliveryCountClient";
 
 interface MonthlyReportClientProps {
@@ -86,60 +89,93 @@ export function MonthlyReportClient({ initialRequests }: MonthlyReportClientProp
     }
   };
 
-  // CSV Export
-  const exportToCSV = () => {
-    const headers = [
-      "Date",
-      "Requested Products",
-      "Total Requested",
-      "Status",
-      "Total Loaded",
-      "Fuel (L)",
-      "Fuel Amount (Rs)",
-      "Reviewed By",
-      "Fulfilled By",
-    ];
+  const monthLabel = format(new Date(selectedYear, selectedMonth), "MMMM yyyy");
+  const monthSlug = format(new Date(selectedYear, selectedMonth), "MMMM_yyyy");
 
-    const rows = monthlyRequests.map((r) => [
-      format(parseISO(r.date), "yyyy-MM-dd"),
-      r.items.map((it) => `${it.productName}: ${it.requestedQty}`).join(" | "),
-      r.totalRequested,
-      r.status,
-      r.totalLoaded ?? "",
-      r.fuelLitres ?? "",
-      r.fuelAmount ?? "",
-      r.reviewedBy ?? "",
-      r.fulfilledBy ?? "",
-    ]);
-
-    // Summary row
-    rows.push([
-      "TOTAL",
-      "",
-      totals.totalRequested.toString(),
-      `${totals.fulfilledCount} Fulfilled / ${totals.count} Requests`,
-      totals.totalLoaded.toString(),
-      totals.totalFuelLitres.toString(),
-      totals.totalFuelAmount.toString(),
-      "",
-      "",
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.map((val) => `"${val}"`).join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    const monthName = format(new Date(selectedYear, selectedMonth), "MMMM_yyyy");
-    link.setAttribute("download", `Monthly_Delivery_Report_${monthName}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportPDF = async () => {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Monthly Delivery Count Report - ${monthLabel}`,
+      subtitle: `${totals.count} Load Requests | ${totals.fulfilledCount} Fulfilled`,
+      filename: `Monthly_Delivery_Report_${monthSlug}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Requested", value: `${pdfInt(totals.totalRequested)} cyl`, tone: "info" },
+        { label: "Total Loaded", value: `${pdfInt(totals.totalLoaded)} cyl`, tone: "positive" },
+        { label: "Fuel (Litres)", value: `${totals.totalFuelLitres.toFixed(1)} L`, tone: "neutral" },
+        { label: "Fuel Expense", value: pdfCurrency(totals.totalFuelAmount), tone: "warning" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Date", "Requested Products", "Requested", "Loaded", "Status", "Fuel (L)", "Fuel Cost", "Reviewed By", "Fulfilled By"]],
+          body: monthlyRequests.map((r) => [
+            format(parseISO(r.date), "dd/MM/yyyy"),
+            r.items.map((it) => `${it.productName}: ${it.requestedQty}`).join(", "),
+            pdfInt(r.totalRequested),
+            pdfInt(r.totalLoaded ?? 0),
+            r.status,
+            r.fuelLitres ? String(r.fuelLitres) : "-",
+            r.fuelAmount ? pdfCurrency(r.fuelAmount) : "-",
+            r.reviewedBy ?? "-",
+            r.fulfilledBy ?? "-",
+          ]),
+          foot: [[
+            "TOTAL",
+            `${pdfInt(totals.count)} requests`,
+            pdfInt(totals.totalRequested),
+            pdfInt(totals.totalLoaded),
+            `${totals.fulfilledCount} Fulfilled`,
+            totals.totalFuelLitres.toFixed(1),
+            pdfCurrency(totals.totalFuelAmount),
+            "",
+            "",
+          ]],
+          columnStyles: { 2: { halign: "right" }, 3: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
+        },
+      ],
+    });
   };
 
-  const monthLabel = format(new Date(selectedYear, selectedMonth), "MMMM yyyy");
+  const handleExportExcel = async () => {
+    await exportSheetsToExcel(`Monthly_Delivery_Report_${monthSlug}.xlsx`, [
+      {
+        name: "Monthly Delivery Report",
+        title: `Monthly Delivery & Fuel Report - ${monthLabel}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Requests", value: totals.count, type: "int" },
+          { label: "Total Requested", value: totals.totalRequested, type: "int" },
+          { label: "Total Loaded", value: totals.totalLoaded, type: "int" },
+          { label: "Fuel Expense", value: totals.totalFuelAmount, type: "currency" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Requested Products", key: "products", type: "text", wrap: true, width: 32 },
+          { header: "Total Requested", key: "requested", type: "int", sumTotal: true },
+          { header: "Status", key: "status", type: "text" },
+          { header: "Total Loaded", key: "loaded", type: "int", sumTotal: true },
+          { header: "Fuel (L)", key: "fuelLitres", type: "number", sumTotal: true },
+          { header: "Fuel Amount", key: "fuelAmount", type: "currency", sumTotal: true },
+          { header: "Reviewed By", key: "reviewedBy", type: "text" },
+          { header: "Fulfilled By", key: "fulfilledBy", type: "text" },
+        ],
+        rows: monthlyRequests.map((r) => ({
+          date: format(parseISO(r.date), "dd/MM/yyyy"),
+          products: r.items.map((it) => `${it.productName}: ${it.requestedQty}`).join(" | "),
+          requested: r.totalRequested,
+          status: r.status,
+          loaded: r.totalLoaded ?? 0,
+          fuelLitres: r.fuelLitres ?? 0,
+          fuelAmount: r.fuelAmount ?? 0,
+          reviewedBy: r.reviewedBy ?? "",
+          fulfilledBy: r.fulfilledBy ?? "",
+        })),
+      },
+    ]);
+  };
 
   return (
     <div className="space-y-6">
@@ -168,14 +204,11 @@ export function MonthlyReportClient({ initialRequests }: MonthlyReportClientProp
           </button>
         </div>
 
-        <button
-          onClick={exportToCSV}
+        <ExportActions
+          onExportPDF={handleExportPDF}
+          onExportExcel={handleExportExcel}
           disabled={monthlyRequests.length === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-zinc-50 border border-zinc-300 rounded-xl transition shadow-xs disabled:opacity-40"
-        >
-          <Download className="w-4 h-4 text-zinc-500" />
-          Export CSV Report
-        </button>
+        />
       </div>
 
       {/* Monthly KPI Stats Cards */}

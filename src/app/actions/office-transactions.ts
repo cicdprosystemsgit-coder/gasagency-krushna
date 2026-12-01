@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { type TransactionType, type PaymentMode } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { getUnifiedProductStockMap } from "@/lib/stock-accounting";
 
 export async function verifyRegulatorNumber(regulatorNo: string) {
   const session = await getSession();
@@ -81,11 +82,8 @@ export async function createOfficeTransaction(formData: FormData) {
 
   // ── Office stock check when a product is linked ───────────────────────────
   if (inventoryId) {
-    const latestStockRecord = await prisma.stockRecord.findFirst({
-      where: { agencyId: session.agencyId, productId: inventoryId },
-      orderBy: { date: "desc" },
-    });
-    const officeStock = latestStockRecord?.closingStock ?? 0;
+    const stockMap = await getUnifiedProductStockMap(session.agencyId);
+    const officeStock = stockMap[inventoryId]?.officeStock ?? 0;
 
     if (requestedQty > officeStock) {
       const product = await prisma.product.findUnique({

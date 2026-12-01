@@ -9,6 +9,9 @@ import {
 import { TrendingUp, Users, Package, DollarSign, BarChart2, RefreshCw, Download } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 type Props = {
   revenue: Array<{ month: string; label: string; domestic: number; commercial: number; total: number }>;
@@ -70,6 +73,141 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
     ? Object.entries(plSummary.expenseByCategory).map(([name, value]) => ({ name, value: Math.round(value) }))
     : [];
 
+  async function handleExportAnalyticsPDF() {
+    const agency = await getClientAgencyHeader();
+    const period = initialDateFrom || initialDateTo ? `${initialDateFrom || "Start"} to ${initialDateTo || "Today"}` : "Current Period";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Executive Analytics & Performance Report",
+      subtitle: `Period: ${period}`,
+      filename: `Analytics_Report_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Revenue", value: pdfCurrency(plSummary?.totalRevenue ?? 0), tone: "info" },
+        { label: "Gross Profit", value: pdfCurrency(plSummary?.grossProfit ?? 0), tone: "positive" },
+        { label: "Operating Expenses", value: pdfCurrency(plSummary?.totalExpenses ?? 0), tone: "warning" },
+        { label: "Net Profit", value: pdfCurrency(plSummary?.netProfit ?? 0), tone: (plSummary?.netProfit ?? 0) >= 0 ? "positive" : "negative" },
+      ],
+      sections: [
+        ...(productSales.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "1. Product-Wise Sales Summary",
+                head: [["Product", "Units Sold", "Total Revenue"]],
+                body: productSales.map((p) => [p.name, pdfInt(p.qty), pdfCurrency(p.revenue)]),
+                foot: [[
+                  "TOTAL",
+                  pdfInt(productSales.reduce((s, p) => s + p.qty, 0)),
+                  pdfCurrency(productSales.reduce((s, p) => s + p.revenue, 0)),
+                ]],
+                columnStyles: { 1: { halign: "right" as const }, 2: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+        ...(deliveryPerf.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "2. Delivery Boy Performance",
+                head: [["Employee", "Delivered", "Target", "Achievement %", "Cash Collected"]],
+                body: deliveryPerf.map((d) => [
+                  d.name,
+                  pdfInt(d.delivered),
+                  pdfInt(d.target),
+                  d.achievement !== null ? `${d.achievement}%` : "-",
+                  pdfCurrency(d.cashCollected),
+                ]),
+                columnStyles: { 1: { halign: "right" as const }, 2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+        ...(topCustomers.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "3. Top Customers",
+                head: [["Customer", "Cylinders Purchased", "Cash Collected"]],
+                body: topCustomers.map((c) => [c.name, pdfInt(c.qty), pdfCurrency(c.cash)]),
+                columnStyles: { 1: { halign: "right" as const }, 2: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+      ],
+      signatures: ["Analyst / Manager", "Owner / Admin"],
+    });
+  }
+
+  async function handleExportAnalyticsExcel() {
+    const period = initialDateFrom || initialDateTo ? `${initialDateFrom || "Start"} to ${initialDateTo || "Today"}` : "Current Period";
+    await exportSheetsToExcel(`Analytics_Report_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Revenue & P&L",
+        title: "Revenue Trend & P&L Summary",
+        subtitle: `Period: ${period}`,
+        orientation: "landscape",
+        kpis: plSummary
+          ? [
+              { label: "Total Revenue", value: plSummary.totalRevenue, type: "currency" },
+              { label: "Gross Profit", value: plSummary.grossProfit, type: "currency" },
+              { label: "Total Expenses", value: plSummary.totalExpenses, type: "currency" },
+              { label: "Net Profit", value: plSummary.netProfit, type: "currency" },
+            ]
+          : undefined,
+        sections: [
+          {
+            sectionTitle: "Monthly Revenue Trend",
+            columns: [
+              { header: "Month", key: "label", type: "text" },
+              { header: "Domestic", key: "domestic", type: "currency", sumTotal: true },
+              { header: "Commercial", key: "commercial", type: "currency", sumTotal: true },
+              { header: "Total Revenue", key: "total", type: "currency", sumTotal: true },
+            ],
+            rows: revenue,
+          },
+          {
+            sectionTitle: "Product Sales",
+            columns: [
+              { header: "Product", key: "name", type: "text", width: 24 },
+              { header: "Qty Sold", key: "qty", type: "int", sumTotal: true },
+              { header: "Revenue", key: "revenue", type: "currency", sumTotal: true },
+            ],
+            rows: productSales,
+          },
+        ],
+      },
+      {
+        name: "Delivery & Customers",
+        title: "Delivery Team Performance & Top Customers",
+        subtitle: `Period: ${period}`,
+        orientation: "landscape",
+        sections: [
+          {
+            sectionTitle: "Delivery Boy Performance",
+            columns: [
+              { header: "Name", key: "name", type: "text", width: 22 },
+              { header: "Delivered", key: "delivered", type: "int", sumTotal: true },
+              { header: "Target", key: "target", type: "int", sumTotal: true },
+              { header: "Achievement %", key: "achievement", type: "percent" },
+              { header: "Cash Collected", key: "cashCollected", type: "currency", sumTotal: true },
+            ],
+            rows: deliveryPerf.map((d) => ({ ...d, achievement: d.achievement ?? 0 })),
+          },
+          {
+            sectionTitle: "Top Customers",
+            columns: [
+              { header: "Customer", key: "name", type: "text", width: 24 },
+              { header: "Cylinders", key: "qty", type: "int", sumTotal: true },
+              { header: "Cash Collected", key: "cash", type: "currency", sumTotal: true },
+            ],
+            rows: topCustomers,
+          },
+        ],
+      },
+    ]);
+  }
+
   return (
     <div>
       {/* Header */}
@@ -84,6 +222,10 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <DateRangePicker dateFrom={initialDateFrom} dateTo={initialDateTo} onChange={handleDateChange} />
+          <ExportActions
+            onExportPDF={handleExportAnalyticsPDF}
+            onExportExcel={handleExportAnalyticsExcel}
+          />
           <button
             onClick={() => window.location.reload()}
             className="btn btn-secondary flex items-center gap-1.5 animate-none"

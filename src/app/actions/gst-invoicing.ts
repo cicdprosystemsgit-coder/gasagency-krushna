@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { generateInvoiceNo } from "@/lib/utils";
+import { getUnifiedProductStockMap } from "@/lib/stock-accounting";
 
 export async function createGstInvoice(formData: FormData) {
   const session = await getSession();
@@ -32,6 +33,7 @@ export async function createGstInvoice(formData: FormData) {
   if (!items?.length) return { error: "At least one item required" };
 
   // ── Stock availability check ──────────────────────────────────────────────
+  const stockMap = await getUnifiedProductStockMap(session.agencyId);
   for (const item of items) {
     if (!item.productId) continue;
 
@@ -44,12 +46,7 @@ export async function createGstInvoice(formData: FormData) {
       return { error: `Product "${item.productName}" not found in your agency catalog.` };
     }
 
-    // Get latest office stock from StockRecord (closing stock of the most recent record)
-    const latestStockRecord = await prisma.stockRecord.findFirst({
-      where: { agencyId: session.agencyId, productId: item.productId },
-      orderBy: { date: "desc" },
-    });
-    const officeStock = latestStockRecord?.closingStock ?? 0;
+    const officeStock = stockMap[item.productId]?.officeStock ?? 0;
 
     if (item.qty > officeStock) {
       return {
@@ -77,50 +74,11 @@ export async function createGstInvoice(formData: FormData) {
 
 // ── Stock map helper used by the page ────────────────────────────────────────
 export async function getProductStockMap(agencyId?: string): Promise<
-  Record<string, { officeStock: number; godownStock: number }>
+  Record<string, { officeStock: number; godownStock: number; godownEmpty?: number }>
 > {
   const session = await getSession();
   if (!session || !session.agencyId) return {};
 
   const targetAgencyId = session.role === "SYSTEM_ADMIN" && agencyId ? agencyId : session.agencyId;
-
-  const [stockRecords, godownMovements] = await Promise.all([
-    prisma.stockRecord.findMany({
-      where: { agencyId: targetAgencyId },
-      orderBy: { date: "desc" },
-    }),
-    prisma.godownInventory.groupBy({
-      by: ["productId", "moveType"],
-      where: { agencyId: targetAgencyId },
-      _sum: { qty: true },
-    }),
-  ]);
-
-  // Latest office stock per product
-  const officeMap: Record<string, number> = {};
-  for (const sr of stockRecords) {
-    if (!(sr.productId in officeMap)) {
-      officeMap[sr.productId] = sr.closingStock;
-    }
-  }
-
-  // Godown stock per product
-  const godownMap: Record<string, number> = {};
-  for (const gm of godownMovements) {
-    if (!godownMap[gm.productId]) godownMap[gm.productId] = 0;
-    if (gm.moveType === "RECEIVED") godownMap[gm.productId] += gm._sum.qty ?? 0;
-    else godownMap[gm.productId] = Math.max(0, godownMap[gm.productId] - (gm._sum.qty ?? 0));
-  }
-
-  // Merge both maps into a single map
-  const allProductIds = new Set([...Object.keys(officeMap), ...Object.keys(godownMap)]);
-  const stockMap: Record<string, { officeStock: number; godownStock: number }> = {};
-  for (const id of allProductIds) {
-    stockMap[id] = {
-      officeStock: officeMap[id] ?? 0,
-      godownStock: godownMap[id] ?? 0,
-    };
-  }
-
-  return stockMap;
+  return getUnifiedProductStockMap(targetAgencyId);
 }

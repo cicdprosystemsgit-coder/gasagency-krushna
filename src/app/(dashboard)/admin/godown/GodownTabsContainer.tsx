@@ -48,14 +48,26 @@ interface Props {
   deliveryRequests?: GodownDeliveryRequest[];
   products?: any[];
 
-  // Godown stock map (productId → { officeStock, godownStock })
-  stockMap?: Record<string, { officeStock: number; godownStock: number }>;
+  // Godown stock map (productId → { officeStock, godownStock, godownEmpty })
+  stockMap?: Record<string, { officeStock: number; godownStock: number; godownEmpty?: number }>;
+  liveGodownStocks?: Array<{
+    productId: string;
+    productName: string;
+    godownFilled: number;
+    godownEmpty: number;
+  }>;
 }
 
 const EMPTY_RECORDS: any[] = [];
 const EMPTY_TRIP_LOGS: any[] = [];
 const EMPTY_DELIVERY_REQUESTS: GodownDeliveryRequest[] = [];
 const EMPTY_PRODUCTS: any[] = [];
+const EMPTY_LIVE_STOCKS: Array<{
+  productId: string;
+  productName: string;
+  godownFilled: number;
+  godownEmpty: number;
+}> = [];
 
 export function GodownTabsContainer({
   initialRecords,
@@ -77,6 +89,7 @@ export function GodownTabsContainer({
   deliveryRequests = EMPTY_DELIVERY_REQUESTS,
   products = EMPTY_PRODUCTS,
   stockMap = {},
+  liveGodownStocks = EMPTY_LIVE_STOCKS,
 }: Props) {
   const [activeTab, setActiveTab] = useState<"supply" | "fleet" | "requests" | "live">("supply");
 
@@ -179,6 +192,7 @@ export function GodownTabsContainer({
               userRole={userRole}
               cylinderTypes={cylinderTypes}
               selectedDate={selectedDate}
+              liveGodownStocks={liveGodownStocks}
             />
           </div>
         )}

@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrency } from "@/lib/utils";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import {
   TrendingUp,
   TrendingDown,
   Percent,
   Calendar,
-  Download,
-  Printer,
   ChevronDown,
   Building,
   DollarSign,
@@ -56,93 +57,192 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
 
   const { metrics, expensesByCategory, fdInterestDetails, loanDetails, fyStart, fyEnd } = initialData;
 
-  const handlePrint = () => {
-    window.print();
+  const handleExportPDF = async () => {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Tax & ITR Financial Statement (FY 20${fy})`,
+      subtitle: `Period: ${fyStart} to ${fyEnd}`,
+      filename: `Tax_ITR_Summary_FY_${fy}.pdf`,
+      orientation: "portrait",
+      accentColor: [67, 56, 202],
+      kpis: [
+        { label: "Gross Revenue", value: pdfCurrency(metrics.totalRevenue), tone: "positive" },
+        { label: "Total COGS", value: pdfCurrency(metrics.totalCogs), tone: "neutral" },
+        { label: "Operating Expenses", value: pdfCurrency(metrics.totalOperatingExpenses), tone: "warning" },
+        { label: "Net Taxable Profit", value: pdfCurrency(metrics.netProfit), tone: metrics.netProfit >= 0 ? "positive" : "negative" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: "1. P&L and Tax Computation Summary",
+          head: [["Particulars", "Amount / Value"]],
+          body: [
+            ["Refill Deliveries Revenue", pdfCurrency(metrics.revenueDeliveries)],
+            ["Commercial Sales Revenue", pdfCurrency(metrics.revenueCommercial)],
+            ["Office / Accessory Sales Revenue", pdfCurrency(metrics.revenueOffice)],
+            ["TOTAL GROSS REVENUE", pdfCurrency(metrics.totalRevenue)],
+            ["(-) Cost of Cylinder Stock (COGS)", pdfCurrency(metrics.totalCogs)],
+            ["GROSS PROFIT", pdfCurrency(metrics.grossProfit)],
+            ["Gross Profit Margin (%)", `${Number(metrics.grossMargin).toFixed(2)}%`],
+            ["(-) Staff Salaries & Bonuses", pdfCurrency(metrics.totalSalaries)],
+            ["(-) Operating Expenses", pdfCurrency(metrics.totalExpenses)],
+            ["(-) Bad Debts Written Off", pdfCurrency(metrics.totalBadDebts)],
+            ["TOTAL OPERATING EXPENSES", pdfCurrency(metrics.totalOperatingExpenses)],
+            ["NET TAXABLE PROFIT", pdfCurrency(metrics.netProfit)],
+            ["Net Profit Margin (%)", `${Number(metrics.netMargin).toFixed(2)}%`],
+            ["Owner Drawings", pdfCurrency(metrics.totalDrawings)],
+            ["FD / RD Interest Earned", pdfCurrency(metrics.totalFdInterest)],
+            ["Loan EMIs Paid", pdfCurrency(metrics.totalEmiPaid)],
+            ["Loan Penalty / Additional Interest Paid", pdfCurrency(metrics.totalPenaltyPaid)],
+            [`Total GST Collected (${metrics.gstTotalInvoices} invoices)`, pdfCurrency(metrics.totalGstCollected)],
+          ],
+          columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
+        },
+        ...(expensesByCategory.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "2. Operating Expenses by Category",
+                head: [["Expense Category", "Total Amount"]],
+                body: expensesByCategory.map((exp: any) => [exp.category, pdfCurrency(exp.amount)]),
+                foot: [["TOTAL EXPENSES", pdfCurrency(expensesByCategory.reduce((s: number, e: any) => s + e.amount, 0))]],
+                columnStyles: { 1: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+        ...(fdInterestDetails.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "3. Fixed Deposit Interest Earned",
+                head: [["Bank Name", "Ref ID", "Principal", "Rate (%)", "Days", "Interest Earned"]],
+                body: fdInterestDetails.map((fd: any) => [
+                  fd.bankName,
+                  fd.accountRef,
+                  pdfCurrency(fd.principal),
+                  `${fd.rate}%`,
+                  String(fd.daysInPeriod),
+                  pdfCurrency(fd.interestEarned),
+                ]),
+                columnStyles: { 2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const }, 5: { halign: "right" as const, fontStyle: "bold" as const } },
+              },
+            ]
+          : []),
+        ...(loanDetails.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "4. Loan & EMI Repayments",
+                head: [["Bank Name", "Loan Ref", "Principal", "Rate (%)", "EMI Paid", "Penalty / Int."]],
+                body: loanDetails.map((l: any) => [
+                  l.bankName,
+                  l.loanRef,
+                  pdfCurrency(l.principal),
+                  `${l.rate}%`,
+                  pdfCurrency(l.emiPaidAmount),
+                  pdfCurrency(l.penaltyPaidAmount),
+                ]),
+                columnStyles: { 2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const }, 5: { halign: "right" as const } },
+              },
+            ]
+          : []),
+      ],
+      signatures: ["Prepared By", "Chartered Accountant / Auditor", "Proprietor / Partner"],
+    });
   };
 
-  const handleExportCSV = () => {
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += `GAS AGENCY TAX & ITR SUMMARY - FY ${fy}\n`;
-    csvContent += `Period: ${fyStart} to ${fyEnd}\n\n`;
-
-    // 1. Core Summary Metrics
-    csvContent += "SUMMARY METRICS\n";
-    csvContent += `Total Gross Revenue,${metrics.totalRevenue}\n`;
-    csvContent += `Cost of Cylinder Stock (COGS),${metrics.totalCogs}\n`;
-    csvContent += `Gross Profit,${metrics.grossProfit}\n`;
-    csvContent += `Gross Profit Margin (%),${metrics.grossMargin.toFixed(2)}\n`;
-    csvContent += `Staff Salaries & Bonuses,${metrics.totalSalaries}\n`;
-    csvContent += `Operating Expenses,${metrics.totalExpenses}\n`;
-    csvContent += `Bad Debts Written Off,${metrics.totalBadDebts}\n`;
-    csvContent += `Total Operating Expenses,${metrics.totalOperatingExpenses}\n`;
-    csvContent += `Net Taxable Profit,${metrics.netProfit}\n`;
-    csvContent += `Net Profit Margin (%),${metrics.netMargin.toFixed(2)}\n`;
-    csvContent += `Owner Drawings,${metrics.totalDrawings}\n`;
-    csvContent += `FD/RD Interest Earned,${metrics.totalFdInterest}\n`;
-    csvContent += `Loan EMIs Paid,${metrics.totalEmiPaid}\n`;
-    csvContent += `Loan Penalty/Interest Paid,${metrics.totalPenaltyPaid}\n`;
-    csvContent += `Total GST Collected,${metrics.totalGstCollected}\n`;
-    csvContent += `GST Invoices Count,${metrics.gstTotalInvoices}\n\n`;
-
-    // 2. Revenue breakdown
-    csvContent += "REVENUE BREAKDOWN\n";
-    csvContent += `Refill Deliveries,${metrics.revenueDeliveries}\n`;
-    csvContent += `Commercial Sales,${metrics.revenueCommercial}\n`;
-    csvContent += `Office/Accessory Sales,${metrics.revenueOffice}\n\n`;
-
-    // 3. Category Expenses
-    csvContent += "OPERATING EXPENSES BY CATEGORY\n";
-    csvContent += "Category,Amount\n";
-    expensesByCategory.forEach((exp: any) => {
-      csvContent += `"${exp.category}",${exp.amount}\n`;
-    });
-    csvContent += "\n";
-
-    // 4. FD Details
-    csvContent += "FIXED DEPOSIT INTEREST BREAKDOWN\n";
-    csvContent += "Bank Name,Reference ID,Principal,Interest Rate (%),Overlap Days in Period,Interest Earned\n";
-    fdInterestDetails.forEach((fd: any) => {
-      csvContent += `"${fd.bankName}","${fd.accountRef}",${fd.principal},${fd.rate},${fd.daysInPeriod},${fd.interestEarned}\n`;
-    });
-    csvContent += "\n";
-
-    // 5. Loan Details
-    csvContent += "LOAN & EMI REPAYMENTS\n";
-    csvContent += "Bank Name,Loan Ref ID,Principal Amount,Interest Rate (%),EMI Paid,Penalty/Additional Interest Paid\n";
-    loanDetails.forEach((l: any) => {
-      csvContent += `"${l.bankName}","${l.loanRef}",${l.principal},${l.rate},${l.emiPaidAmount},${l.penaltyPaidAmount}\n`;
-    });
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Tax_Summary_FY_${fy}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportExcel = async () => {
+    await exportSheetsToExcel(`Tax_Summary_FY_${fy}.xlsx`, [
+      {
+        name: "ITR & P&L Summary",
+        title: `ITR Consolidated Statement (FY 20${fy})`,
+        subtitle: `Period: ${fyStart} to ${fyEnd}`,
+        orientation: "portrait",
+        kpis: [
+          { label: "Gross Revenue", value: metrics.totalRevenue, type: "currency" },
+          { label: "Total COGS", value: metrics.totalCogs, type: "currency" },
+          { label: "Operating Expenses", value: metrics.totalOperatingExpenses, type: "currency" },
+          { label: "Net Taxable Profit", value: metrics.netProfit, type: "currency" },
+        ],
+        sections: [
+          {
+            sectionTitle: "Financial & Tax Statement",
+            columns: [
+              { header: "Metric / Particulars", key: "label", type: "text", width: 40 },
+              { header: "Amount / Value", key: "value", type: "currency", width: 22 },
+            ],
+            rows: [
+              { label: "Revenue - Refill Deliveries", value: metrics.revenueDeliveries },
+              { label: "Revenue - Commercial Sales", value: metrics.revenueCommercial },
+              { label: "Revenue - Office / Accessory Sales", value: metrics.revenueOffice },
+              { label: "Total Gross Revenue", value: metrics.totalRevenue },
+              { label: "Cost of Cylinder Stock (COGS)", value: metrics.totalCogs },
+              { label: "Gross Profit", value: metrics.grossProfit },
+              { label: "Staff Salaries & Bonuses", value: metrics.totalSalaries },
+              { label: "Operating Expenses", value: metrics.totalExpenses },
+              { label: "Bad Debts Written Off", value: metrics.totalBadDebts },
+              { label: "Total Operating Expenses", value: metrics.totalOperatingExpenses },
+              { label: "Net Taxable Profit", value: metrics.netProfit },
+              { label: "Owner Drawings", value: metrics.totalDrawings },
+              { label: "FD / RD Interest Earned", value: metrics.totalFdInterest },
+              { label: "Loan EMIs Paid", value: metrics.totalEmiPaid },
+              { label: "Loan Penalty / Additional Interest Paid", value: metrics.totalPenaltyPaid },
+              { label: "Total GST Collected", value: metrics.totalGstCollected },
+            ],
+          },
+          {
+            sectionTitle: "Operating Expenses by Category",
+            columns: [
+              { header: "Category", key: "category", type: "text", width: 32 },
+              { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+            ],
+            rows: expensesByCategory.map((e: any) => ({ category: e.category, amount: e.amount })),
+          },
+        ],
+      },
+      {
+        name: "FD & Loans",
+        title: `Bank Fixed Deposits & Loans (FY 20${fy})`,
+        subtitle: `Period: ${fyStart} to ${fyEnd}`,
+        orientation: "landscape",
+        sections: [
+          {
+            sectionTitle: "Fixed Deposit Interest Breakdown",
+            columns: [
+              { header: "Bank Name", key: "bankName", type: "text", width: 24 },
+              { header: "Reference ID", key: "accountRef", type: "text", width: 18 },
+              { header: "Principal", key: "principal", type: "currency", sumTotal: true },
+              { header: "Rate (%)", key: "rate", type: "percent" },
+              { header: "Overlap Days", key: "daysInPeriod", type: "int" },
+              { header: "Interest Earned", key: "interestEarned", type: "currency", sumTotal: true },
+            ],
+            rows: fdInterestDetails,
+          },
+          {
+            sectionTitle: "Loan & EMI Repayments",
+            columns: [
+              { header: "Bank Name", key: "bankName", type: "text", width: 24 },
+              { header: "Loan Ref ID", key: "loanRef", type: "text", width: 18 },
+              { header: "Principal", key: "principal", type: "currency", sumTotal: true },
+              { header: "Rate (%)", key: "rate", type: "percent" },
+              { header: "EMI Paid", key: "emiPaidAmount", type: "currency", sumTotal: true },
+              { header: "Penalty / Interest Paid", key: "penaltyPaidAmount", type: "currency", sumTotal: true },
+            ],
+            rows: loanDetails,
+          },
+        ],
+      },
+    ]);
   };
 
   const yearsList = ["2023-24", "2024-25", "2025-26", "2026-27", "2027-28"];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Printable Sheet Head (Hidden in Screen view, Visible in Print view) */}
-      <div className="hidden print:block border-b-2 border-slate-800 pb-5 mb-8">
-        <div className="flex justify-between items-end">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 uppercase">ITR Consolidated Financial Statement</h1>
-            <p className="text-sm text-slate-500 font-semibold mt-1">Financial Year: 20{fy}</p>
-            <p className="text-[11px] text-slate-400">Statement Period: {fyStart} to {fyEnd}</p>
-          </div>
-          <div className="text-right">
-            <h2 className="text-lg font-bold text-slate-800">GAS AGENCY FINANCE</h2>
-            <p className="text-xs text-slate-500">Tax Audit Ledger</p>
-          </div>
-        </div>
-      </div>
-
       {/* Screen Controls & Header actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden bg-white/70 backdrop-blur-md p-4 rounded-3xl border border-slate-100 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white/70 backdrop-blur-md p-4 rounded-3xl border border-slate-100 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-indigo-50 rounded-2xl">
             <Calendar className="w-5 h-5 text-indigo-600" />
@@ -167,22 +267,13 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-semibold transition cursor-pointer"
-          >
-            <Printer className="w-4 h-4" />
-            Print Statement
-          </button>
-          <button
-            onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-xs font-semibold shadow-sm shadow-indigo-100 transition cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </button>
-        </div>
+        <ExportActions
+          onExportPDF={handleExportPDF}
+          onExportExcel={handleExportExcel}
+          pdfLabel="Export Statement PDF"
+          excelLabel="Export Tax Excel"
+          size="md"
+        />
       </div>
 
       {/* Top metrics grids */}

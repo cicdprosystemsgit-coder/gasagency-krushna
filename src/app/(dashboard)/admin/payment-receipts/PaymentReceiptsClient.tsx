@@ -8,6 +8,9 @@ import { Modal } from "@/components/ui/Modal";
 import { createCustomer } from "@/app/actions/customers";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, generateReceiptSlipPDF, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 type Customer = { id: string; name: string; phone: string; customerCode: string | null };
 type ReceiptRecord = {
@@ -162,6 +165,97 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
     });
   };
 
+  const handlePrintReceipt = async (r: ReceiptRecord) => {
+    const agency = await getClientAgencyHeader();
+    await generateReceiptSlipPDF({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      receiptNo: r.receiptNo,
+      date: formatDate(new Date(r.date)),
+      customerName: r.customer?.name ?? "Customer",
+      customerPhone: r.customer?.phone,
+      amount: r.amount,
+      paymentMode: getPaymentModeDisplay(r.paymentMode),
+      utrNo: r.utrNo,
+      collectedBy: r.collectedBy?.name ?? "Staff",
+      notes: r.notes,
+    });
+  };
+
+  const handleExportRegisterPDF = async () => {
+    const agency = await getClientAgencyHeader();
+    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Dates";
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Payment Receipts Register",
+      subtitle: `Period: ${period}`,
+      filename: `Payment_Receipts_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Total Receipts", value: pdfInt(filteredReceipts.length), tone: "info" },
+        { label: "Total Collected", value: pdfCurrency(totalAmount), tone: "positive" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          head: [["Receipt No", "Date", "Customer", "Phone", "Mode", "UTR / Ref", "Collected By", "Amount"]],
+          body: filteredReceipts.map((r) => [
+            r.receiptNo,
+            formatDate(new Date(r.date)),
+            r.customer?.name ?? "-",
+            r.customer?.phone ?? "-",
+            getPaymentModeDisplay(r.paymentMode),
+            r.utrNo ?? "-",
+            r.collectedBy?.name ?? "-",
+            pdfCurrency(r.amount),
+          ]),
+          foot: [["TOTAL", "", `${pdfInt(filteredReceipts.length)} receipts`, "", "", "", "", pdfCurrency(totalAmount)]],
+          columnStyles: { 7: { halign: "right", fontStyle: "bold" } },
+        },
+      ],
+      signatures: ["Cashier", "Verified By"],
+    });
+  };
+
+  const handleExportRegisterExcel = async () => {
+    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Dates";
+    await exportSheetsToExcel(`Payment_Receipts_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Payment Receipts",
+        title: "Customer Payment Receipts Register",
+        subtitle: `Period: ${period}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Total Receipts", value: filteredReceipts.length, type: "int" },
+          { label: "Total Collected", value: totalAmount, type: "currency" },
+        ],
+        columns: [
+          { header: "Receipt No", key: "receiptNo", type: "text" },
+          { header: "Date", key: "date", type: "date" },
+          { header: "Customer", key: "customer", type: "text", width: 24 },
+          { header: "Phone", key: "phone", type: "text" },
+          { header: "Payment Mode", key: "mode", type: "text" },
+          { header: "UTR / Ref", key: "utr", type: "text" },
+          { header: "Collected By", key: "collectedBy", type: "text" },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+          { header: "Notes", key: "notes", type: "text", wrap: true, width: 26 },
+        ],
+        rows: filteredReceipts.map((r) => ({
+          receiptNo: r.receiptNo,
+          date: formatDate(new Date(r.date)),
+          customer: r.customer?.name ?? "",
+          phone: r.customer?.phone ?? "",
+          mode: getPaymentModeDisplay(r.paymentMode),
+          utr: r.utrNo ?? "",
+          collectedBy: r.collectedBy?.name ?? "",
+          amount: r.amount,
+          notes: r.notes ?? "",
+        })),
+      },
+    ]);
+  };
+
   return (
     <div>
       {/* Header */}
@@ -172,6 +266,11 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <DateRangePicker dateFrom={dateFrom} dateTo={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
+          <ExportActions
+            onExportPDF={handleExportRegisterPDF}
+            onExportExcel={handleExportRegisterExcel}
+            disabled={filteredReceipts.length === 0}
+          />
           <button onClick={() => setShowForm(true)} className="btn btn-primary flex items-center gap-1.5">
             <Plus className="w-3.5 h-3.5" /> New Receipt
           </button>
@@ -316,11 +415,20 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
                 </div>
                 <div className="flex items-center justify-between">
                   {r.utrNo ? <span className="text-[11px] font-mono text-zinc-500">UTR: {r.utrNo}</span> : <span />}
-                  {role === "ADMIN" && (
-                    <button onClick={() => handleDelete(r.id)} className="text-zinc-400 hover:text-red-500 p-1" title="Delete receipt">
-                      <Trash2 className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handlePrintReceipt(r)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold"
+                      title="Download Receipt PDF"
+                    >
+                      <FileText className="w-3 h-3" /> Receipt
                     </button>
-                  )}
+                    {role === "ADMIN" && (
+                      <button onClick={() => handleDelete(r.id)} className="text-zinc-400 hover:text-red-500 p-1" title="Delete receipt">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -338,7 +446,7 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
               <th>Date</th>
               <th>Collected By</th>
               <th>UTR</th>
-              {role === "ADMIN" && <th></th>}
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -372,17 +480,26 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
                   <td className="text-[12px] muted">{formatDate(new Date(r.date))}</td>
                   <td className="text-[12px] muted">{r.collectedBy?.name ?? "—"}</td>
                   <td className="text-[12px] muted font-mono">{r.utrNo ?? "—"}</td>
-                  {role === "ADMIN" && (
-                    <td>
+                  <td>
+                    <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={() => handleDelete(r.id)}
-                        className="text-zinc-300 hover:text-red-500 transition-colors"
-                        title="Delete receipt"
+                        onClick={() => handlePrintReceipt(r)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition-colors"
+                        title="Download Receipt PDF"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <FileText className="w-3 h-3" /> Receipt PDF
                       </button>
-                    </td>
-                  )}
+                      {role === "ADMIN" && (
+                        <button
+                          onClick={() => handleDelete(r.id)}
+                          className="text-zinc-300 hover:text-red-500 transition-colors"
+                          title="Delete receipt"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               );
             })}

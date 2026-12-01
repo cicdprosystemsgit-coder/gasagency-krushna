@@ -4,7 +4,6 @@ import { useState, useEffect, useTransition, useMemo, useCallback } from "react"
 import { useRouter, usePathname } from "next/navigation";
 import {
   FileSpreadsheet,
-  Printer,
   Save,
   ChevronLeft,
   ChevronRight,
@@ -41,6 +40,13 @@ import {
   type DailyGodownSheetData,
 } from "@/app/actions/monthly-records";
 import DailyGodownSheet from "./DailyGodownSheet";
+import { ExportActions } from "@/components/ui/ExportActions";
+import {
+  exportMonthlyMasterPDF,
+  exportMonthlyMasterExcel,
+  exportDailyGodownDayPDF,
+  exportDailyGodownDayExcel,
+} from "@/lib/exports/monthly-records-export";
 
 interface Props {
   initialData: MonthlyMasterSheetData;
@@ -108,8 +114,20 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
     });
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleExportPDF = async () => {
+    if (viewMode === "daily" && dailySheetData) {
+      await exportDailyGodownDayPDF(dailySheetData);
+      return;
+    }
+    await exportMonthlyMasterPDF(data);
+  };
+
+  const handleExportExcel = async () => {
+    if (viewMode === "daily" && dailySheetData) {
+      await exportDailyGodownDayExcel(dailySheetData);
+      return;
+    }
+    await exportMonthlyMasterExcel(data);
   };
 
   const handleSaveMonth = () => {
@@ -221,14 +239,13 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
             </button>
           </div>
 
-          <button
-            onClick={handlePrint}
-            type="button"
-            className="btn btn-secondary text-xs font-bold py-2 px-3.5 flex items-center gap-1.5 shadow-2xs"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Sheet</span>
-          </button>
+          <ExportActions
+            onExportPDF={handleExportPDF}
+            onExportExcel={handleExportExcel}
+            pdfLabel={viewMode === "daily" ? "Day PDF" : "Master PDF"}
+            excelLabel={viewMode === "daily" ? "Day Excel" : "Master Excel"}
+            disabled={viewMode === "daily" && !dailySheetData}
+          />
 
           <button
             onClick={handleEnterDayBrowser}

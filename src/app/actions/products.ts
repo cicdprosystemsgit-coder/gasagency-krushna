@@ -755,52 +755,54 @@ export async function setInitialStartingStock(formData: FormData): Promise<{
   }
 
   const date = targetDateStr ? new Date(targetDateStr) : new Date();
-  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-  // Find products to verify ownership
+  // Find products to verify ownership and cylinder status
   const productIds = items.map((i) => i.productId).filter(Boolean);
   const existingProducts = await prisma.product.findMany({
     where: { id: { in: productIds }, agencyId, isActive: true },
-    select: { id: true, name: true },
+    select: { id: true, name: true, isCylinder: true },
   });
-  const validMap = new Map(existingProducts.map((p) => [p.id, p.name]));
+  const validMap = new Map(existingProducts.map((p) => [p.id, p]));
 
   let affectedCount = 0;
 
   for (const item of items) {
-    const prodName = validMap.get(item.productId);
-    if (!prodName) continue;
+    const prod = validMap.get(item.productId);
+    if (!prod) continue;
 
     const filledQty = Math.max(0, Math.round(Number(item.filledQty) || 0));
-    const emptyQty = Math.max(0, Math.round(Number(item.emptyQty) || 0));
+    // Only cylinder products can have empty cylinder starting stock
+    const emptyQty = prod.isCylinder ? Math.max(0, Math.round(Number(item.emptyQty) || 0)) : 0;
 
     if (filledQty === 0 && emptyQty === 0) continue;
 
-    // 1. Filled cylinders → GodownInventory RECEIVED with batchNo "FILLED_STARTING"
+    // 1. Filled cylinders / accessory stock → GodownInventory RECEIVED with stockType FILLED
     if (filledQty > 0) {
       await prisma.godownInventory.create({
         data: {
           date,
           moveType: "RECEIVED",
+          stockType: "FILLED",
           productId: item.productId,
-          productName: prodName,
+          productName: prod.name,
           qty: filledQty,
           batchNo: "FILLED_STARTING",
-          notes: `${notes} — Filled cylinders initial count`,
+          notes: `${notes} — Filled initial count`,
           recordedById: session.userId,
           agencyId,
         },
       });
     }
 
-    // 2. Empty cylinders → GodownInventory RECEIVED with batchNo "EMPTY_STARTING"
+    // 2. Empty cylinders → GodownInventory RECEIVED with stockType EMPTY
     if (emptyQty > 0) {
       await prisma.godownInventory.create({
         data: {
           date,
           moveType: "RECEIVED",
+          stockType: "EMPTY",
           productId: item.productId,
-          productName: prodName,
+          productName: prod.name,
           qty: emptyQty,
           batchNo: "EMPTY_STARTING",
           notes: `${notes} — Empty cylinders initial count`,
@@ -817,6 +819,13 @@ export async function setInitialStartingStock(formData: FormData): Promise<{
   revalidatePath("/manager/inventory");
   revalidatePath("/godown-keeper/inventory");
   revalidatePath("/godown-keeper/godown");
+  revalidatePath("/godown-keeper");
+  revalidatePath("/admin/godown");
+  revalidatePath("/manager/godown");
+  revalidatePath("/admin/stock");
+  revalidatePath("/manager/stock");
+  revalidatePath("/godown-keeper/stock");
+  revalidatePath("/staff/stock");
 
   return { success: true, count: affectedCount };
 }

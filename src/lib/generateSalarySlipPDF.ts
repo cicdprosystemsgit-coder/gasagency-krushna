@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { openPdfBlobPreview } from "@/lib/export-preview-bridge";
+
 const MONTHS = [
   "January","February","March","April","May","June",
   "July","August","September","October","November","December",
@@ -303,9 +305,15 @@ export async function generateSalarySlipPDF(data: SalarySlipData): Promise<void>
     PW / 2, footerY + 2, { align:"center", size:7, hex:"#9CA3AF" }
   );
 
-  // ── Save ──────────────────────────────────────────────────────────────────
   const safeName = data.employeeName.replace(/\s+/g, "_");
-  doc.save(`Salary_Slip_${safeName}_${MONTHS[data.month-1]}_${data.year}.pdf`);
+  const filename = `Salary_Slip_${safeName}_${MONTHS[data.month - 1]}_${data.year}.pdf`;
+  if (typeof window !== "undefined") {
+    const blob = doc.output("blob");
+    if (openPdfBlobPreview({ filename, title: `Salary Slip - ${data.employeeName}`, blob })) {
+      return;
+    }
+  }
+  doc.save(filename);
 }
 
 // ── Indian number-to-words ────────────────────────────────────────────────────

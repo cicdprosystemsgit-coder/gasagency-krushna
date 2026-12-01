@@ -12,7 +12,6 @@ import {
   Layers,
   FileSpreadsheet,
   Save,
-  Printer,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -36,6 +35,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import {
   saveDailySheet,
   type DailySheetData,
@@ -89,8 +91,196 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
     });
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleExportPDF = async () => {
+    const agency = await getClientAgencyHeader();
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: "Daily Cylinder & Delivery Reconciliation Sheet",
+      subtitle: `Date: ${selectedDate} | Status: ${data.status}`,
+      filename: `Daily_Sheet_${selectedDate}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Allocated / Loaded", value: `${pdfInt(summary.totalAllocated)} cyl`, tone: "info" },
+        { label: "Delivered", value: `${pdfInt(summary.totalDelivered)} cyl`, tone: "positive" },
+        { label: "Empty Returned", value: `${pdfInt(summary.totalEmptyReturned)} cyl`, tone: "neutral" },
+        { label: "Customer Pending", value: `${pdfInt(summary.totalCustomerPending)} cyl`, tone: "warning" },
+        { label: "Boy Shortage", value: `${pdfInt(summary.totalBoyShortage)} cyl`, tone: summary.totalBoyShortage > 0 ? "negative" : "positive" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: "1. Product-Wise Cylinder Reconciliation",
+          head: [["Product", "Allocated", "Delivered", "Empty Return", "Full Return", "Total Accounted", "Short / Diff", "Status"]],
+          body: productRows.map((r) => [
+            r.productName,
+            pdfInt(r.allocatedQty),
+            pdfInt(r.deliveredQty),
+            pdfInt(r.emptyReturnQty),
+            pdfInt(r.fullReturnQty),
+            pdfInt(r.totalAccountedQty),
+            pdfInt(r.shortQty),
+            r.status,
+          ]),
+          foot: [[
+            "TOTAL",
+            pdfInt(summary.totalAllocated),
+            pdfInt(summary.totalDelivered),
+            pdfInt(summary.totalEmptyReturned),
+            pdfInt(summary.totalFullReturned),
+            pdfInt(summary.totalAccounted),
+            pdfInt(summary.totalShort),
+            "",
+          ]],
+          columnStyles: {
+            1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" },
+            4: { halign: "right" }, 5: { halign: "right", fontStyle: "bold" }, 6: { halign: "right" },
+          },
+        },
+        ...(deliveryBoyReconciliations.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "2. Delivery Boy Stock & Cash Summary",
+                head: [["Delivery Boy", "Vehicle", "Loaded", "Deliv.", "Empty Ret.", "Full Ret.", "Cust. Pend.", "Boy Short", "Cash Coll.", "Credit / Udhari"]],
+                body: deliveryBoyReconciliations.map((db) => [
+                  db.deliveryBoyName,
+                  db.vehicleNo || "-",
+                  pdfInt(db.totalLoaded),
+                  pdfInt(db.totalDelivered),
+                  pdfInt(db.totalEmptyReturned),
+                  pdfInt(db.totalFullReturned),
+                  pdfInt(db.totalCustomerPending),
+                  pdfInt(db.totalShort),
+                  pdfCurrency(db.totalCashCollected),
+                  pdfCurrency(db.totalCreditAmount),
+                ]),
+                foot: [[
+                  "TOTAL",
+                  "",
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalLoaded, 0)),
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalDelivered, 0)),
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalEmptyReturned, 0)),
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalFullReturned, 0)),
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalCustomerPending, 0)),
+                  pdfInt(deliveryBoyReconciliations.reduce((s, d) => s + d.totalShort, 0)),
+                  pdfCurrency(deliveryBoyReconciliations.reduce((s, d) => s + d.totalCashCollected, 0)),
+                  pdfCurrency(deliveryBoyReconciliations.reduce((s, d) => s + d.totalCreditAmount, 0)),
+                ]],
+                columnStyles: {
+                  2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const },
+                  5: { halign: "right" as const }, 6: { halign: "right" as const }, 7: { halign: "right" as const },
+                  8: { halign: "right" as const, fontStyle: "bold" as const }, 9: { halign: "right" as const },
+                },
+              },
+            ]
+          : []),
+        ...(allPendingCustomers.length > 0
+          ? [
+              {
+                kind: "table" as const,
+                heading: "3. Customer Pending Empty Cylinders",
+                head: [["Customer", "Phone", "Product", "Delivered", "Returned", "Pending Empty", "Payment Mode", "Cash", "Credit"]],
+                body: allPendingCustomers.slice(0, 80).map((c) => [
+                  c.customerName,
+                  c.phone || "-",
+                  c.productName,
+                  pdfInt(c.deliveredQty),
+                  pdfInt(c.returnedQty),
+                  pdfInt(c.pendingEmptyQty),
+                  c.paymentMode,
+                  pdfCurrency(c.cashCollected),
+                  pdfCurrency(c.creditAmount),
+                ]),
+                columnStyles: {
+                  3: { halign: "right" as const }, 4: { halign: "right" as const }, 5: { halign: "right" as const, fontStyle: "bold" as const },
+                  7: { halign: "right" as const }, 8: { halign: "right" as const },
+                },
+              },
+            ]
+          : []),
+        ...(notes ? [{ kind: "note" as const, text: `Audit Notes: ${notes}`, tone: "info" as const }] : []),
+      ],
+      signatures: ["Godown Keeper", "Cashier / Staff", "Manager / Admin"],
+    });
+  };
+
+  const handleExportExcel = async () => {
+    await exportSheetsToExcel(`Daily_Sheet_${selectedDate}.xlsx`, [
+      {
+        name: "Cylinder Reconciliation",
+        title: `Daily Cylinder Calculator (${selectedDate})`,
+        subtitle: `Status: ${data.status}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Total Allocated", value: summary.totalAllocated, type: "int" },
+          { label: "Total Delivered", value: summary.totalDelivered, type: "int" },
+          { label: "Empty Returned", value: summary.totalEmptyReturned, type: "int" },
+          { label: "Customer Pending", value: summary.totalCustomerPending, type: "int" },
+          { label: "Boy Shortage", value: summary.totalBoyShortage, type: "int" },
+        ],
+        columns: [
+          { header: "Product", key: "productName", type: "text", width: 24 },
+          { header: "Allocated", key: "allocatedQty", type: "int", sumTotal: true },
+          { header: "Delivered", key: "deliveredQty", type: "int", sumTotal: true },
+          { header: "Empty Return", key: "emptyReturnQty", type: "int", sumTotal: true },
+          { header: "Full Return", key: "fullReturnQty", type: "int", sumTotal: true },
+          { header: "Total Accounted", key: "totalAccountedQty", type: "int", sumTotal: true },
+          { header: "Short / Diff", key: "shortQty", type: "int", sumTotal: true },
+          { header: "Status", key: "status", type: "text" },
+        ],
+        rows: productRows.map((r) => ({ ...r })),
+      },
+      {
+        name: "Delivery Boys",
+        title: `Delivery Boy Stock & Cash (${selectedDate})`,
+        orientation: "landscape",
+        columns: [
+          { header: "Delivery Boy", key: "deliveryBoyName", type: "text", width: 22 },
+          { header: "Vehicle No", key: "vehicleNo", type: "text" },
+          { header: "Trip Status", key: "tripStatus", type: "text" },
+          { header: "Loaded", key: "totalLoaded", type: "int", sumTotal: true },
+          { header: "Delivered", key: "totalDelivered", type: "int", sumTotal: true },
+          { header: "Empty Return", key: "totalEmptyReturned", type: "int", sumTotal: true },
+          { header: "Full Return", key: "totalFullReturned", type: "int", sumTotal: true },
+          { header: "Customer Pending", key: "totalCustomerPending", type: "int", sumTotal: true },
+          { header: "Boy Short", key: "totalShort", type: "int", sumTotal: true },
+          { header: "Cash Collected", key: "totalCashCollected", type: "currency", sumTotal: true },
+          { header: "Credit / Udhari", key: "totalCreditAmount", type: "currency", sumTotal: true },
+        ],
+        rows: deliveryBoyReconciliations.map((db) => ({
+          deliveryBoyName: db.deliveryBoyName,
+          vehicleNo: db.vehicleNo,
+          tripStatus: db.tripStatus,
+          totalLoaded: db.totalLoaded,
+          totalDelivered: db.totalDelivered,
+          totalEmptyReturned: db.totalEmptyReturned,
+          totalFullReturned: db.totalFullReturned,
+          totalCustomerPending: db.totalCustomerPending,
+          totalShort: db.totalShort,
+          totalCashCollected: db.totalCashCollected,
+          totalCreditAmount: db.totalCreditAmount,
+        })),
+      },
+      {
+        name: "Customer Pending",
+        title: `Customer Pending Empties (${selectedDate})`,
+        orientation: "landscape",
+        columns: [
+          { header: "Customer", key: "customerName", type: "text", width: 24 },
+          { header: "Code", key: "customerCode", type: "text" },
+          { header: "Phone", key: "phone", type: "text" },
+          { header: "Product", key: "productName", type: "text" },
+          { header: "Delivered", key: "deliveredQty", type: "int", sumTotal: true },
+          { header: "Returned", key: "returnedQty", type: "int", sumTotal: true },
+          { header: "Pending Empty", key: "pendingEmptyQty", type: "int", sumTotal: true },
+          { header: "Payment Mode", key: "paymentMode", type: "text" },
+          { header: "Cash", key: "cashCollected", type: "currency", sumTotal: true },
+          { header: "Credit", key: "creditAmount", type: "currency", sumTotal: true },
+        ],
+        rows: allPendingCustomers.map((c) => ({ ...c, customerCode: c.customerCode ?? "" })),
+      },
+    ]);
   };
 
   // Filtered delivery boys for Tab 2
@@ -212,15 +402,11 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
             <DateNavigationHeader selectedDate={selectedDate} />
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrint}
-              type="button"
-              className="btn btn-secondary text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 shadow-2xs"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Print</span>
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <ExportActions
+              onExportPDF={handleExportPDF}
+              onExportExcel={handleExportExcel}
+            />
 
             <button
               onClick={handleSaveSheet}

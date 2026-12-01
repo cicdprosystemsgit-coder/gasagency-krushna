@@ -22,6 +22,9 @@ import Link from "next/link";
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
 import { generateVoucherPDF } from "@/lib/voucher-pdf";
+import { ExportActions } from "@/components/ui/ExportActions";
+import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
+import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
 interface Transaction {
   id: string;
@@ -101,7 +104,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
   }
 
   if (agencyAccounts.length === 0) {
-    return (
+  return (
       <div className="bg-white rounded-3xl border border-slate-100 p-16 text-center shadow-sm max-w-2xl mx-auto mt-6">
         <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 mx-auto mb-5">
           <AlertCircle className="w-8 h-8" />
@@ -164,9 +167,107 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
     return true;
   });
 
+  async function handleExportAgencyPDF() {
+    const agency = await getClientAgencyHeader();
+    const scopeLabel = selectedAccount ? selectedAccount.name : `Consolidated (${agencyAccounts.length} Accounts)`;
+    await buildPdfReport({
+      agencyName: agency.name,
+      agencySubtitle: agency.subtitle,
+      title: `Agency Account Statement - ${scopeLabel}`,
+      subtitle: `${filteredTransactions.length} transactions | Book Balance: ${pdfCurrency(activeBalance)}`,
+      filename: `Agency_Account_${new Date().toISOString().slice(0, 10)}.pdf`,
+      orientation: "landscape",
+      kpis: [
+        { label: "Book Balance", value: pdfCurrency(activeBalance), tone: "info" },
+        { label: "Total Inflow", value: pdfCurrency(totalInflows), tone: "positive" },
+        { label: "Total Outflow", value: pdfCurrency(totalOutflows), tone: "negative" },
+        { label: "Net Margin", value: pdfCurrency(totalInflows - totalOutflows), tone: totalInflows - totalOutflows >= 0 ? "positive" : "negative" },
+      ],
+      sections: [
+        {
+          kind: "table",
+          heading: "Agency Bank Statement & Sync Ledger",
+          head: [["Date", "Account", "Description", "Module / Sync", "Type", "Mode", "Ref No", "Inflow (+)", "Outflow (-)"]],
+          body: filteredTransactions.map((t) => {
+            const isCredit = ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type);
+            return [
+              formatDate(t.date),
+              t.account?.name ?? selectedAccount?.name ?? "-",
+              t.description,
+              t.linkedModule || "MANUAL",
+              isCredit ? "CREDIT" : "DEBIT",
+              t.paymentMode || "-",
+              t.referenceNo || "-",
+              isCredit ? pdfCurrency(t.amount) : "-",
+              !isCredit ? pdfCurrency(t.amount) : "-",
+            ];
+          }),
+          foot: [[
+            "TOTAL",
+            "",
+            `${pdfInt(filteredTransactions.length)} entries`,
+            "",
+            "",
+            "",
+            "",
+            pdfCurrency(totalInflows),
+            pdfCurrency(totalOutflows),
+          ]],
+          columnStyles: { 7: { halign: "right" }, 8: { halign: "right" } },
+        },
+      ],
+      signatures: ["Accountant", "Admin / Authorized Signatory"],
+    });
+  }
+
+  async function handleExportAgencyExcel() {
+    const scopeLabel = selectedAccount ? selectedAccount.name : "Consolidated Agency Accounts";
+    await exportSheetsToExcel(`Agency_Account_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        name: "Agency Statement",
+        title: `Agency Account Statement (${scopeLabel})`,
+        subtitle: `Transactions: ${filteredTransactions.length}`,
+        orientation: "landscape",
+        kpis: [
+          { label: "Book Balance", value: activeBalance, type: "currency" },
+          { label: "Total Inflow", value: totalInflows, type: "currency" },
+          { label: "Total Outflow", value: totalOutflows, type: "currency" },
+          { label: "Net Margin", value: totalInflows - totalOutflows, type: "currency" },
+        ],
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Account", key: "account", type: "text" },
+          { header: "Description", key: "description", type: "text", wrap: true, width: 32 },
+          { header: "Module", key: "module", type: "text" },
+          { header: "Type", key: "type", type: "text" },
+          { header: "Mode", key: "mode", type: "text" },
+          { header: "Ref No", key: "refNo", type: "text" },
+          { header: "Inflow (+)", key: "inflow", type: "currency", sumTotal: true },
+          { header: "Outflow (-)", key: "outflow", type: "currency", sumTotal: true },
+          { header: "Notes", key: "notes", type: "text", wrap: true, width: 24 },
+        ],
+        rows: filteredTransactions.map((t) => {
+          const isCredit = ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type);
+          return {
+            date: formatDate(t.date),
+            account: t.account?.name ?? selectedAccount?.name ?? "",
+            description: t.description,
+            module: t.linkedModule ?? "MANUAL",
+            type: isCredit ? "CREDIT" : "DEBIT",
+            mode: t.paymentMode ?? "",
+            refNo: t.referenceNo ?? "",
+            inflow: isCredit ? t.amount : 0,
+            outflow: !isCredit ? t.amount : 0,
+            notes: t.notes ?? "",
+          };
+        }),
+      },
+    ]);
+  }
+
   return (
     <div className="space-y-6 mt-4">
-      {/* ── Agency Accounts Switcher Tabs ── */}
+      {/* â”€â”€ Agency Accounts Switcher Tabs â”€â”€ */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         <button
           onClick={() => setSelectedAccountId("ALL")}
@@ -189,7 +290,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
 
         {agencyAccounts.map((acc) => {
           const isSelected = selectedAccountId === acc.id;
-          return (
+  return (
             <button
               key={acc.id}
               onClick={() => setSelectedAccountId(acc.id)}
@@ -216,7 +317,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         })}
       </div>
 
-      {/* ── Top Agency Card & Status ── */}
+      {/* â”€â”€ Top Agency Card & Status â”€â”€ */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-3xl p-6 text-white shadow-md flex flex-col justify-between space-y-6 relative overflow-hidden">
           <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 text-white/5 pointer-events-none">
@@ -233,7 +334,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
               </h3>
               <p className="text-xs text-slate-300 mt-1">
                 {selectedAccount
-                  ? `${selectedAccount.bankName || "Internal Ledger"} • ${selectedAccount.accountNo ? `**** ${selectedAccount.accountNo.slice(-4)}` : "Cash Wallet"}`
+                  ? `${selectedAccount.bankName || "Internal Ledger"} â€¢ ${selectedAccount.accountNo ? `**** ${selectedAccount.accountNo.slice(-4)}` : "Cash Wallet"}`
                   : `Aggregated balances & transactions across ${agencyAccounts.length} official bank accounts`}
               </p>
             </div>
@@ -270,7 +371,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
       </div>
 
-      {/* ── Multiple Accounts Overview Grid (Shown when "ALL" is selected) ── */}
+      {/* â”€â”€ Multiple Accounts Overview Grid (Shown when "ALL" is selected) â”€â”€ */}
       {selectedAccountId === "ALL" && agencyAccounts.length > 1 && (
         <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-3">
           <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider flex items-center justify-between">
@@ -308,7 +409,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
       )}
 
-      {/* ── Cash Flow P&L Snapshot Report ── */}
+      {/* â”€â”€ Cash Flow P&L Snapshot Report â”€â”€ */}
       <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4 text-indigo-600" />
@@ -322,7 +423,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
           <div className="border border-slate-100 rounded-2xl p-4 space-y-3">
             <div className="flex justify-between text-xs font-bold border-b border-slate-100 pb-2">
               <span className="text-slate-400 uppercase tracking-wider">P&L Item (Revenue vs Cost)</span>
-              <span className="text-slate-400 uppercase tracking-wider text-right">Amount (₹)</span>
+              <span className="text-slate-400 uppercase tracking-wider text-right">Amount (â‚¹)</span>
             </div>
 
             <div className="flex justify-between text-xs">
@@ -396,7 +497,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
       </div>
 
-      {/* ── Tab Switcher ── */}
+      {/* â”€â”€ Tab Switcher â”€â”€ */}
       <div className="flex gap-2 border-b border-slate-200 mb-4 mt-2">
         <button
           onClick={() => setActiveTab("statement")}
@@ -425,15 +526,22 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </button>
       </div>
 
-      {/* ── STATEMENT TAB ── */}
+      {/* â”€â”€ STATEMENT TAB â”€â”€ */}
       {activeTab === "statement" && (
         <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">
               {selectedAccount ? `${selectedAccount.name} Statement` : "Consolidated Statement & Sync Ledger"}
             </h4>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              Showing {filteredTransactions.length} operations logs
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs text-slate-400">
+                Showing {filteredTransactions.length} operations logs
+              </span>
+              <ExportActions
+                onExportPDF={handleExportAgencyPDF}
+                onExportExcel={handleExportAgencyExcel}
+                disabled={filteredTransactions.length === 0}
+              />
             </div>
           </div>
 
@@ -471,7 +579,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
             </select>
           </div>
 
-          {/* ── Statements table list ── */}
+          {/* â”€â”€ Statements table list â”€â”€ */}
           {filteredTransactions.length === 0 ? (
             <div className="text-center py-10 border-t border-slate-50">
               <p className="text-slate-400 text-sm">No transaction matches filter criteria.</p>
@@ -482,12 +590,12 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
             <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
               {filteredTransactions.map((t) => {
                 const isDebit = ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
-                return (
+  return (
                   <div key={`mob-acc-${t.id}`} className="py-3 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800 dark:text-zinc-100 break-words">{t.description}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{formatDate(t.date)}{t.referenceNo ? ` · Ref: ${t.referenceNo}` : ""}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{formatDate(t.date)}{t.referenceNo ? ` Â· Ref: ${t.referenceNo}` : ""}</p>
                       </div>
                       <span className={cn("font-bold text-sm shrink-0", isDebit ? "text-rose-600" : "text-emerald-600")}>
                         {isDebit ? "-" : "+"}{formatCurrency(t.amount)}
@@ -531,7 +639,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
                   {filteredTransactions.map((t) => {
                     const isDebit = ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
 
-                    return (
+  return (
                       <tr key={t.id} className="hover:bg-slate-50/50">
                         <td className="py-3.5 px-2 text-slate-500 whitespace-nowrap">
                           {formatDate(t.date)}
@@ -574,7 +682,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
                           )}
                         </td>
                         <td className="py-3.5 px-2 text-slate-500 font-mono">
-                          {t.referenceNo || "—"}
+                          {t.referenceNo || "â€”"}
                         </td>
                         <td
                           className={cn(
@@ -604,7 +712,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
       )}
 
-      {/* ── OWNER DRAWINGS TAB ── */}
+      {/* â”€â”€ OWNER DRAWINGS TAB â”€â”€ */}
       {activeTab === "drawings" && (() => {
         const ytdStart = new Date();
         ytdStart.setMonth(3); // April
@@ -625,14 +733,14 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
           byMonth[key].entries.push(d);
         });
 
-        return (
+  return (
           <div className="space-y-5">
             {/* KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">FY YTD Drawings</p>
                 <h3 className="text-2xl font-black text-rose-700 mt-1">{formatCurrency(ytdTotal)}</h3>
-                <p className="text-[10px] text-slate-400 mt-1">Apr {ytdStart.getFullYear()} – Present</p>
+                <p className="text-[10px] text-slate-400 mt-1">Apr {ytdStart.getFullYear()} â€“ Present</p>
               </div>
               <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Drawings (All Time)</p>
@@ -674,7 +782,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800 dark:text-zinc-100 break-words">{d.description}</p>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                              {formatDate(d.date)}{d.account?.name ? ` · ${d.account.name}` : ""}
+                              {formatDate(d.date)}{d.account?.name ? ` Â· ${d.account.name}` : ""}
                             </p>
                           </div>
                           <span className="font-black text-rose-600 shrink-0">{formatCurrency(d.amount)}</span>

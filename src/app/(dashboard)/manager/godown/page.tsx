@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Warehouse } from "lucide-react";
 import { GodownTabsContainer } from "@/app/(dashboard)/admin/godown/GodownTabsContainer";
-import { getAgencyTodayRange } from "@/lib/utils";
+import { getAgencyLiveStockSummary, getLocalDayBounds, sortCatalogProducts } from "@/lib/stock-accounting";
 import { checkPermission } from "@/lib/rbac";
 
 interface PageProps {
@@ -20,14 +20,8 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
   if (!isAllowed) redirect("/manager");
 
   const params = (await searchParams) || {};
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const selectedDate = params.date || todayStr;
-
-  const targetDate = new Date(selectedDate);
-  const dateStart = new Date(targetDate);
-  dateStart.setHours(0, 0, 0, 0);
-  const dateEnd = new Date(targetDate);
-  dateEnd.setHours(23, 59, 59, 999);
+  const selectedDate = params.date || getLocalDayBounds(new Date()).dateStr;
+  const { dayStart: dateStart, dayEnd: dateEnd } = getLocalDayBounds(selectedDate);
 
   const [
     records,
@@ -35,13 +29,13 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
     deliveryVehicles,
     deliveryBoys,
     todayTripLogs,
-    cylinderTypes,
+    rawCylinderTypes,
     todayMovements,
     deliveryRequests,
-    allProducts,
+    rawAllProducts,
     deletedRecords,
     deletedTripLogs,
-    godownMovementsAgg,
+    liveStockSummary,
   ] = await Promise.all([
     prisma.godownRecord.findMany({
       where: {
@@ -79,9 +73,8 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
       },
     }),
     prisma.product.findMany({
-      where: { agencyId: session.agencyId!, isCylinder: true, isActive: true },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
+      where: { agencyId: session.agencyId!, isCylinder: true, isActive: true, isDeleted: false },
+      select: { id: true, name: true, sortOrder: true },
     }),
     prisma.godownInventory.findMany({
       where: { agencyId: session.agencyId!, date: { gte: dateStart, lte: dateEnd } },
@@ -114,9 +107,8 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
       },
     }),
     prisma.product.findMany({
-      where: { agencyId: session.agencyId!, isActive: true },
-      select: { id: true, name: true, isCylinder: true },
-      orderBy: { name: "asc" },
+      where: { agencyId: session.agencyId!, isActive: true, isDeleted: false },
+      select: { id: true, name: true, isCylinder: true, sortOrder: true },
     }),
     // Deleted Supply Records
     prisma.godownRecord.findMany({
@@ -139,31 +131,22 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
         recordedBy: { select: { name: true } },
       },
     }),
-    // Godown stock aggregation for real-time stock guard in UI
-    prisma.godownInventory.groupBy({
-      by: ["productId", "moveType"],
-      where: { agencyId: session.agencyId! },
-      _sum: { qty: true },
-    }),
+    // Unified live godown filled & empty stock
+    getAgencyLiveStockSummary(session.agencyId!),
   ]);
 
-  // Build stockMap: productId → { officeStock, godownStock }
-  const godownStockByProduct: Record<string, number> = {};
-  for (const agg of godownMovementsAgg) {
-    if (!godownStockByProduct[agg.productId]) godownStockByProduct[agg.productId] = 0;
-    if (agg.moveType === "RECEIVED") godownStockByProduct[agg.productId] += agg._sum.qty ?? 0;
-    if (agg.moveType === "DISPATCHED") godownStockByProduct[agg.productId] -= agg._sum.qty ?? 0;
+  const cylinderTypes = sortCatalogProducts(rawCylinderTypes);
+  const allProducts = sortCatalogProducts(rawAllProducts);
+
+  const stockMap: Record<string, { officeStock: number; godownStock: number; godownEmpty?: number }> = {};
+  for (const row of liveStockSummary.products) {
+    stockMap[row.productId] = {
+      officeStock: row.officeStock,
+      godownStock: row.godownFilled,
+      godownEmpty: row.godownEmpty,
+    };
   }
-  const stockMap: Record<string, { officeStock: number; godownStock: number }> = {};
-  for (const p of allProducts) {
-    const gStock = godownStockByProduct[p.id] ?? 0;
-    stockMap[p.id] = { officeStock: 0, godownStock: Math.max(0, gStock) };
-  }
-  for (const [productId, godownStock] of Object.entries(godownStockByProduct)) {
-    if (!stockMap[productId]) {
-      stockMap[productId] = { officeStock: 0, godownStock: Math.max(0, godownStock) };
-    }
-  }
+  const liveGodownStocks = liveStockSummary.products.filter((p) => p.isCylinder);
 
   const serializedRequests = deliveryRequests.map((r) => ({
     id: r.id,
@@ -222,6 +205,7 @@ export default async function ManagerGodownPage({ searchParams }: PageProps) {
         deliveryRequests={serializedRequests}
         products={allProducts}
         stockMap={stockMap}
+        liveGodownStocks={liveGodownStocks}
       />
     </div>
   );

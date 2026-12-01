@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { type VehicleAgencyAsset } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { buildExcelWorkbookBase64, type ExcelSheetSpec } from "@/lib/excel-builder";
 
 export async function getFinancialSummary(fromStr: string, toStr: string) {
   const session = await getSession();
@@ -539,7 +540,7 @@ export async function generateAssetsReport(
   if (s) {
     autoTable(doc, {
       startY: 28,
-      head: [["Line Item", "Amount (₹)"]],
+      head: [["Line Item", "Amount (Rs.)"]],
       body: [
         ["Revenue — Domestic Sales", fmt(s.domesticRevenue)],
         ["Revenue — Commercial Sales", fmt(s.commercialRevenue)],
@@ -576,7 +577,7 @@ export async function generateAssetsReport(
 
   autoTable(doc, {
     startY: 28,
-    head: [["Date", "Oil Company", "Invoice No.", "UTR/Ref", "Product", "Qty", "Amount (₹)", "Mode", "Recorded By"]],
+    head: [["Date", "Oil Company", "Invoice No.", "UTR/Ref", "Product", "Qty", "Amount (Rs.)", "Mode", "Recorded By"]],
     body: companyPaymentsList.map((p) => [
       new Date(p.date).toLocaleDateString("en-IN"),
       p.oilCompany ?? "—",
@@ -600,7 +601,7 @@ export async function generateAssetsReport(
 
   autoTable(doc, {
     startY: 28,
-    head: [["Date", "Description", "Category", "Amount (₹)", "Added By"]],
+    head: [["Date", "Description", "Category", "Amount (Rs.)", "Added By"]],
     body: expensesList.map((e) => [
       new Date(e.date).toLocaleDateString("en-IN"),
       e.description,
@@ -621,7 +622,7 @@ export async function generateAssetsReport(
 
     autoTable(doc, {
       startY: 28,
-      head: [["Date", "Employee", "Type", "Amount (₹)", "Month", "Year"]],
+      head: [["Date", "Employee", "Type", "Amount (Rs.)", "Month", "Year"]],
       body: salaryList.map((d) => [
         new Date(d.date).toLocaleDateString("en-IN"),
         d.employee.name,
@@ -644,7 +645,7 @@ export async function generateAssetsReport(
 
     autoTable(doc, {
       startY: 28,
-      head: [["Asset Name", "Type", "Registered", "Last Renewal", "Next Renewal", "Value (₹)"]],
+      head: [["Asset Name", "Type", "Registered", "Last Renewal", "Next Renewal", "Value (Rs.)"]],
       body: physicalAssets.map((a) => [
         a.name,
         a.assetType,
@@ -678,4 +679,181 @@ export async function generateAssetsReport(
   const filename = `assets-report-${fromStr}-to-${toStr}.pdf`;
 
   return { base64, filename };
+}
+
+export async function getAssetsExcelSpec(
+  fromStr: string,
+  toStr: string
+): Promise<{ filename: string; agencyName: string; sheets: ExcelSheetSpec[] } | { error: string }> {
+  const session = await getSession();
+  if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
+    return { error: "Unauthorized" };
+  }
+
+  const agencyId = session.agencyId;
+  const from = new Date(fromStr);
+  const to = new Date(toStr);
+  to.setHours(23, 59, 59, 999);
+
+  const [agency, summaryResult, companyPaymentsList, expensesList, salaryList, physicalAssets] = await Promise.all([
+    prisma.agency.findUnique({ where: { id: agencyId }, select: { name: true } }),
+    getFinancialSummary(fromStr, toStr),
+    prisma.companyPayment.findMany({
+      where: { agencyId, date: { gte: from, lte: to } },
+      include: { product: { select: { name: true } }, addedBy: { select: { name: true } } },
+      orderBy: { date: "desc" },
+    }),
+    prisma.expense.findMany({
+      where: { agencyId, date: { gte: from, lte: to } },
+      include: { addedBy: { select: { name: true } } },
+      orderBy: { date: "desc" },
+    }),
+    prisma.salaryDrawing.findMany({
+      where: { agencyId, date: { gte: from, lte: to } },
+      include: { employee: { select: { name: true } } },
+      orderBy: { date: "desc" },
+    }),
+    prisma.vehicleAgencyAsset.findMany({
+      where: { agencyId, isActive: true },
+      orderBy: { registrationDate: "desc" },
+    }),
+  ]);
+
+  const s = "error" in summaryResult ? null : summaryResult.summary!;
+  const dateLabel = `${fromStr} to ${toStr}`;
+
+  const sheets: ExcelSheetSpec[] = [
+      {
+        name: "P&L Summary",
+        title: "Assets & Finance Report - P&L Statement",
+        subtitle: dateLabel,
+        orientation: "portrait",
+        columns: [
+          { header: "Line Item", key: "item", type: "text", width: 38 },
+          { header: "Amount", key: "amount", type: "currency", width: 20 },
+        ],
+        rows: s
+          ? [
+              { item: "Revenue - Domestic Sales", amount: s.domesticRevenue },
+              { item: "Revenue - Commercial Sales", amount: s.commercialRevenue },
+              { item: "Revenue - Office Transactions", amount: s.officeRevenue },
+              { item: "TOTAL REVENUE", amount: s.totalRevenue },
+              { item: "(-) COGS - Company Payments", amount: s.totalCOGS },
+              { item: "GROSS PROFIT", amount: s.grossProfit },
+              { item: "(-) Operating Expenses", amount: s.operationalExpenses },
+              { item: "(-) Payroll Drawings", amount: s.payrollExpenses },
+              { item: "NET PROFIT / (LOSS)", amount: s.netProfit },
+              { item: "Outstanding Receivables (Udhari)", amount: s.totalReceivables },
+              { item: "Physical Assets Value", amount: s.physicalAssetsValue },
+              { item: "Cash on Hand (Last Closing)", amount: s.cashOnHand },
+            ]
+          : [],
+      },
+      {
+        name: "Company Payments",
+        title: "Company Payments (COGS)",
+        subtitle: dateLabel,
+        orientation: "landscape",
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Oil Company", key: "oilCompany", type: "text" },
+          { header: "Invoice No", key: "invoiceNo", type: "text" },
+          { header: "UTR / Ref", key: "refNo", type: "text" },
+          { header: "Product", key: "product", type: "text" },
+          { header: "Qty", key: "qty", type: "int", sumTotal: true },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+          { header: "Mode", key: "mode", type: "text" },
+          { header: "Recorded By", key: "addedBy", type: "text" },
+        ],
+        rows: companyPaymentsList.map((p) => ({
+          date: new Date(p.date).toLocaleDateString("en-IN"),
+          oilCompany: p.oilCompany ?? "",
+          invoiceNo: p.invoiceNo ?? "",
+          refNo: p.referenceNo ?? "",
+          product: p.product?.name ?? "Mixed",
+          qty: p.qtyCylinders ?? 0,
+          amount: p.amount,
+          mode: p.paymentMode,
+          addedBy: p.addedBy.name,
+        })),
+      },
+      {
+        name: "Expenses",
+        title: "Operating Expenses Breakdown",
+        subtitle: dateLabel,
+        orientation: "landscape",
+        columns: [
+          { header: "Date", key: "date", type: "date" },
+          { header: "Description", key: "description", type: "text", wrap: true, width: 32 },
+          { header: "Category", key: "category", type: "text" },
+          { header: "Added By", key: "addedBy", type: "text" },
+          { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+        ],
+        rows: expensesList.map((e) => ({
+          date: new Date(e.date).toLocaleDateString("en-IN"),
+          description: e.description,
+          category: e.category ?? "General",
+          addedBy: e.addedBy.name,
+          amount: e.amount,
+        })),
+      },
+      {
+        name: "Payroll & Assets",
+        title: "Payroll Drawings & Physical Assets",
+        subtitle: dateLabel,
+        orientation: "landscape",
+        sections: [
+          {
+            sectionTitle: "Payroll Drawings",
+            columns: [
+              { header: "Date", key: "date", type: "date" },
+              { header: "Employee", key: "employee", type: "text" },
+              { header: "Type", key: "type", type: "text" },
+              { header: "Month", key: "month", type: "int" },
+              { header: "Year", key: "year", type: "int" },
+              { header: "Amount", key: "amount", type: "currency", sumTotal: true },
+            ],
+            rows: salaryList.map((d) => ({
+              date: new Date(d.date).toLocaleDateString("en-IN"),
+              employee: d.employee.name,
+              type: d.type,
+              month: d.month,
+              year: d.year,
+              amount: d.amount,
+            })),
+          },
+          {
+            sectionTitle: "Physical Assets Registry",
+            columns: [
+              { header: "Asset Name", key: "name", type: "text", width: 26 },
+              { header: "Type", key: "type", type: "text" },
+              { header: "Registered", key: "regDate", type: "date" },
+              { header: "Last Renewal", key: "lastRenewal", type: "date" },
+              { header: "Next Renewal", key: "nextRenewal", type: "date" },
+              { header: "Value", key: "price", type: "currency", sumTotal: true },
+            ],
+            rows: physicalAssets.map((a) => ({
+              name: a.name,
+              type: a.assetType,
+              regDate: new Date(a.registrationDate).toLocaleDateString("en-IN"),
+              lastRenewal: a.lastRenewalDate ? new Date(a.lastRenewalDate).toLocaleDateString("en-IN") : "",
+              nextRenewal: a.nextRenewalDate ? new Date(a.nextRenewalDate).toLocaleDateString("en-IN") : "",
+              price: a.price,
+            })),
+          },
+        ],
+      },
+  ];
+
+  return {
+    filename: `assets-finance-report-${fromStr}-to-${toStr}.xlsx`,
+    agencyName: agency?.name ?? "Gas Agency",
+    sheets,
+  };
+}
+
+export async function generateAssetsExcelReport(fromStr: string, toStr: string) {
+  const spec = await getAssetsExcelSpec(fromStr, toStr);
+  if ("error" in spec) return spec;
+  return buildExcelWorkbookBase64(spec);
 }
