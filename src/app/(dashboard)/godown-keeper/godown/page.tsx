@@ -8,6 +8,9 @@ import { GodownTabsContainer } from "@/app/(dashboard)/admin/godown/GodownTabsCo
 import { CylinderLoader } from "@/components/ui/CylinderLoader";
 import { checkPermission } from "@/lib/rbac";
 import { getAgencyLiveStockSummary, getLocalDayBounds, sortCatalogProducts } from "@/lib/stock-accounting";
+import { getPendingReturnClosingsForGodown } from "@/app/actions/cylinder-closing";
+
+export const dynamic = "force-dynamic";
 
 interface PageProps {
   searchParams?: Promise<{ date?: string }>;
@@ -38,6 +41,7 @@ export default async function GodownKeeperGodownPage({ searchParams }: PageProps
     deletedRecords,
     deletedTripLogs,
     liveStockSummary,
+    pendingReturnClosings,
   ] = await Promise.all([
     prisma.godownRecord.findMany({
       where: {
@@ -131,8 +135,9 @@ export default async function GodownKeeperGodownPage({ searchParams }: PageProps
         recordedBy: { select: { name: true } },
       },
     }),
-    // Unified live godown filled & empty stock
-    getAgencyLiveStockSummary(session.agencyId!),
+    // Unified live godown filled & empty stock (as of selectedDate end)
+    getAgencyLiveStockSummary(session.agencyId!, dateEnd),
+    getPendingReturnClosingsForGodown(session.agencyId!, selectedDate),
   ]);
 
   const cylinderTypes = sortCatalogProducts(rawCylinderTypes);
@@ -213,6 +218,7 @@ export default async function GodownKeeperGodownPage({ searchParams }: PageProps
           products={allProducts}
           stockMap={stockMap}
           liveGodownStocks={liveGodownStocks}
+          pendingReturnClosings={pendingReturnClosings}
         />
       </div>
     </Suspense>

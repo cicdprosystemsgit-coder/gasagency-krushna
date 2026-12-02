@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ClipboardCheck } from "lucide-react";
 import { DailyClosingClient } from "./DailyClosingClient";
+import { enrichClosingsWithOnlineBreakdown } from "@/lib/daily-closing-helpers";
 
 export default async function DailyClosingPage() {
   const session = await getSessionWithFeatures();
@@ -49,6 +50,11 @@ export default async function DailyClosingPage() {
     })),
   }));
 
+  const enrichedClosings = await enrichClosingsWithOnlineBreakdown(
+    session.agencyId!,
+    serializedClosings
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -57,7 +63,7 @@ export default async function DailyClosingPage() {
         icon={<ClipboardCheck className="w-5 h-5" />}
       />
       <DailyClosingClient
-        initialClosings={serializedClosings as any}
+        initialClosings={enrichedClosings as any}
         role={session.role}
       />
     </div>

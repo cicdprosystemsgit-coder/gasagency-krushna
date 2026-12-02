@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Warehouse } from "lucide-react";
 import { GodownTabsContainer } from "./GodownTabsContainer";
 import { getAgencyLiveStockSummary, getLocalDayBounds, getUnifiedProductStockMap, sortCatalogProducts } from "@/lib/stock-accounting";
+import { getPendingReturnClosingsForGodown } from "@/app/actions/cylinder-closing";
+
+export const dynamic = "force-dynamic";
 
 interface PageProps {
   searchParams?: Promise<{ date?: string }>;
@@ -32,6 +35,7 @@ export default async function GodownPage({ searchParams }: PageProps) {
     deletedRecords,
     deletedTripLogs,
     liveStockSummary,
+    pendingReturnClosings,
   ] = await Promise.all([
     prisma.godownRecord.findMany({
       where: {
@@ -125,8 +129,9 @@ export default async function GodownPage({ searchParams }: PageProps) {
         recordedBy: { select: { name: true } },
       },
     }),
-    // Unified live godown filled & empty stock
-    getAgencyLiveStockSummary(session.agencyId!),
+    // Unified live godown filled & empty stock (as of selectedDate end)
+    getAgencyLiveStockSummary(session.agencyId!, dateEnd),
+    getPendingReturnClosingsForGodown(session.agencyId!, selectedDate),
   ]);
 
   const cylinderTypes = sortCatalogProducts(rawCylinderTypes);
@@ -200,6 +205,7 @@ export default async function GodownPage({ searchParams }: PageProps) {
         products={allProducts}
         stockMap={stockMap}
         liveGodownStocks={liveGodownStocks}
+        pendingReturnClosings={pendingReturnClosings}
       />
     </div>
   );

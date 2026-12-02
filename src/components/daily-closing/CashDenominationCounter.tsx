@@ -16,7 +16,6 @@ export interface CashDenominationItem {
 
 export const DEFAULT_DENOMINATIONS: CashDenominationItem[] = [
   // Notes
-  { id: "note_2000", denomination: 2000, count: 0, total: 0, type: "NOTE", label: "₹2,000", currencySymbol: "₹" },
   { id: "note_500", denomination: 500, count: 0, total: 0, type: "NOTE", label: "₹500", currencySymbol: "₹" },
   { id: "note_200", denomination: 200, count: 0, total: 0, type: "NOTE", label: "₹200", currencySymbol: "₹" },
   { id: "note_100", denomination: 100, count: 0, total: 0, type: "NOTE", label: "₹100", currencySymbol: "₹" },
@@ -51,6 +50,7 @@ export function CashDenominationCounter({
       DEFAULT_DENOMINATIONS.forEach((d) => map.set(d.id, { ...d }));
       initialDenominations.forEach((d) => {
         const id = d.id || `${d.type === "COIN" ? "coin" : "note"}_${d.denomination}`;
+        if ((id === "note_2000" || d.denomination === 2000) && (d.count || 0) <= 0) return;
         map.set(id, {
           ...d,
           id,
@@ -63,6 +63,9 @@ export function CashDenominationCounter({
   });
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [showCoinsEditable, setShowCoinsEditable] = useState<boolean>(() =>
+    denominations.some((d) => d.type !== "NOTE" && (d.count || 0) > 0)
+  );
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [customValue, setCustomValue] = useState("");
   const [customCurrency, setCustomCurrency] = useState("₹");
@@ -75,6 +78,7 @@ export function CashDenominationCounter({
       DEFAULT_DENOMINATIONS.forEach((d) => map.set(d.id, { ...d }));
       initialDenominations.forEach((d) => {
         const id = d.id || `${d.type === "COIN" ? "coin" : "note"}_${d.denomination}`;
+        if ((id === "note_2000" || d.denomination === 2000) && (d.count || 0) <= 0) return;
         map.set(id, {
           ...d,
           id,
@@ -82,6 +86,9 @@ export function CashDenominationCounter({
         });
       });
       setDenominations(Array.from(map.values()));
+      if (Array.from(map.values()).some((d) => d.type !== "NOTE" && (d.count || 0) > 0)) {
+        setShowCoinsEditable(true);
+      }
     }
   }, [initialDenominations]);
 
@@ -216,276 +223,360 @@ export function CashDenominationCounter({
       {/* Expanded Content */}
       {isExpanded && (
         <div className="p-4 space-y-4 animate-in fade-in duration-150">
-          {/* Notes Section */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Banknote className="w-3.5 h-3.5 text-blue-600" /> Currency Notes
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">
-                Subtotal: {formatCurrency(denominations.filter(d => d.type === "NOTE").reduce((s, d) => s + d.total, 0))} ({totalNotes} notes)
-              </span>
-            </div>
+          {readOnly ? (
+            /* Read-Only View: Clean Table showing ONLY added notes & coins (count > 0) */
+            (() => {
+              const activeRows = denominations.filter((d) => (d.count || 0) > 0);
+              const noteRows = activeRows.filter((d) => d.type === "NOTE");
+              const coinRows = activeRows.filter((d) => d.type !== "NOTE");
+              const orderedRows = [...noteRows, ...coinRows];
+              const noteSubtotal = noteRows.reduce((s, d) => s + (d.total || 0), 0);
+              const coinSubtotal = coinRows.reduce((s, d) => s + (d.total || 0), 0);
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {denominations
-                .filter((d) => d.type === "NOTE")
-                .map((d) => {
-                  return (
-                    <div
-                      key={d.id}
-                      className={`flex items-center justify-between p-2 rounded-xl border transition-all ${
-                        d.count > 0
-                          ? "bg-blue-50/50 border-blue-200 shadow-xs"
-                          : "bg-white border-slate-200/80 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-14 text-center py-1 rounded-lg text-xs font-black bg-blue-100 text-blue-800">
-                          {d.currencySymbol || "₹"}{d.denomination}
-                        </span>
-                        <span className="text-xs font-medium text-slate-400">×</span>
-                      </div>
+              return (
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-600">
+                          <th className="py-2.5 px-3.5 text-[10px] font-bold uppercase tracking-wider">Denomination</th>
+                          <th className="py-2.5 px-3.5 text-[10px] font-bold uppercase tracking-wider">Type</th>
+                          <th className="py-2.5 px-3.5 text-[10px] font-bold uppercase tracking-wider text-right">Notes / Coins Count</th>
+                          <th className="py-2.5 px-3.5 text-[10px] font-bold uppercase tracking-wider text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {orderedRows.map((d) => {
+                          const isNote = d.type === "NOTE";
+                          return (
+                            <tr key={d.id} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-2 px-3.5 font-bold text-slate-900">
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-extrabold ${
+                                    isNote
+                                      ? "bg-blue-50 text-blue-800 border border-blue-200/70"
+                                      : "bg-amber-50 text-amber-800 border border-amber-200/70"
+                                  }`}
+                                >
+                                  {d.currencySymbol || "₹"}{d.denomination.toLocaleString("en-IN")}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3.5 text-slate-500 font-medium">
+                                {isNote ? "Currency Note" : d.type === "COIN" ? "Coin" : "Custom"}
+                              </td>
+                              <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-800">
+                                {d.count}
+                              </td>
+                              <td className="py-2 px-3.5 text-right font-mono font-extrabold text-slate-900">
+                                {formatCurrency(d.total)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-blue-50/60 border-t-2 border-slate-200">
+                        {noteRows.length > 0 && coinRows.length > 0 && (
+                          <tr className="text-[11px] text-slate-600 border-b border-blue-100">
+                            <td colSpan={2} className="py-1.5 px-3.5 font-semibold">
+                              Subtotals: Notes ({totalNotes}) = {formatCurrency(noteSubtotal)} · Coins ({totalCoins}) = {formatCurrency(coinSubtotal)}
+                            </td>
+                            <td className="py-1.5 px-3.5 text-right font-mono font-semibold">
+                              {totalNotes + totalCoins}
+                            </td>
+                            <td className="py-1.5 px-3.5 text-right font-mono font-semibold">
+                              {formatCurrency(totalCash)}
+                            </td>
+                          </tr>
+                        )}
+                        <tr>
+                          <td colSpan={2} className="py-2.5 px-3.5 font-bold text-blue-950">
+                            Total Cash Counted ({totalNotes > 0 ? `${totalNotes} notes` : ""}{totalNotes > 0 && totalCoins > 0 ? ", " : ""}{totalCoins > 0 ? `${totalCoins} coins` : ""})
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-mono font-extrabold text-blue-900">
+                            {totalNotes + totalCoins}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-mono font-black text-blue-900 text-sm">
+                            {formatCurrency(totalCash)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            /* Editable Mode: Structured Table Format for Notes + Optional Coins / Custom Section */
+            <>
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <Banknote className="w-3.5 h-3.5 text-blue-600" /> Currency Notes
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-semibold">
+                    Subtotal: {formatCurrency(denominations.filter((d) => d.type === "NOTE").reduce((s, d) => s + d.total, 0))} ({totalNotes} notes)
+                  </span>
+                </div>
 
-                      {readOnly ? (
-                        <div className="text-right">
-                          <span className="font-bold text-xs text-slate-700">{d.count}</span>
-                          <span className="block text-[10px] font-black text-blue-700">
-                            {formatCurrency(d.total)}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleStepChange(d.id, -1)}
-                            disabled={d.count <= 0}
-                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center transition disabled:opacity-40"
-                          >
-                            -
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            value={d.count === 0 ? "" : d.count}
-                            onChange={(e) => handleCountChange(d.id, e.target.value)}
-                            placeholder="0"
-                            className="w-14 text-center py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleStepChange(d.id, 1)}
-                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center transition"
-                          >
-                            +
-                          </button>
-                          <div className="w-16 text-right">
-                            <span className="block text-[11px] font-black text-blue-800">
-                              {formatCurrency(d.total)}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-
-          {/* Coins / Small Denominations / Dollars Section */}
-          <div className="border-t border-slate-100 pt-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-amber-600" /> Coins &amp; Other Denominations / Dollars
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">
-                Subtotal: {formatCurrency(denominations.filter(d => d.type !== "NOTE").reduce((s, d) => s + d.total, 0))} ({totalCoins} items)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {denominations
-                .filter((d) => d.type !== "NOTE")
-                .map((d) => {
-                  return (
-                    <div
-                      key={d.id}
-                      className={`flex items-center justify-between p-2 rounded-xl border transition-all ${
-                        d.count > 0
-                          ? "bg-amber-50/40 border-amber-200 shadow-xs"
-                          : "bg-white border-slate-200/80 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="min-w-[3.5rem] px-2 text-center py-1 rounded-lg text-xs font-black bg-amber-100 text-amber-900">
-                          {d.currencySymbol || "₹"}{d.denomination}
-                        </span>
-                        <span className="text-xs font-medium text-slate-400">×</span>
-                      </div>
-
-                      {readOnly ? (
-                        <div className="text-right">
-                          <span className="font-bold text-xs text-slate-700">{d.count}</span>
-                          <span className="block text-[10px] font-black text-amber-700">
-                            {formatCurrency(d.total)}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleStepChange(d.id, -1)}
-                            disabled={d.count <= 0}
-                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center transition disabled:opacity-40"
-                          >
-                            -
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            value={d.count === 0 ? "" : d.count}
-                            onChange={(e) => handleCountChange(d.id, e.target.value)}
-                            placeholder="0"
-                            className="w-14 text-center py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleStepChange(d.id, 1)}
-                            className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center transition"
-                          >
-                            +
-                          </button>
-                          <div className="w-16 text-right">
-                            <span className="block text-[11px] font-black text-amber-900">
-                              {formatCurrency(d.total)}
-                            </span>
-                          </div>
-                          {d.type === "CUSTOM" && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDenomination(d.id)}
-                              className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
-                              title="Remove custom denomination"
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                          <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider">Note</th>
+                          <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-center">Count</th>
+                          <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {denominations
+                          .filter((d) => d.type === "NOTE")
+                          .map((d) => (
+                            <tr
+                              key={d.id}
+                              className={d.count > 0 ? "bg-blue-50/40" : "hover:bg-slate-50/50"}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
+                              <td className="py-2 px-3">
+                                <span className="inline-block min-w-[3.5rem] text-center py-1 px-2 rounded-lg text-xs font-black bg-blue-100 text-blue-800">
+                                  {d.currencySymbol || "₹"}{d.denomination}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStepChange(d.id, -1)}
+                                    disabled={d.count <= 0}
+                                    className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition disabled:opacity-40"
+                                  >
+                                    -
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={d.count === 0 ? "" : d.count}
+                                    onChange={(e) => handleCountChange(d.id, e.target.value)}
+                                    placeholder="0"
+                                    className="w-16 text-center py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStepChange(d.id, 1)}
+                                    className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono font-black text-blue-800">
+                                {formatCurrency(d.total)}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
 
-          {/* Add Custom Note / Dollar / Coin Form */}
-          {!readOnly && (
-            <div className="border-t border-slate-100 pt-3">
-              {!showAddCustom ? (
-                <div className="flex items-center justify-between flex-wrap gap-2">
+              {/* Coins / Small Denominations / Dollars Section (only shown if added/used or toggled open) */}
+              <div className="border-t border-slate-100 pt-3">
+                <div className="flex items-center justify-between mb-2">
                   <button
                     type="button"
-                    onClick={() => setShowAddCustom(true)}
-                    className="flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-xl transition"
+                    onClick={() => setShowCoinsEditable((v) => !v)}
+                    className="text-[10px] font-bold text-slate-600 hover:text-amber-700 uppercase tracking-wider flex items-center gap-1.5"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Note or Dollar/Coin Denomination
+                    <Coins className="w-3.5 h-3.5 text-amber-600" />
+                    Coins &amp; Other Denominations ({totalCoins} items)
+                    {showCoinsEditable ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   </button>
-
-                  {totalCash > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleResetCounts}
-                      className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-rose-600 transition"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Reset Counts
-                    </button>
-                  )}
+                  <span className="text-[10px] text-slate-500 font-semibold">
+                    Subtotal: {formatCurrency(denominations.filter((d) => d.type !== "NOTE").reduce((s, d) => s + d.total, 0))}
+                  </span>
                 </div>
-              ) : (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                      <DollarSign className="w-3.5 h-3.5 text-blue-600" /> Add Custom Note / Dollar / Coin
-                    </span>
+
+                {showCoinsEditable && (
+                  <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-amber-50/70 border-b border-slate-200 text-slate-500">
+                            <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider">Coin / Custom</th>
+                            <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-center">Count</th>
+                            <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {denominations
+                            .filter((d) => d.type !== "NOTE")
+                            .map((d) => (
+                              <tr
+                                key={d.id}
+                                className={d.count > 0 ? "bg-amber-50/40" : "hover:bg-slate-50/50"}
+                              >
+                                <td className="py-2 px-3">
+                                  <span className="inline-block min-w-[3.5rem] px-2 text-center py-1 rounded-lg text-xs font-black bg-amber-100 text-amber-900">
+                                    {d.currencySymbol || "₹"}{d.denomination}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStepChange(d.id, -1)}
+                                      disabled={d.count <= 0}
+                                      className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition disabled:opacity-40"
+                                    >
+                                      -
+                                    </button>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={d.count === 0 ? "" : d.count}
+                                      onChange={(e) => handleCountChange(d.id, e.target.value)}
+                                      placeholder="0"
+                                      className="w-16 text-center py-1 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStepChange(d.id, 1)}
+                                      className="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition"
+                                    >
+                                      +
+                                    </button>
+                                    {d.type === "CUSTOM" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveDenomination(d.id)}
+                                        className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
+                                        title="Remove custom denomination"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 text-right font-mono font-black text-amber-900">
+                                  {formatCurrency(d.total)}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Add Custom Note / Dollar / Coin Form */}
+              <div className="border-t border-slate-100 pt-3">
+                {!showAddCustom ? (
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowAddCustom(false)}
-                      className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                      onClick={() => setShowAddCustom(true)}
+                      className="flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-xl transition"
                     >
-                      ✕ Cancel
+                      <Plus className="w-3.5 h-3.5" /> Add Note or Dollar/Coin Denomination
                     </button>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Type</label>
-                      <select
-                        value={customType}
-                        onChange={(e) => setCustomType(e.target.value as "NOTE" | "COIN")}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
-                      >
-                        <option value="NOTE">💵 Currency Note</option>
-                        <option value="COIN">🪙 Coin / Dollar</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Currency Symbol</label>
-                      <select
-                        value={customCurrency}
-                        onChange={(e) => setCustomCurrency(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
-                      >
-                        <option value="₹">₹ (INR Rupee)</option>
-                        <option value="$">$ (USD Dollar)</option>
-                        <option value="€">€ (Euro)</option>
-                        <option value="£">£ (Pound)</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Denomination Value</label>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={customValue}
-                        onChange={(e) => setCustomValue(e.target.value)}
-                        placeholder="e.g. 50, 100, 1000"
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
-                      />
-                    </div>
-
-                    <div className="flex items-end">
+                    {totalCash > 0 && (
                       <button
                         type="button"
-                        onClick={handleAddCustomDenomination}
-                        disabled={!customValue || parseFloat(customValue) <= 0}
-                        className="w-full py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg transition disabled:opacity-50 text-xs"
+                        onClick={handleResetCounts}
+                        className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-rose-600 transition"
                       >
-                        Add Denomination
+                        <RotateCcw className="w-3 h-3" /> Reset Counts
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                        <DollarSign className="w-3.5 h-3.5 text-blue-600" /> Add Custom Note / Dollar / Coin
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddCustom(false)}
+                        className="text-xs text-slate-400 hover:text-slate-600 font-bold"
+                      >
+                        ✕ Cancel
                       </button>
                     </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
-          {/* Bottom Summary Bar */}
-          <div className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-xl">
-            <div className="text-xs">
-              <span className="text-blue-900 font-bold block sm:inline mr-2">Calculated Total Cash:</span>
-              <span className="text-blue-700 font-semibold text-[11px]">
-                {totalNotes} notes &amp; {totalCoins} coins counted
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-lg font-black text-blue-900 tracking-tight">
-                {formatCurrency(totalCash)}
-              </span>
-            </div>
-          </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Type</label>
+                        <select
+                          value={customType}
+                          onChange={(e) => setCustomType(e.target.value as "NOTE" | "COIN")}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
+                        >
+                          <option value="NOTE">💵 Currency Note</option>
+                          <option value="COIN">🪙 Coin / Dollar</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Currency Symbol</label>
+                        <select
+                          value={customCurrency}
+                          onChange={(e) => setCustomCurrency(e.target.value)}
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
+                        >
+                          <option value="₹">₹ (INR Rupee)</option>
+                          <option value="$">$ (USD Dollar)</option>
+                          <option value="€">€ (Euro)</option>
+                          <option value="£">£ (Pound)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Denomination Value</label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={customValue}
+                          onChange={(e) => setCustomValue(e.target.value)}
+                          placeholder="e.g. 50, 100, 1000"
+                          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-700 bg-white"
+                        />
+                      </div>
+
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          onClick={handleAddCustomDenomination}
+                          disabled={!customValue || parseFloat(customValue) <= 0}
+                          className="w-full py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg transition disabled:opacity-50 text-xs"
+                        >
+                          Add Denomination
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Summary Bar */}
+              <div className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-xl">
+                <div className="text-xs">
+                  <span className="text-blue-900 font-bold block sm:inline mr-2">Calculated Total Cash:</span>
+                  <span className="text-blue-700 font-semibold text-[11px]">
+                    {totalNotes} notes &amp; {totalCoins} coins counted
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-lg font-black text-blue-900 tracking-tight">
+                    {formatCurrency(totalCash)}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

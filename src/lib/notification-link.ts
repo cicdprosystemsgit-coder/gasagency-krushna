@@ -27,6 +27,7 @@ const ROUTE_TO_RESOURCE: Record<string, string> = {
   "/delivery-plan": "deliveryPlan",
   "/delivery-requests": "deliveryRequests",
   "/godown": "godown",
+  "/cylinder-closing": "cylinderClosings",
   "/vehicle-management": "vehicles",
   "/customer-management": "customers",
   "/office-transactions": "transactions",

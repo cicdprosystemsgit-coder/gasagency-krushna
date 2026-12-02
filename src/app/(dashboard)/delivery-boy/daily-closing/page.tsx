@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ClipboardCheck } from "lucide-react";
 import { DeliveryBoyClosingClient } from "./DeliveryBoyClosingClient";
 import { getDeliveryBoyClosingForDate } from "@/app/actions/daily-closing";
+import { enrichSingleUserClosingsWithOnlineBreakdown } from "@/lib/daily-closing-helpers";
 
 interface PageProps {
   searchParams?: Promise<{ date?: string }>;
@@ -57,6 +58,12 @@ export default async function DeliveryBoyClosingPage({ searchParams }: PageProps
     cylinderBreakdown: c.cylinderBreakdown as any,
   }));
 
+  const enrichedPastClosings = await enrichSingleUserClosingsWithOnlineBreakdown(
+    session.agencyId!,
+    session.userId,
+    serializedClosings
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -65,7 +72,7 @@ export default async function DeliveryBoyClosingPage({ searchParams }: PageProps
         icon={<ClipboardCheck className="w-5 h-5 text-blue-600" />}
       />
       <DeliveryBoyClosingClient
-        initialClosings={serializedClosings as any}
+        initialClosings={enrichedPastClosings as any}
         todayData={todayData as any}
         selectedDate={selectedDate}
       />

@@ -11,9 +11,9 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "sonner";
 import {
-  fulfillDeliveryCountRequest,
   reviewDeliveryCountRequest,
   bulkReviewDeliveryCountRequests,
+  type FulfillItemInput,
 } from "@/app/actions/delivery-count-requests";
 
 interface ProductItem {
@@ -54,11 +54,24 @@ export interface GodownDeliveryRequest {
   };
 }
 
+export interface DepartureHandoffPayload {
+  deliveryRequestId: string;
+  deliveryBoyId: string;
+  vehicleId: string;
+  date: string;
+  items: FulfillItemInput[];
+  fuelType: string;
+  fuelLitres: string;
+  fuelAmount: string;
+  godownNotes: string;
+}
+
 interface DeliveryRequestsClientProps {
   initialRequests: GodownDeliveryRequest[];
   products: ProductItem[];
   userId: string;
   userRole: string;
+  onProceedToDeparture?: (payload: DepartureHandoffPayload) => void;
 }
 
 export function DeliveryRequestsClient({
@@ -66,6 +79,7 @@ export function DeliveryRequestsClient({
   products,
   userId,
   userRole,
+  onProceedToDeparture,
 }: DeliveryRequestsClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -191,24 +205,40 @@ export function DeliveryRequestsClient({
       return;
     }
 
-    startTransition(async () => {
-      const res = await fulfillDeliveryCountRequest(loadingModalRequest.id, {
-        fulfilledItems: validItems,
-        fuelLitres: fuelLitres ? Number(fuelLitres) : undefined,
-        fuelAmount: fuelAmount ? Number(fuelAmount) : undefined,
-        fuelType: fuelLitres ? fuelType : undefined,
-        godownNotes,
-      });
+    const handoffPayload: DepartureHandoffPayload = {
+      deliveryRequestId: loadingModalRequest.id,
+      deliveryBoyId: loadingModalRequest.deliveryBoy.id,
+      vehicleId: loadingModalRequest.deliveryBoy.vehicle?.id || "",
+      date: loadingModalRequest.date,
+      items: validItems,
+      fuelType: fuelType || "Petrol",
+      fuelLitres: fuelLitres || "",
+      fuelAmount: fuelAmount || "",
+      godownNotes: godownNotes || "",
+    };
 
-      if (res.error) {
-        setFormError(res.error);
-        toast.error(res.error);
-      } else {
-        toast.success(`Vehicle successfully loaded & filled for ${loadingModalRequest.deliveryBoy.name}!`);
-        setLoadingModalRequest(null);
-        router.refresh();
-      }
-    });
+    try {
+      sessionStorage.setItem("pending_departure_handoff", JSON.stringify(handoffPayload));
+      sessionStorage.removeItem(`dismissed_auto_dep_${loadingModalRequest.id}`);
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    toast.success(`Loaded details shifted to Record Vehicle Departure for ${loadingModalRequest.deliveryBoy.name}`);
+    setLoadingModalRequest(null);
+
+    if (onProceedToDeparture) {
+      onProceedToDeparture(handoffPayload);
+      return;
+    }
+
+    const targetPath =
+      userRole === "ADMIN"
+        ? "/admin/godown?tab=fleet"
+        : userRole === "MANAGER"
+        ? "/manager/godown?tab=fleet"
+        : "/godown-keeper/godown?tab=fleet";
+    router.push(targetPath);
   };
 
   return (

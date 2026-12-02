@@ -321,21 +321,33 @@ export default function DailyGodownSheet({
             </tr>
           </thead>
           <tbody>
-            {data.cashDenominations.map((row, idx) => (
-              <tr
-                key={idx}
-                className="border-b border-slate-100 dark:border-slate-700"
-              >
-                <TD>
-                  ₹
-                  {row.denomination === 0
-                    ? "Coins"
-                    : inr(row.denomination)}
-                </TD>
-                <TD right>{row.count}</TD>
-                <TD right>₹{inr(row.total)}</TD>
-              </tr>
-            ))}
+            {(() => {
+              const activeDenoms = data.cashDenominations.filter((row) => row.count > 0);
+              if (activeDenoms.length === 0) {
+                return (
+                  <tr className="border-b border-slate-100 dark:border-slate-700">
+                    <td colSpan={3} className="px-2.5 py-2 text-center text-xs text-slate-400 italic">
+                      No cash denomination counts recorded
+                    </td>
+                  </tr>
+                );
+              }
+              return activeDenoms.map((row, idx) => (
+                <tr
+                  key={idx}
+                  className="border-b border-slate-100 dark:border-slate-700"
+                >
+                  <TD>
+                    ₹
+                    {row.denomination === 0
+                      ? "Coins"
+                      : inr(row.denomination)}
+                  </TD>
+                  <TD right>{row.count}</TD>
+                  <TD right>₹{inr(row.total)}</TD>
+                </tr>
+              ));
+            })()}
             {/* Total */}
             <tr className="border-t-2 border-slate-200 dark:border-slate-600">
               <TFoot>एकूण (Total)</TFoot>

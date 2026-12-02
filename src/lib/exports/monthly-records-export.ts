@@ -148,6 +148,96 @@ export async function exportMonthlyMasterPDF(data: MonthlyMasterSheetData): Prom
             },
           ]
         : []),
+      ...(data.productProfits.length > 0
+        ? [
+            {
+              kind: "table" as const,
+              heading: "6. Product-Wise Profit Breakdown (Selling - Unit Cost)",
+              head: [["Product", "Qty Sold", "Avg Sell Rate", "Unit Cost", "Sales Revenue", "Total Unit Cost", "Gross Profit", "Margin %"]],
+              body: data.productProfits.map((p) => [
+                p.productName,
+                pdfInt(p.qtySold),
+                pdfCurrency(p.avgSellingRate),
+                pdfCurrency(p.unitCost),
+                pdfCurrency(p.revenue),
+                pdfCurrency(p.cost),
+                pdfCurrency(p.profit),
+                `${p.marginPercent.toFixed(1)}%`,
+              ]),
+              foot: [[
+                "TOTAL (GROSS PRODUCT PROFIT)",
+                pdfInt(data.productProfits.reduce((s, p) => s + p.qtySold, 0)),
+                "",
+                "",
+                pdfCurrency(data.profitSummary.totalRevenue),
+                pdfCurrency(data.profitSummary.totalCost),
+                pdfCurrency(data.profitSummary.grossProfit),
+                `${data.profitSummary.grossMarginPercent.toFixed(1)}%`,
+              ]],
+              columnStyles: {
+                1: { halign: "right" as const },
+                2: { halign: "right" as const },
+                3: { halign: "right" as const },
+                4: { halign: "right" as const },
+                5: { halign: "right" as const },
+                6: { halign: "right" as const, fontStyle: "bold" as const },
+                7: { halign: "right" as const },
+              },
+            },
+          ]
+        : []),
+      ...(data.dailyProfits.some((d) => d.productBreakdown.length > 0 || d.serviceRevenue > 0)
+        ? [
+            {
+              kind: "table" as const,
+              heading: "7. Daily Date-Wise Product Profit Breakdown",
+              head: [["Date", "Product", "Qty Sold", "Avg Rate", "Unit Cost", "Sales", "Cost", "Profit"]],
+              body: data.dailyProfits.flatMap((d) => {
+                const rows = d.productBreakdown.map((p) => [
+                  d.dateStr,
+                  p.productName,
+                  pdfInt(p.qtySold),
+                  pdfCurrency(p.avgSellingRate),
+                  pdfCurrency(p.unitCost),
+                  pdfCurrency(p.revenue),
+                  pdfCurrency(p.cost),
+                  pdfCurrency(p.profit),
+                ]);
+                if (d.serviceRevenue > 0) {
+                  rows.push([
+                    d.dateStr,
+                    "Counter Service Fees",
+                    "-",
+                    "-",
+                    pdfCurrency(0),
+                    pdfCurrency(d.serviceRevenue),
+                    pdfCurrency(0),
+                    pdfCurrency(d.serviceProfit),
+                  ]);
+                }
+                return rows;
+              }),
+              foot: [[
+                "TOTAL",
+                "",
+                pdfInt(data.dailyProfits.reduce((s, d) => s + d.qtySold, 0)),
+                "",
+                "",
+                pdfCurrency(data.profitSummary.totalRevenue),
+                pdfCurrency(data.profitSummary.totalCost),
+                pdfCurrency(data.profitSummary.grossProfit),
+              ]],
+              columnStyles: {
+                2: { halign: "right" as const },
+                3: { halign: "right" as const },
+                4: { halign: "right" as const },
+                5: { halign: "right" as const },
+                6: { halign: "right" as const },
+                7: { halign: "right" as const, fontStyle: "bold" as const },
+              },
+            },
+          ]
+        : []),
     ],
     signatures: ["Accountant", "Manager", "Owner / Admin"],
   });
@@ -189,8 +279,10 @@ export async function exportMonthlyMasterExcel(data: MonthlyMasterSheetData): Pr
             { item: "(-) Bank Deposits", amount: gr.bankDeposits },
             { item: "(-) Partner Drawings", amount: gr.partnerDrawings },
             { item: "19 KG Commercial Sales (Tracked)", amount: gr.commercial19KgAmount },
+            { item: "Total Unit Cost (Sold Qty × Unit Cost)", amount: gr.totalCostMonth },
             { item: "Closing Cash In Safe", amount: gr.closingCashInHand },
-            { item: "Total Monthly Profit", amount: gr.totalProfitMonth },
+            { item: "Total Monthly Gross Profit", amount: gr.totalProfitMonth },
+            { item: "Net Monthly Profit (After Expenses)", amount: gr.netProfitMonth },
           ],
         },
         {
@@ -310,6 +402,98 @@ export async function exportMonthlyMasterExcel(data: MonthlyMasterSheetData): Pr
         },
       ],
     },
+    {
+      name: "Profit Breakdown",
+      title: `Daily & Product-Wise Profit (${data.monthLabel})`,
+      orientation: "landscape",
+      sections: [
+        {
+          sectionTitle: "Product-Wise Profit (Selling Total - Qty x Unit Cost)",
+          columns: [
+            { header: "Product", key: "productName", type: "text", width: 28 },
+            { header: "Qty Sold", key: "qtySold", type: "int", sumTotal: true },
+            { header: "Avg Sell Rate", key: "avgSellingRate", type: "currency" },
+            { header: "Unit Cost", key: "unitCost", type: "currency" },
+            { header: "Sales Revenue", key: "revenue", type: "currency", sumTotal: true },
+            { header: "Total Unit Cost", key: "cost", type: "currency", sumTotal: true },
+            { header: "Gross Profit", key: "profit", type: "currency", sumTotal: true },
+            { header: "Margin %", key: "marginPercent", type: "text" },
+          ],
+          rows: data.productProfits.map((p) => ({
+            productName: p.productName,
+            qtySold: p.qtySold,
+            avgSellingRate: p.avgSellingRate,
+            unitCost: p.unitCost,
+            revenue: p.revenue,
+            cost: p.cost,
+            profit: p.profit,
+            marginPercent: `${p.marginPercent.toFixed(1)}%`,
+          })),
+        },
+        {
+          sectionTitle: "Daily Profit Ledger (01 to 31)",
+          columns: [
+            { header: "Date", key: "dateStr", type: "text", width: 16 },
+            { header: "Qty Sold", key: "qtySold", type: "int", sumTotal: true },
+            { header: "Sales Revenue", key: "revenue", type: "currency", sumTotal: true },
+            { header: "Unit Cost", key: "cost", type: "currency", sumTotal: true },
+            { header: "Gross Profit", key: "profit", type: "currency", sumTotal: true },
+            { header: "Expenses", key: "expenses", type: "currency", sumTotal: true },
+            { header: "Net Profit", key: "netProfit", type: "currency", sumTotal: true },
+          ],
+          rows: data.dailyProfits.map((d) => ({
+            dateStr: d.dateStr,
+            qtySold: d.qtySold,
+            revenue: d.revenue,
+            cost: d.cost,
+            profit: d.profit,
+            expenses: d.expenses,
+            netProfit: d.netProfit,
+          })),
+        },
+        {
+          sectionTitle: "Daily Date-Wise Product Breakdown",
+          columns: [
+            { header: "Date", key: "dateStr", type: "text", width: 14 },
+            { header: "Product", key: "productName", type: "text", width: 26 },
+            { header: "Qty Sold", key: "qtySold", type: "int", sumTotal: true },
+            { header: "Avg Sell Rate", key: "avgSellingRate", type: "currency" },
+            { header: "Unit Cost", key: "unitCost", type: "currency" },
+            { header: "Sales Revenue", key: "revenue", type: "currency", sumTotal: true },
+            { header: "Total Unit Cost", key: "cost", type: "currency", sumTotal: true },
+            { header: "Profit", key: "profit", type: "currency", sumTotal: true },
+            { header: "Margin %", key: "marginPercent", type: "text" },
+          ],
+          rows: data.dailyProfits.flatMap((d) => {
+            const productRows = d.productBreakdown.map((p) => ({
+              dateStr: d.dateStr,
+              productName: p.productName,
+              qtySold: p.qtySold,
+              avgSellingRate: p.avgSellingRate,
+              unitCost: p.unitCost,
+              revenue: p.revenue,
+              cost: p.cost,
+              profit: p.profit,
+              marginPercent: `${p.marginPercent.toFixed(1)}%`,
+            }));
+            if (d.serviceRevenue > 0) {
+              productRows.push({
+                dateStr: d.dateStr,
+                productName: "Counter Service Fees (No Stock Product)",
+                qtySold: 0,
+                avgSellingRate: 0,
+                unitCost: 0,
+                revenue: d.serviceRevenue,
+                cost: 0,
+                profit: d.serviceProfit,
+                marginPercent: "100.0%",
+              });
+            }
+            return productRows;
+          }),
+        },
+      ],
+    },
   ]);
 }
 
@@ -399,6 +583,27 @@ export async function exportDailyGodownDayPDF(d: DailyGodownSheetData): Promise<
             },
           ]
         : []),
+      ...(() => {
+        const activeDenoms = d.cashDenominations.filter((c) => c.count > 0);
+        if (activeDenoms.length === 0) return [];
+        return [
+          {
+            kind: "table" as const,
+            heading: "4. Cash Denominations Count",
+            head: [["Denomination", "Count", "Amount"]],
+            body: activeDenoms.map((c) => [
+              c.denomination === 0 ? "Coins" : `Rs. ${c.denomination}`,
+              pdfInt(c.count),
+              pdfCurrency(c.total),
+            ]),
+            foot: [["TOTAL COUNTED CASH", pdfInt(activeDenoms.reduce((s, c) => s + c.count, 0)), pdfCurrency(d.totalCountedCash)]],
+            columnStyles: {
+              1: { halign: "right" as const },
+              2: { halign: "right" as const, fontStyle: "bold" as const },
+            },
+          },
+        ];
+      })(),
     ],
     signatures: ["Godown Keeper", "Manager", "Admin"],
   });
@@ -451,15 +656,21 @@ export async function exportDailyGodownDayExcel(d: DailyGodownSheetData): Promis
           ],
           rows: d.vehicleDispatches.map((v) => ({ ...v })),
         },
-        {
-          sectionTitle: "Cash Denominations",
-          columns: [
-            { header: "Denomination", key: "denomination", type: "currency" },
-            { header: "Count", key: "count", type: "int", sumTotal: true },
-            { header: "Total", key: "total", type: "currency", sumTotal: true },
-          ],
-          rows: d.cashDenominations.map((c) => ({ ...c })),
-        },
+        ...(() => {
+          const activeDenoms = d.cashDenominations.filter((c) => c.count > 0);
+          if (activeDenoms.length === 0) return [];
+          return [
+            {
+              sectionTitle: "Cash Denominations",
+              columns: [
+                { header: "Denomination", key: "denomination", type: "currency" as const },
+                { header: "Count", key: "count", type: "int" as const, sumTotal: true },
+                { header: "Total", key: "total", type: "currency" as const, sumTotal: true },
+              ],
+              rows: activeDenoms.map((c) => ({ ...c })),
+            },
+          ];
+        })(),
       ],
     },
   ]);

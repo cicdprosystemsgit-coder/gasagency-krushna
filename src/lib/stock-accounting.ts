@@ -193,6 +193,8 @@ export interface ProductLiveStock {
   isCylinder: boolean;
   unitCost: number;
   saleRate: number;
+  minStock?: number;
+  maxStock?: number;
   /** Filled/usable units currently in godown */
   godownFilled: number;
   /** Empty cylinders currently in godown (0 for non-cylinder accessories) */
@@ -205,19 +207,63 @@ export interface ProductLiveStock {
   totalEmpty: number;
 }
 
+export interface ProductDailyStockRow extends ProductLiveStock {
+  openingFull: number;
+  openingEmpty: number;
+  loadReceivedFull: number;
+  loadReceivedEmpty: number;
+  deliveredQty: number;
+  ncTvQty: number;
+  emptiesReceived: number;
+  closingFull: number;
+  closingEmpty: number;
+}
+
+interface DayFieldBucket {
+  vehicleLoaded: number;
+  vehicleUnsoldReturned: number;
+  vehicleEmptyReturned: number;
+  delivered: number;
+  deliveryEmpties: number;
+  commercialSales: number;
+  officeRefillEmpties: number;
+  officeNcTv: number;
+}
+
+function getGodownRecordExitDate(record: { items: unknown; entryDate: Date }): Date {
+  let raw: any = record.items;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      raw = null;
+    }
+  }
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && raw.exitDate) {
+    const parsed = new Date(raw.exitDate);
+    if (!isNaN(parsed.getTime())) return parsed;
+  }
+  return record.entryDate;
+}
+
 /**
- * Single source of truth for live per-product stock across Godown, Office, and Agency Totals.
- * Strictly separates FILLED vs EMPTY stock so empty starting stock or plant empty returns
- * never distort filled stock counts.
+ * Computes both live godown/office stock and daily opening/movement/closing tally
+ * from a single shared per-day calculation path, eliminating all-time Math.max masking
+ * and keeping Godown Dashboard, Godown Management, and Daily Stock Register 1:1 aligned.
  */
-export async function getAgencyLiveStockSummary(
+export async function getAgencyStockWithRegisterBreakdown(
   agencyId: string,
-  asOfDate?: Date
+  targetDateStr?: string
 ): Promise<{
-  products: ProductLiveStock[];
-  byProductId: Record<string, ProductLiveStock>;
+  products: ProductDailyStockRow[];
+  byProductId: Record<string, ProductDailyStockRow>;
+  dateStr: string;
 }> {
-  const dateFilter = asOfDate ? { lte: asOfDate } : undefined;
+  const effectiveBounds = targetDateStr
+    ? getLocalDayBounds(targetDateStr)
+    : getLocalDayBounds(new Date());
+  const { dayStart, dayEnd, dateStr } = effectiveBounds;
+  const dateFilter = targetDateStr ? { lte: dayEnd } : { lte: dayEnd };
 
   const [
     rawProducts,
@@ -237,15 +283,16 @@ export async function getAgencyLiveStockSummary(
         unitCost: true,
         saleRate: true,
         sortOrder: true,
+        minStock: true,
+        maxStock: true,
       },
     }),
     prisma.godownInventory.findMany({
-      where: {
-        agencyId,
-        ...(dateFilter ? { date: dateFilter } : {}),
-      },
+      where: { agencyId, date: dateFilter },
       select: {
+        date: true,
         productId: true,
+        productName: true,
         moveType: true,
         stockType: true,
         qty: true,
@@ -259,10 +306,11 @@ export async function getAgencyLiveStockSummary(
         agencyId,
         isDeleted: false,
         status: "APPROVED",
-        ...(dateFilter ? { entryDate: dateFilter } : {}),
+        entryDate: dateFilter,
       },
       select: {
         id: true,
+        entryDate: true,
         items: true,
         filledCylindersReceived: true,
         emptyCylindersReturned: true,
@@ -272,9 +320,10 @@ export async function getAgencyLiveStockSummary(
       where: {
         agencyId,
         isDeleted: false,
-        ...(dateFilter ? { date: dateFilter } : {}),
+        date: dateFilter,
       },
       select: {
+        date: true,
         tripStatus: true,
         cylindersLoaded: true,
         cylindersReturned: true,
@@ -286,10 +335,12 @@ export async function getAgencyLiveStockSummary(
       where: {
         agencyId,
         status: "DELIVERED",
-        ...(dateFilter ? { date: dateFilter } : {}),
+        date: dateFilter,
       },
       select: {
+        date: true,
         productId: true,
+        productName: true,
         deliveredQty: true,
         returnedQty: true,
       },
@@ -297,19 +348,22 @@ export async function getAgencyLiveStockSummary(
     prisma.commercialSale.findMany({
       where: {
         agencyId,
-        ...(dateFilter ? { date: dateFilter } : {}),
+        date: dateFilter,
       },
       select: {
+        date: true,
         productId: true,
+        productName: true,
         qty: true,
       },
     }),
     prisma.officeTransaction.findMany({
       where: {
         agencyId,
-        ...(dateFilter ? { date: dateFilter } : {}),
+        date: dateFilter,
       },
       select: {
+        date: true,
         type: true,
         inventoryId: true,
         productName: true,
@@ -324,28 +378,31 @@ export async function getAgencyLiveStockSummary(
   const cylinderProducts = products.filter((p) => p.isCylinder);
   const singleCylinderFallback = cylinderProducts.length === 1 ? cylinderProducts[0] : null;
 
-  // Per-product accumulators
   const acc: Record<
     string,
     {
       startingFilled: number;
       startingEmpty: number;
-      manualFilledIn: number;
-      manualFilledToOffice: number;
-      manualEmptyIn: number;
-      manualEmptyOut: number;
-      plantMirrorFilledIn: number;
-      plantMirrorEmptyOut: number;
-      plantRecordFilledIn: number;
-      plantRecordEmptyOut: number;
-      vehicleLoaded: number;
-      vehicleUnsoldReturned: number;
-      vehicleEmptyReturned: number;
-      deliveredQty: number;
-      deliveryEmpties: number;
-      commercialSalesQty: number;
-      officeOutQty: number;
-      officeRefillEmpties: number;
+      priorManualFilledIn: number;
+      todayManualFilledIn: number;
+      priorManualToOffice: number;
+      todayManualToOffice: number;
+      priorManualEmptyIn: number;
+      todayManualEmptyIn: number;
+      priorManualEmptyOut: number;
+      todayManualEmptyOut: number;
+      priorPlantMirrorFilledIn: number;
+      todayPlantMirrorFilledIn: number;
+      priorPlantMirrorEmptyOut: number;
+      todayPlantMirrorEmptyOut: number;
+      priorPlantRecordFilledIn: number;
+      todayPlantRecordFilledIn: number;
+      priorPlantRecordEmptyOut: number;
+      todayPlantRecordEmptyOut: number;
+      priorOfficeOutQty: number;
+      todayOfficeOutQty: number;
+      todayOfficeNcTvQty: number;
+      days: Record<string, DayFieldBucket>;
     }
   > = {};
 
@@ -353,67 +410,125 @@ export async function getAgencyLiveStockSummary(
     acc[p.id] = {
       startingFilled: 0,
       startingEmpty: 0,
-      manualFilledIn: 0,
-      manualFilledToOffice: 0,
-      manualEmptyIn: 0,
-      manualEmptyOut: 0,
-      plantMirrorFilledIn: 0,
-      plantMirrorEmptyOut: 0,
-      plantRecordFilledIn: 0,
-      plantRecordEmptyOut: 0,
-      vehicleLoaded: 0,
-      vehicleUnsoldReturned: 0,
-      vehicleEmptyReturned: 0,
-      deliveredQty: 0,
-      deliveryEmpties: 0,
-      commercialSalesQty: 0,
-      officeOutQty: 0,
-      officeRefillEmpties: 0,
+      priorManualFilledIn: 0,
+      todayManualFilledIn: 0,
+      priorManualToOffice: 0,
+      todayManualToOffice: 0,
+      priorManualEmptyIn: 0,
+      todayManualEmptyIn: 0,
+      priorManualEmptyOut: 0,
+      todayManualEmptyOut: 0,
+      priorPlantMirrorFilledIn: 0,
+      todayPlantMirrorFilledIn: 0,
+      priorPlantMirrorEmptyOut: 0,
+      todayPlantMirrorEmptyOut: 0,
+      priorPlantRecordFilledIn: 0,
+      todayPlantRecordFilledIn: 0,
+      priorPlantRecordEmptyOut: 0,
+      todayPlantRecordEmptyOut: 0,
+      priorOfficeOutQty: 0,
+      todayOfficeOutQty: 0,
+      todayOfficeNcTvQty: 0,
+      days: {},
     };
   }
 
-  // 1. GodownInventory rows (separated cleanly by stockType + starting/plant/manual)
+  const getDayBucket = (productId: string, d: Date): DayFieldBucket | null => {
+    const prodBucket = acc[productId];
+    if (!prodBucket) return null;
+    const key = getLocalDayBounds(d).dateStr;
+    if (!prodBucket.days[key]) {
+      prodBucket.days[key] = {
+        vehicleLoaded: 0,
+        vehicleUnsoldReturned: 0,
+        vehicleEmptyReturned: 0,
+        delivered: 0,
+        deliveryEmpties: 0,
+        commercialSales: 0,
+        officeRefillEmpties: 0,
+        officeNcTv: 0,
+      };
+    }
+    return prodBucket.days[key];
+  };
+
+  // 1. GodownInventory rows (starting stock + manual transfers + plant mirrors)
   for (const gm of godownMoves) {
-    const bucket = acc[gm.productId];
-    if (!bucket) continue;
+    const pid = resolveProductId(
+      { productId: gm.productId, productName: gm.productName },
+      productIdSet,
+      nameToIdMap
+    );
+    if (!pid || !acc[pid]) continue;
+    const bucket = acc[pid];
 
     const isEmpty = gm.stockType === "EMPTY" || gm.batchNo === "EMPTY_STARTING";
     const isMirror = isPlantMirrorMovement(gm);
     const isStart = isStartingBatch(gm.batchNo);
+    const isBeforeToday = gm.date < dayStart;
+
+    if (isStart) {
+      if (gm.moveType === "RECEIVED") {
+        if (isEmpty) bucket.startingEmpty += gm.qty;
+        else bucket.startingFilled += gm.qty;
+      }
+      continue;
+    }
 
     if (isEmpty) {
       if (gm.moveType === "RECEIVED") {
-        if (isStart) bucket.startingEmpty += gm.qty;
-        else bucket.manualEmptyIn += gm.qty;
+        if (isBeforeToday) bucket.priorManualEmptyIn += gm.qty;
+        else bucket.todayManualEmptyIn += gm.qty;
       } else {
-        if (isMirror) bucket.plantMirrorEmptyOut += gm.qty;
-        else bucket.manualEmptyOut += gm.qty;
+        if (isMirror) {
+          if (isBeforeToday) bucket.priorPlantMirrorEmptyOut += gm.qty;
+          else bucket.todayPlantMirrorEmptyOut += gm.qty;
+        } else {
+          if (isBeforeToday) bucket.priorManualEmptyOut += gm.qty;
+          else bucket.todayManualEmptyOut += gm.qty;
+        }
       }
     } else {
       if (gm.moveType === "RECEIVED") {
-        if (isStart) bucket.startingFilled += gm.qty;
-        else if (isMirror) bucket.plantMirrorFilledIn += gm.qty;
-        else bucket.manualFilledIn += gm.qty;
-      } else {
-        if (!isMirror) bucket.manualFilledToOffice += gm.qty;
+        if (isMirror) {
+          if (isBeforeToday) bucket.priorPlantMirrorFilledIn += gm.qty;
+          else bucket.todayPlantMirrorFilledIn += gm.qty;
+        } else {
+          if (isBeforeToday) bucket.priorManualFilledIn += gm.qty;
+          else bucket.todayManualFilledIn += gm.qty;
+        }
+      } else if (!isMirror) {
+        if (isBeforeToday) bucket.priorManualToOffice += gm.qty;
+        else bucket.todayManualToOffice += gm.qty;
       }
     }
   }
 
-  // 2. Approved GodownRecord totals (used directly if higher/authoritative, avoiding double counting mirrors)
+  // 2. Approved GodownRecord totals
   for (const gr of approvedGodownRecords) {
     const parsed = parseGodownRecordItems(gr, singleCylinderFallback);
+    const exitDate = getGodownRecordExitDate(gr);
+    const entryIsBeforeToday = gr.entryDate < dayStart;
+    const exitIsBeforeToday = exitDate < dayStart;
+    const exitIsOnOrBeforeToday = exitDate <= dayEnd;
+
     for (const it of parsed.entryItems) {
       const pid = resolveProductId(it, productIdSet, nameToIdMap);
-      if (pid && acc[pid]) acc[pid].plantRecordFilledIn += it.qty;
+      if (!pid || !acc[pid]) continue;
+      if (entryIsBeforeToday) acc[pid].priorPlantRecordFilledIn += it.qty;
+      else acc[pid].todayPlantRecordFilledIn += it.qty;
     }
-    for (const it of parsed.exitItems) {
-      const pid = resolveProductId(it, productIdSet, nameToIdMap);
-      if (pid && acc[pid]) acc[pid].plantRecordEmptyOut += it.qty;
+    if (exitIsOnOrBeforeToday) {
+      for (const it of parsed.exitItems) {
+        const pid = resolveProductId(it, productIdSet, nameToIdMap);
+        if (!pid || !acc[pid]) continue;
+        if (exitIsBeforeToday) acc[pid].priorPlantRecordEmptyOut += it.qty;
+        else acc[pid].todayPlantRecordEmptyOut += it.qty;
+      }
     }
   }
 
-  // 3. VehicleTripLog totals
+  // 3. VehicleTripLog totals grouped per day
   for (const trip of tripLogs) {
     const isReturned = trip.tripStatus === "RETURNED" || trip.tripStatus === "PARTIAL_RETURN";
     let tripItems: any[] = [];
@@ -430,36 +545,52 @@ export async function getAgencyLiveStockSummary(
     if (tripItems.length > 0) {
       for (const it of tripItems) {
         const pid = resolveProductId(it, productIdSet, nameToIdMap);
-        if (!pid || !acc[pid]) continue;
-        acc[pid].vehicleLoaded += Number(it.loaded) || 0;
+        const dayB = pid ? getDayBucket(pid, trip.date) : null;
+        if (!dayB) continue;
+        dayB.vehicleLoaded += Number(it.loaded) || 0;
         if (isReturned) {
-          acc[pid].vehicleUnsoldReturned += Number(it.unsoldReturned) || 0;
-          acc[pid].vehicleEmptyReturned += Number(it.emptyReturned) || 0;
+          dayB.vehicleUnsoldReturned += Number(it.unsoldReturned) || 0;
+          dayB.vehicleEmptyReturned += Number(it.emptyReturned) || 0;
         }
       }
-    } else if (singleCylinderFallback && acc[singleCylinderFallback.id]) {
-      acc[singleCylinderFallback.id].vehicleLoaded += Number(trip.cylindersLoaded) || 0;
-      if (isReturned) {
-        acc[singleCylinderFallback.id].vehicleUnsoldReturned += Number(trip.cylindersReturned) || 0;
-        acc[singleCylinderFallback.id].vehicleEmptyReturned += Number(trip.cylindersDelivered) || 0;
+    } else if (singleCylinderFallback) {
+      const dayB = getDayBucket(singleCylinderFallback.id, trip.date);
+      if (dayB) {
+        dayB.vehicleLoaded += Number(trip.cylindersLoaded) || 0;
+        if (isReturned) {
+          dayB.vehicleUnsoldReturned += Number(trip.cylindersReturned) || 0;
+          dayB.vehicleEmptyReturned += Number(trip.cylindersDelivered) || 0;
+        }
       }
     }
   }
 
-  // 4. Customer Deliveries
+  // 4. Customer Deliveries grouped per day
   for (const d of deliveries) {
-    if (!acc[d.productId]) continue;
-    acc[d.productId].deliveredQty += d.deliveredQty || 0;
-    acc[d.productId].deliveryEmpties += d.returnedQty || 0;
+    const pid = resolveProductId(
+      { productId: d.productId, productName: d.productName },
+      productIdSet,
+      nameToIdMap
+    );
+    const dayB = pid ? getDayBucket(pid, d.date) : null;
+    if (!dayB) continue;
+    dayB.delivered += d.deliveredQty || 0;
+    dayB.deliveryEmpties += d.returnedQty || 0;
   }
 
-  // 5. Commercial Sales
+  // 5. Commercial Sales grouped per day
   for (const cs of commercialSales) {
-    if (!acc[cs.productId]) continue;
-    acc[cs.productId].commercialSalesQty += cs.qty || 0;
+    const pid = resolveProductId(
+      { productId: cs.productId, productName: cs.productName },
+      productIdSet,
+      nameToIdMap
+    );
+    const dayB = pid ? getDayBucket(pid, cs.date) : null;
+    if (!dayB) continue;
+    dayB.commercialSales += cs.qty || 0;
   }
 
-  // 6. Office Transactions
+  // 6. Office Transactions (cumulative office counter balance + daily refill empties / NC)
   for (const ot of officeTxns) {
     const pid = resolveProductId(
       { productId: ot.inventoryId, productName: ot.productName },
@@ -468,60 +599,159 @@ export async function getAgencyLiveStockSummary(
     );
     if (!pid || !acc[pid]) continue;
     const q = ot.qty || 0;
-    acc[pid].officeOutQty += q;
+    const isBeforeToday = ot.date < dayStart;
+
+    if (isBeforeToday) acc[pid].priorOfficeOutQty += q;
+    else acc[pid].todayOfficeOutQty += q;
+
+    if (ot.type === "NEW_CONNECTION" && !isBeforeToday) {
+      acc[pid].todayOfficeNcTvQty += q;
+    }
+
     if (ot.type === "CYLINDER_REFILL") {
-      acc[pid].officeRefillEmpties += q;
+      const dayB = getDayBucket(pid, ot.date);
+      if (dayB) dayB.officeRefillEmpties += q;
     }
   }
 
-  const byProductId: Record<string, ProductLiveStock> = {};
-  const resultList: ProductLiveStock[] = products.map((p) => {
+  const byProductId: Record<string, ProductDailyStockRow> = {};
+  const resultList: ProductDailyStockRow[] = products.map((p) => {
     const b = acc[p.id];
 
-    // Authoritative plant movement avoids mirror double-count while honoring legacy records
-    const plantFilledIn = Math.max(b.plantRecordFilledIn, b.plantMirrorFilledIn);
-    const plantEmptyOut = Math.max(b.plantRecordEmptyOut, b.plantMirrorEmptyOut);
+    const totalPlantRecordFilled = b.priorPlantRecordFilledIn + b.todayPlantRecordFilledIn;
+    const totalPlantMirrorFilled = b.priorPlantMirrorFilledIn + b.todayPlantMirrorFilledIn;
+    const priorPlantFilledIn = Math.max(b.priorPlantRecordFilledIn, b.priorPlantMirrorFilledIn);
+    const totalPlantFilledIn = Math.max(totalPlantRecordFilled, totalPlantMirrorFilled);
+    const todayPlantFilledIn = Math.max(0, totalPlantFilledIn - priorPlantFilledIn);
 
-    const totalFilledIn = b.startingFilled + plantFilledIn + b.manualFilledIn;
-    const totalOutflow = b.deliveredQty + b.commercialSalesQty + b.officeOutQty;
+    const totalPlantRecordEmpty = b.priorPlantRecordEmptyOut + b.todayPlantRecordEmptyOut;
+    const totalPlantMirrorEmpty = b.priorPlantMirrorEmptyOut + b.todayPlantMirrorEmptyOut;
+    const priorPlantEmptyOut = Math.max(b.priorPlantRecordEmptyOut, b.priorPlantMirrorEmptyOut);
+    const totalPlantEmptyOut = Math.max(totalPlantRecordEmpty, totalPlantMirrorEmpty);
+    const todayPlantEmptyOut = Math.max(0, totalPlantEmptyOut - priorPlantEmptyOut);
 
-    const officeStock = Math.max(0, b.manualFilledToOffice - b.officeOutQty);
-    const vehicleNetOut = Math.max(0, b.vehicleLoaded - b.vehicleUnsoldReturned);
+    const totalManualFilledIn = b.priorManualFilledIn + b.todayManualFilledIn;
+    const totalManualToOffice = b.priorManualToOffice + b.todayManualToOffice;
+    const totalOfficeOut = b.priorOfficeOutQty + b.todayOfficeOutQty;
 
-    // Filled available in godown accounts for both fleet vehicle loads and direct deliveries when trips aren't logged
-    const fieldDispatchedOut = Math.max(vehicleNetOut, b.deliveredQty + b.commercialSalesQty);
-    const godownFilled = Math.max(0, totalFilledIn - b.manualFilledToOffice - fieldDispatchedOut);
+    const priorOfficeDeducted = Math.max(b.priorManualToOffice, b.priorOfficeOutQty);
+    const totalOfficeDeducted = Math.max(totalManualToOffice, totalOfficeOut);
+    const todayOfficeDeducted = Math.max(0, totalOfficeDeducted - priorOfficeDeducted);
 
+    // Per-day field reconciliation prevents older unlogged-trip deliveries from masking today's vehicle loads
+    let priorFieldOut = 0;
+    let todayFieldOut = 0;
+    let totalDeliveredAndCommercial = 0;
+    let priorFieldEmptiesIn = 0;
+    let todayFieldEmptiesIn = 0;
+
+    for (const [dKey, d] of Object.entries(b.days)) {
+      const dayVehicleNetOut = Math.max(0, d.vehicleLoaded - d.vehicleUnsoldReturned);
+      const dayDeliveriesOut = d.delivered + d.commercialSales;
+      const dayFieldOut = Math.max(dayVehicleNetOut, dayDeliveriesOut);
+      const dayEmptiesIn =
+        Math.max(d.deliveryEmpties, d.vehicleEmptyReturned) + d.officeRefillEmpties;
+
+      totalDeliveredAndCommercial += dayDeliveriesOut;
+
+      if (dKey < dateStr) {
+        priorFieldOut += dayFieldOut;
+        priorFieldEmptiesIn += dayEmptiesIn;
+      } else if (dKey === dateStr) {
+        todayFieldOut += dayFieldOut;
+        todayFieldEmptiesIn += dayEmptiesIn;
+      }
+    }
+
+    const totalFieldOut = priorFieldOut + todayFieldOut;
+    const totalFilledIn = b.startingFilled + totalPlantFilledIn + totalManualFilledIn;
+    const totalOutflow = totalDeliveredAndCommercial + totalOfficeOut;
+
+    const officeStock = Math.max(0, totalManualToOffice - totalOfficeOut);
+    const godownFilled = Math.max(0, totalFilledIn - totalOfficeDeducted - totalFieldOut);
     const totalFilled = Math.max(0, totalFilledIn - totalOutflow);
+
+    const openingFull = Math.max(
+      0,
+      b.startingFilled + priorPlantFilledIn + b.priorManualFilledIn - priorFieldOut - priorOfficeDeducted
+    );
+    const loadReceivedFull = todayPlantFilledIn + b.todayManualFilledIn;
+    const todayFilledOutTotal = todayFieldOut + todayOfficeDeducted;
+    const ncTvQty = Math.min(b.todayOfficeNcTvQty, todayFilledOutTotal);
+    const deliveredQty = Math.max(0, todayFilledOutTotal - ncTvQty);
+    const closingFull = godownFilled;
 
     let godownEmpty = 0;
     let totalEmpty = 0;
+    let openingEmpty = 0;
+    let emptiesReceived = 0;
+    let loadReceivedEmpty = 0;
+    let closingEmpty = 0;
+
     if (p.isCylinder) {
-      const emptiesCollected =
-        Math.max(b.deliveryEmpties, b.vehicleEmptyReturned) + b.officeRefillEmpties;
-      const totalEmptyIn = b.startingEmpty + b.manualEmptyIn + emptiesCollected;
-      const totalEmptyOut = plantEmptyOut + b.manualEmptyOut;
-      godownEmpty = Math.max(0, totalEmptyIn - totalEmptyOut);
+      const totalManualEmptyIn = b.priorManualEmptyIn + b.todayManualEmptyIn;
+      const totalManualEmptyOut = b.priorManualEmptyOut + b.todayManualEmptyOut;
+      const totalEmptiesIn = priorFieldEmptiesIn + todayFieldEmptiesIn;
+
+      openingEmpty = Math.max(
+        0,
+        b.startingEmpty + b.priorManualEmptyIn + priorFieldEmptiesIn - priorPlantEmptyOut - b.priorManualEmptyOut
+      );
+      emptiesReceived = b.todayManualEmptyIn + todayFieldEmptiesIn;
+      loadReceivedEmpty = todayPlantEmptyOut + b.todayManualEmptyOut;
+
+      godownEmpty = Math.max(
+        0,
+        b.startingEmpty + totalManualEmptyIn + totalEmptiesIn - totalPlantEmptyOut - totalManualEmptyOut
+      );
       totalEmpty = godownEmpty;
+      closingEmpty = godownEmpty;
     }
 
-    const row: ProductLiveStock = {
+    const row: ProductDailyStockRow = {
       productId: p.id,
       productName: p.name,
       isCylinder: p.isCylinder,
       unitCost: p.unitCost,
       saleRate: p.saleRate,
+      minStock: p.minStock && p.minStock > 0 ? p.minStock : undefined,
+      maxStock: p.maxStock && p.maxStock > 0 ? p.maxStock : undefined,
       godownFilled,
       godownEmpty,
       officeStock,
       totalFilled,
       totalEmpty,
+      openingFull,
+      openingEmpty,
+      loadReceivedFull,
+      loadReceivedEmpty,
+      deliveredQty,
+      ncTvQty,
+      emptiesReceived,
+      closingFull,
+      closingEmpty,
     };
     byProductId[p.id] = row;
     return row;
   });
 
-  return { products: resultList, byProductId };
+  return { products: resultList, byProductId, dateStr };
+}
+
+/**
+ * Single source of truth for live per-product stock across Godown, Office, and Agency Totals.
+ * Uses per-day field reconciliation so unlogged past deliveries do not mask current vehicle loads.
+ */
+export async function getAgencyLiveStockSummary(
+  agencyId: string,
+  asOfDate?: Date
+): Promise<{
+  products: ProductLiveStock[];
+  byProductId: Record<string, ProductLiveStock>;
+}> {
+  const dateStr = asOfDate ? getLocalDayBounds(asOfDate).dateStr : undefined;
+  const { products, byProductId } = await getAgencyStockWithRegisterBreakdown(agencyId, dateStr);
+  return { products, byProductId };
 }
 
 /**

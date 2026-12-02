@@ -151,19 +151,22 @@ export async function exportStockRegisterPDF(payload: StockRegisterExportPayload
         kind: "table",
         heading: "3. Daily Cash Denominations & Expenses Summary",
         head: [["Denomination", "Count", "Value", "Expense Category / Description", "Expense Amount"]],
-        body: Array.from({ length: Math.max(DENOM_CONFIG.length, expenses.length, 1) }).map((_, idx) => {
-          const dn = DENOM_CONFIG[idx];
-          const exp = expenses[idx];
-          const count = dn ? cashNotes[dn.key] || 0 : 0;
-          const val = dn ? count * dn.mult : 0;
-          return [
-            dn ? dn.label : "",
-            dn ? (dn.key === "coins" ? "-" : pdfInt(count)) : "",
-            dn ? pdfCurrency(val) : "",
-            exp ? `${exp.category}: ${exp.description}` : "",
-            exp ? pdfCurrency(exp.amount) : "",
-          ];
-        }),
+        body: (() => {
+          const activeDenoms = DENOM_CONFIG.filter((dn) => (cashNotes[dn.key] || 0) > 0);
+          return Array.from({ length: Math.max(activeDenoms.length, expenses.length, 1) }).map((_, idx) => {
+            const dn = activeDenoms[idx];
+            const exp = expenses[idx];
+            const count = dn ? cashNotes[dn.key] || 0 : 0;
+            const val = dn ? count * dn.mult : 0;
+            return [
+              dn ? dn.label : "",
+              dn ? (dn.key === "coins" ? "-" : pdfInt(count)) : "",
+              dn ? pdfCurrency(val) : "",
+              exp ? `${exp.category}: ${exp.description}` : "",
+              exp ? pdfCurrency(exp.amount) : "",
+            ];
+          });
+        })(),
         foot: [["TOTAL CASH COUNTED", "", pdfCurrency(cashTotal), "TOTAL EXPENSES", pdfCurrency(totalExpAmt)]],
         columnStyles: {
           1: { halign: "right" },
@@ -273,7 +276,7 @@ export async function exportStockRegisterExcel(payload: StockRegisterExportPaylo
             { header: "Count", key: "count", type: "int", sumTotal: true },
             { header: "Amount", key: "amount", type: "currency", sumTotal: true },
           ],
-          rows: DENOM_CONFIG.map((d) => {
+          rows: DENOM_CONFIG.filter((d) => (cashNotes[d.key] || 0) > 0).map((d) => {
             const count = cashNotes[d.key] || 0;
             return { label: d.label, count: d.key === "coins" ? 1 : count, amount: count * d.mult };
           }),

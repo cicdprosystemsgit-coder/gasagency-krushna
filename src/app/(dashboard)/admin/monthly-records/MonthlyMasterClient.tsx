@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo, useCallback } from "react";
+import { useState, useEffect, useTransition, useMemo, useCallback, Fragment } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
   FileSpreadsheet,
   Save,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   TrendingUp,
   Wallet,
   Users,
@@ -79,6 +80,35 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
   // Search filters
   const [creditSearch, setCreditSearch] = useState("");
   const [stockSearch, setStockSearch] = useState("");
+  const [expandedProfitDays, setExpandedProfitDays] = useState<Set<number>>(() => {
+    const active = initialData.dailyProfits.filter(
+      (dp) => dp.productBreakdown.length > 0 || dp.serviceRevenue > 0
+    );
+    if (active.length <= 5) return new Set(active.map((d) => d.dayNumber));
+    return active.length > 0 ? new Set([active[active.length - 1].dayNumber]) : new Set();
+  });
+
+  useEffect(() => {
+    const active = initialData.dailyProfits.filter(
+      (dp) => dp.productBreakdown.length > 0 || dp.serviceRevenue > 0
+    );
+    if (active.length <= 5) {
+      setExpandedProfitDays(new Set(active.map((d) => d.dayNumber)));
+    } else {
+      setExpandedProfitDays(
+        active.length > 0 ? new Set([active[active.length - 1].dayNumber]) : new Set()
+      );
+    }
+  }, [initialData]);
+
+  const toggleProfitDay = (dayNumber: number) => {
+    setExpandedProfitDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(dayNumber)) next.delete(dayNumber);
+      else next.add(dayNumber);
+      return next;
+    });
+  };
 
   const {
     year,
@@ -90,6 +120,8 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
     driverDistributions,
     specialPoints,
     dailyProfits,
+    productProfits,
+    profitSummary,
     stockDetails,
     vehicleExpenses,
     digitalCollections,
@@ -370,15 +402,23 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
         {/* Total Monthly Profit */}
         <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">एकूण नफा (Total Profit)</p>
-            <div className="w-5 h-5 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">एकूण नफा (Gross Profit)</p>
+            <div className={`w-5 h-5 rounded flex items-center justify-center ${
+              grandReconciliation.totalProfitMonth >= 0
+                ? "bg-emerald-50 text-emerald-600"
+                : "bg-red-50 text-red-600"
+            }`}>
               <TrendingUp className="w-3 h-3" />
             </div>
           </div>
-          <p className="text-xl font-extrabold text-emerald-700">
+          <p className={`text-xl font-extrabold ${
+            grandReconciliation.totalProfitMonth >= 0 ? "text-emerald-700" : "text-red-700"
+          }`}>
             ₹{grandReconciliation.totalProfitMonth.toLocaleString()}
           </p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Sum of daily profit (01-31)</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">
+            Selling − Unit Cost · Net: ₹{profitSummary.netProfit.toLocaleString()}
+          </p>
         </div>
 
         {/* Closing Cash in Hand */}
@@ -632,47 +672,281 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
           </div>
 
           {/* Right: Profit / Day (01 to 31) Calendar List */}
-          <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
+            <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-emerald-600" />
                   <span>Profit / Day (दैनिक नफा)</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Day-by-day profit record for all days (01 to 31)</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Customer Sell Price − (Qty × Product Unit Cost) · Click any date for product breakdown
+                </p>
               </div>
-              <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                Total: ₹{grandReconciliation.totalProfitMonth.toLocaleString()}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {dailyProfits.some((dp) => dp.productBreakdown.length > 0 || dp.serviceRevenue > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const activeDays = dailyProfits
+                        .filter((dp) => dp.productBreakdown.length > 0 || dp.serviceRevenue > 0)
+                        .map((dp) => dp.dayNumber);
+                      const allExpanded = activeDays.every((d) => expandedProfitDays.has(d));
+                      setExpandedProfitDays(allExpanded ? new Set() : new Set(activeDays));
+                    }}
+                    className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 transition-colors"
+                  >
+                    {dailyProfits
+                      .filter((dp) => dp.productBreakdown.length > 0 || dp.serviceRevenue > 0)
+                      .every((dp) => expandedProfitDays.has(dp.dayNumber))
+                      ? "Collapse All"
+                      : "Expand All"}
+                  </button>
+                )}
+                <span className={`text-xs font-extrabold px-2.5 py-1 rounded-lg border ${
+                  grandReconciliation.totalProfitMonth >= 0
+                    ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                    : "text-red-700 bg-red-50 border-red-200"
+                }`}>
+                  Total: ₹{grandReconciliation.totalProfitMonth.toLocaleString()}
+                </span>
+              </div>
             </div>
 
-            <div className="max-h-[560px] overflow-y-auto">
+            {profitSummary.missingCostProducts.length > 0 && (
+              <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-start gap-2 text-[11px] text-amber-800">
+                <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600" />
+                <span>
+                  Unit cost is ₹0 for:{" "}
+                  <strong className="font-semibold">
+                    {profitSummary.missingCostProducts.map((m) => m.productName).join(", ")}
+                  </strong>
+                  . Set unit cost in Products for exact profit.
+                </span>
+              </div>
+            )}
+
+            <div className="max-h-[560px] overflow-y-auto flex-1">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-slate-100/90 z-10 border-b border-slate-200">
                   <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-3.5">Day / Date</th>
-                    <th className="py-2.5 px-3 text-center">Deliveries</th>
-                    <th className="py-2.5 px-3 text-right">Collection</th>
-                    <th className="py-2.5 px-3.5 text-right bg-emerald-50/50 text-emerald-900">Profit (₹)</th>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-2 text-center">Qty</th>
+                    <th className="py-2.5 px-2.5 text-right">Sales</th>
+                    <th className="py-2.5 px-2.5 text-right">Unit Cost</th>
+                    <th className="py-2.5 px-3 text-right bg-emerald-50/50 text-emerald-900">Profit (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {dailyProfits.map((dp) => (
-                    <tr key={dp.dayNumber} className="hover:bg-slate-50/60">
-                      <td className="py-2 px-3.5 font-mono font-bold text-slate-800">
-                        {dp.dateStr}
+                  {dailyProfits.map((dp) => {
+                    const hasBreakdown = dp.productBreakdown.length > 0 || dp.serviceRevenue > 0;
+                    const isExpanded = hasBreakdown && expandedProfitDays.has(dp.dayNumber);
+
+                    return (
+                      <Fragment key={dp.dayNumber}>
+                        <tr
+                          onClick={() => hasBreakdown && toggleProfitDay(dp.dayNumber)}
+                          className={`${hasBreakdown ? "cursor-pointer hover:bg-slate-50" : "hover:bg-slate-50/40"} ${
+                            isExpanded ? "bg-slate-50/80" : ""
+                          }`}
+                        >
+                          <td className="py-2 px-3 font-mono font-bold text-slate-800">
+                            <span className="inline-flex items-center gap-1.5">
+                              {hasBreakdown ? (
+                                isExpanded ? (
+                                  <ChevronDown className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                )
+                              ) : (
+                                <span className="w-3.5 inline-block" />
+                              )}
+                              <span>{dp.dateStr}</span>
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center text-slate-600 font-medium">
+                            {dp.qtySold || dp.deliveriesCount || "—"}
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-medium text-slate-700">
+                            {dp.revenue > 0 ? `₹${dp.revenue.toLocaleString()}` : "—"}
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-medium text-slate-500">
+                            {dp.cost > 0 ? `₹${dp.cost.toLocaleString()}` : "—"}
+                          </td>
+                          <td className={`py-2 px-3 text-right font-extrabold bg-emerald-50/30 ${
+                            dp.profit < 0 ? "text-red-600" : "text-emerald-700"
+                          }`}>
+                            {dp.revenue > 0 || dp.cost > 0 ? `₹${dp.profit.toLocaleString()}` : "—"}
+                          </td>
+                        </tr>
+
+                        {isExpanded && (
+                          <tr className="bg-slate-50/90">
+                            <td colSpan={5} className="px-3 pb-2.5 pt-1">
+                              <div className="rounded-lg border border-slate-200/80 bg-white overflow-hidden">
+                                <div className="grid grid-cols-12 gap-1 px-2.5 py-1 bg-slate-100/70 border-b border-slate-200/70 text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                                  <div className="col-span-5">Product Breakdown</div>
+                                  <div className="col-span-1 text-center">Qty</div>
+                                  <div className="col-span-2 text-right">Sell</div>
+                                  <div className="col-span-2 text-right">Cost</div>
+                                  <div className="col-span-2 text-right">Profit</div>
+                                </div>
+                                <div className="divide-y divide-slate-100">
+                                  {dp.productBreakdown.map((prod) => (
+                                    <div
+                                      key={prod.productId}
+                                      className="grid grid-cols-12 items-center gap-1 px-2.5 py-1.5 text-[11px] hover:bg-slate-50/70"
+                                    >
+                                      <div className="col-span-5 font-semibold text-slate-800 truncate pr-1 flex items-center gap-1">
+                                        <span className="truncate" title={prod.productName}>
+                                          {prod.productName}
+                                        </span>
+                                        {prod.missingUnitCost && (
+                                          <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-bold shrink-0">
+                                            No Cost
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="col-span-1 text-center font-semibold text-slate-600">
+                                        {prod.qtySold}
+                                      </div>
+                                      <div className="col-span-2 text-right text-slate-700">
+                                        <div className="font-semibold">₹{prod.revenue.toLocaleString()}</div>
+                                        <div className="text-[9px] text-slate-400">@{prod.avgSellingRate.toLocaleString()}</div>
+                                      </div>
+                                      <div className="col-span-2 text-right text-slate-500">
+                                        <div>₹{prod.cost.toLocaleString()}</div>
+                                        <div className="text-[9px] text-slate-400">@{prod.unitCost.toLocaleString()}</div>
+                                      </div>
+                                      <div className={`col-span-2 text-right font-bold ${
+                                        prod.profit < 0 ? "text-red-600" : "text-emerald-700"
+                                      }`}>
+                                        <div>₹{prod.profit.toLocaleString()}</div>
+                                        <div className="text-[9px] text-slate-400 font-medium">{prod.marginPercent.toFixed(1)}%</div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                  {dp.serviceRevenue > 0 && (
+                                    <div className="grid grid-cols-12 items-center gap-1 px-2.5 py-1.5 text-[11px] bg-slate-50/50">
+                                      <div className="col-span-5 font-medium text-slate-600 truncate">
+                                        Counter Service Fees
+                                      </div>
+                                      <div className="col-span-1 text-center text-slate-400">—</div>
+                                      <div className="col-span-2 text-right font-semibold text-slate-700">
+                                        ₹{dp.serviceRevenue.toLocaleString()}
+                                      </div>
+                                      <div className="col-span-2 text-right text-slate-400">₹0</div>
+                                      <div className="col-span-2 text-right font-bold text-emerald-700">
+                                        ₹{dp.serviceProfit.toLocaleString()}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Full Width: Product-Wise Profit Breakdown (All Products) */}
+          <div className="lg:col-span-12 rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  <Package className="w-4 h-4 text-indigo-600" />
+                  <span>Product-Wise Profit Breakdown (सर्व उत्पादनांचा नफा तपशील)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Delivery Boy + Commercial + Counter sales minus Product Unit Cost across every cylinder &amp; non-cylinder item
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                  Sales: ₹{profitSummary.totalRevenue.toLocaleString()}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                  Unit Cost: ₹{profitSummary.totalCost.toLocaleString()}
+                </span>
+                <span className={`px-2.5 py-1 rounded-lg border ${
+                  profitSummary.grossProfit >= 0
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-red-50 text-red-700 border-red-200"
+                }`}>
+                  Gross Profit: ₹{profitSummary.grossProfit.toLocaleString()} ({profitSummary.grossMarginPercent.toFixed(1)}%)
+                </span>
+                <span className={`px-2.5 py-1 rounded-lg border ${
+                  profitSummary.netProfit >= 0
+                    ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                    : "bg-red-50 text-red-700 border-red-200"
+                }`}>
+                  Net (After Expenses): ₹{profitSummary.netProfit.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-100/80 border-b border-slate-200">
+                  <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-4">Product</th>
+                    <th className="py-2.5 px-3 text-right">Qty Sold</th>
+                    <th className="py-2.5 px-3 text-right">Avg Sell Rate</th>
+                    <th className="py-2.5 px-3 text-right">Unit Cost</th>
+                    <th className="py-2.5 px-3 text-right">Total Sales (₹)</th>
+                    <th className="py-2.5 px-3 text-right">Total Cost (₹)</th>
+                    <th className="py-2.5 px-4 text-right bg-emerald-50/60 text-emerald-900">Profit (₹)</th>
+                    <th className="py-2.5 px-3 text-right">Margin</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {productProfits.map((p) => (
+                    <tr key={p.productId} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 px-4 font-bold text-slate-800 flex items-center gap-2">
+                        <span>{p.productName}</span>
+                        {p.missingUnitCost && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            No Unit Cost
+                          </span>
+                        )}
                       </td>
-                      <td className="py-2 px-3 text-center text-slate-600 font-medium">
-                        {dp.deliveriesCount || "—"}
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-700">{p.qtySold}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-600">₹{p.avgSellingRate.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-600">₹{p.unitCost.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-800">₹{p.revenue.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-red-600 font-medium">- ₹{p.cost.toLocaleString()}</td>
+                      <td className={`py-2.5 px-4 text-right font-extrabold bg-emerald-50/30 ${
+                        p.profit < 0 ? "text-red-600" : "text-emerald-700"
+                      }`}>
+                        ₹{p.profit.toLocaleString()}
                       </td>
-                      <td className="py-2 px-3 text-right font-medium text-slate-700">
-                        {dp.collectionAmount > 0 ? `₹${dp.collectionAmount.toLocaleString()}` : "—"}
-                      </td>
-                      <td className="py-2 px-3.5 text-right font-extrabold text-emerald-700 bg-emerald-50/30">
-                        {dp.profit > 0 ? `₹${dp.profit.toLocaleString()}` : "—"}
-                      </td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-600">{p.marginPercent.toFixed(1)}%</td>
                     </tr>
                   ))}
+                  {profitSummary.serviceRevenue > 0 && (
+                    <tr className="hover:bg-slate-50/60 bg-slate-50/40">
+                      <td className="py-2.5 px-4 font-semibold text-slate-700">Counter Service Fees (No Stock Product)</td>
+                      <td className="py-2.5 px-3 text-right text-slate-500">—</td>
+                      <td className="py-2.5 px-3 text-right text-slate-500">—</td>
+                      <td className="py-2.5 px-3 text-right text-slate-500">₹0</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-800">₹{profitSummary.serviceRevenue.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-500">₹0</td>
+                      <td className="py-2.5 px-4 text-right font-extrabold text-emerald-700 bg-emerald-50/30">₹{profitSummary.serviceProfit.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-600">100.0%</td>
+                    </tr>
+                  )}
+                  {productProfits.length === 0 && profitSummary.serviceRevenue === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-6 text-center text-slate-400">
+                        No sales recorded for {monthLabel} yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

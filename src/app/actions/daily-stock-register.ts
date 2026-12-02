@@ -4,11 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import {
+  getAgencyStockWithRegisterBreakdown,
   getLocalDayBounds,
-  isPlantMirrorMovement,
-  isStartingBatch,
-  parseGodownRecordItems,
-  resolveProductId,
   sortCatalogProducts,
 } from "@/lib/stock-accounting";
 
@@ -130,20 +127,14 @@ export async function getDailyStockRegisterData(dateStr: string) {
   });
   const products = sortCatalogProducts(rawProducts);
   const productIdSet = new Set(products.map((p) => p.id));
-  const nameToIdMap = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
-  const cylinderProducts = products.filter((p) => p.isCylinder);
-  const singleCylinderFallback = cylinderProducts.length === 1 ? cylinderProducts[0] : null;
 
-  // 2. Fetch DailyStockRegister snapshot + all movements up to dayEnd in parallel
+  // 2. Fetch DailyStockRegister snapshot + unified stock breakdown + today's operational tables in parallel
   const [
     registerRecord,
-    godownMovementsUpToDayEnd,
-    approvedGodownRecordsUpToDayEnd,
+    stockSnapshot,
     tripLogsToday,
     countRequestsToday,
-    deliveriesUpToDayEnd,
-    commercialSalesUpToDayEnd,
-    officeTxnsUpToDayEnd,
+    deliveryRecordsToday,
     agencyUsers,
     dailyExpensesToday,
     employeeClosingsToday,
@@ -152,39 +143,7 @@ export async function getDailyStockRegisterData(dateStr: string) {
     prisma.dailyStockRegister.findFirst({
       where: { agencyId, date: dayStart },
     }),
-    prisma.godownInventory.findMany({
-      where: {
-        agencyId,
-        date: { lte: dayEnd },
-      },
-      select: {
-        id: true,
-        date: true,
-        moveType: true,
-        stockType: true,
-        productId: true,
-        productName: true,
-        qty: true,
-        batchNo: true,
-        godownRecordId: true,
-        notes: true,
-      },
-    }),
-    prisma.godownRecord.findMany({
-      where: {
-        agencyId,
-        entryDate: { lte: dayEnd },
-        isDeleted: false,
-        status: "APPROVED",
-      },
-      select: {
-        id: true,
-        entryDate: true,
-        filledCylindersReceived: true,
-        emptyCylindersReturned: true,
-        items: true,
-      },
-    }),
+    getAgencyStockWithRegisterBreakdown(agencyId, normalizedDate),
     prisma.vehicleTripLog.findMany({
       where: {
         agencyId,
@@ -216,40 +175,13 @@ export async function getDailyStockRegisterData(dateStr: string) {
     prisma.deliveryRecord.findMany({
       where: {
         agencyId,
-        date: { lte: dayEnd },
+        date: { gte: dayStart, lte: dayEnd },
         status: "DELIVERED",
       },
       include: {
         product: { select: { id: true, name: true, isCylinder: true, saleRate: true } },
         deliveredBy: { select: { id: true, name: true } },
         customer: { select: { id: true, name: true, type: true } },
-      },
-    }),
-    prisma.commercialSale.findMany({
-      where: {
-        agencyId,
-        date: { lte: dayEnd },
-      },
-      select: {
-        id: true,
-        date: true,
-        productId: true,
-        productName: true,
-        qty: true,
-      },
-    }),
-    prisma.officeTransaction.findMany({
-      where: {
-        agencyId,
-        date: { lte: dayEnd },
-      },
-      select: {
-        id: true,
-        date: true,
-        type: true,
-        inventoryId: true,
-        productName: true,
-        qty: true,
       },
     }),
     prisma.user.findMany({
@@ -294,213 +226,30 @@ export async function getDailyStockRegisterData(dateStr: string) {
     }),
   ]);
 
-  // 3. Initialize one Stock Register column per active catalog Product
+  // 3. Build one Stock Register column per active catalog Product from unified stock accounting
   const productMap = new Map<string, CylinderCategorySummary>();
-  for (const p of products) {
-    productMap.set(p.id, {
-      categoryKey: p.id,
-      label: p.name,
-      isCylinder: p.isCylinder,
-      openingFull: 0,
-      openingEmpty: 0,
-      loadReceivedFull: 0,
-      loadReceivedEmpty: 0,
-      deliveredQty: 0,
-      ncTvQty: 0,
-      emptiesReceived: 0,
-      closingFull: 0,
-      closingEmpty: 0,
-      minStock: p.minStock && p.minStock > 0 ? p.minStock : undefined,
-      maxStock: p.maxStock && p.maxStock > 0 ? p.maxStock : undefined,
-    });
-  }
-
-  // Track running opening totals (prior to dayStart, plus starting stock on or before dayEnd)
-  const openFullMap = new Map<string, number>();
-  const openEmptyMap = new Map<string, number>();
-  const addOpenFull = (pid: string, delta: number) =>
-    openFullMap.set(pid, (openFullMap.get(pid) ?? 0) + delta);
-  const addOpenEmpty = (pid: string, delta: number) =>
-    openEmptyMap.set(pid, (openEmptyMap.get(pid) ?? 0) + delta);
-
-  // 3a. GodownInventory (starting stock + standalone manual godown entries; skip plant mirrors)
-  for (const gm of godownMovementsUpToDayEnd) {
-    const pid = resolveProductId(
-      { productId: gm.productId, productName: gm.productName },
-      productIdSet,
-      nameToIdMap
-    );
-    if (!pid) continue;
-    const cat = productMap.get(pid);
-    if (!cat) continue;
-
-    if (isPlantMirrorMovement(gm)) continue;
-
-    const isEmpty = gm.stockType === "EMPTY" || gm.batchNo === "EMPTY_STARTING";
-    const isStart = isStartingBatch(gm.batchNo);
-    const isBeforeToday = gm.date < dayStart;
-
-    if (isStart) {
-      // Starting stock set for today or earlier belongs in Opening Stock
-      if (isEmpty) {
-        if (cat.isCylinder && gm.moveType === "RECEIVED") addOpenEmpty(pid, gm.qty);
-      } else {
-        if (gm.moveType === "RECEIVED") addOpenFull(pid, gm.qty);
-      }
-      continue;
-    }
-
-    if (isBeforeToday) {
-      if (isEmpty) {
-        if (cat.isCylinder) {
-          if (gm.moveType === "RECEIVED") addOpenEmpty(pid, gm.qty);
-          else addOpenEmpty(pid, -gm.qty);
-        }
-      } else {
-        // Manual RECEIVED adds to full stock; DISPATCHED to office stays inside agency
-        if (gm.moveType === "RECEIVED") addOpenFull(pid, gm.qty);
-      }
-    } else {
-      // Today's manual standalone godown movements
-      if (isEmpty) {
-        if (cat.isCylinder) {
-          if (gm.moveType === "RECEIVED") cat.emptiesReceived += gm.qty;
-          else cat.loadReceivedEmpty += gm.qty;
-        }
-      } else {
-        if (gm.moveType === "RECEIVED") cat.loadReceivedFull += gm.qty;
-      }
-    }
-  }
-
-  // 3b. Approved Plant Truck Receipts & Empty Returns (GodownRecord)
-  for (const gr of approvedGodownRecordsUpToDayEnd) {
-    const parsed = parseGodownRecordItems(gr, singleCylinderFallback);
-    const raw: any =
-      typeof gr.items === "string"
-        ? (() => {
-            try {
-              return JSON.parse(gr.items);
-            } catch {
-              return null;
-            }
-          })()
-        : gr.items;
-    const exitDate = raw?.exitDate ? new Date(raw.exitDate) : gr.entryDate;
-
-    const entryIsBeforeToday = gr.entryDate < dayStart;
-    const exitIsBeforeToday = exitDate < dayStart;
-    const exitIsOnOrBeforeToday = exitDate <= dayEnd;
-
-    for (const it of parsed.entryItems) {
-      const pid = resolveProductId(it, productIdSet, nameToIdMap);
-      if (!pid) continue;
-      const cat = productMap.get(pid);
-      if (!cat) continue;
-      if (entryIsBeforeToday) addOpenFull(pid, it.qty);
-      else cat.loadReceivedFull += it.qty;
-    }
-
-    if (exitIsOnOrBeforeToday) {
-      for (const it of parsed.exitItems) {
-        const pid = resolveProductId(it, productIdSet, nameToIdMap);
-        if (!pid) continue;
-        const cat = productMap.get(pid);
-        if (!cat || !cat.isCylinder) continue;
-        if (exitIsBeforeToday) addOpenEmpty(pid, -it.qty);
-        else cat.loadReceivedEmpty += it.qty;
-      }
-    }
-  }
-
-  // 3c. Customer Deliveries (split prior vs today)
-  const deliveryRecordsToday: typeof deliveriesUpToDayEnd = [];
-  for (const dr of deliveriesUpToDayEnd) {
-    const pid = resolveProductId(
-      { productId: dr.productId, productName: dr.product?.name ?? dr.productName },
-      productIdSet,
-      nameToIdMap
-    );
-    if (!pid) continue;
-    const cat = productMap.get(pid);
-    if (!cat) continue;
-
-    if (dr.date < dayStart) {
-      addOpenFull(pid, -(dr.deliveredQty || 0));
-      if (cat.isCylinder) addOpenEmpty(pid, dr.returnedQty || 0);
-    } else {
-      deliveryRecordsToday.push(dr);
-      cat.deliveredQty += dr.deliveredQty || 0;
-      if (cat.isCylinder) cat.emptiesReceived += dr.returnedQty || 0;
-    }
-  }
-
-  // 3d. Commercial Sales (split prior vs today)
-  for (const cs of commercialSalesUpToDayEnd) {
-    const pid = resolveProductId(
-      { productId: cs.productId, productName: cs.productName },
-      productIdSet,
-      nameToIdMap
-    );
-    if (!pid) continue;
-    const cat = productMap.get(pid);
-    if (!cat) continue;
-
-    if (cs.date < dayStart) {
-      addOpenFull(pid, -(cs.qty || 0));
-    } else {
-      cat.deliveredQty += cs.qty || 0;
-    }
-  }
-
-  // 3e. Office Counter Transactions (Refills, New Connections, Accessories)
-  for (const ot of officeTxnsUpToDayEnd) {
-    const pid = resolveProductId(
-      { productId: ot.inventoryId, productName: ot.productName },
-      productIdSet,
-      nameToIdMap
-    );
-    if (!pid) continue;
-    const cat = productMap.get(pid);
-    if (!cat) continue;
-    const qty = ot.qty || 0;
-
-    if (ot.date < dayStart) {
-      addOpenFull(pid, -qty);
-      if (cat.isCylinder && ot.type === "CYLINDER_REFILL") {
-        addOpenEmpty(pid, qty);
-      }
-    } else {
-      if (ot.type === "NEW_CONNECTION") {
-        cat.ncTvQty += qty;
-      } else if (ot.type === "CYLINDER_REFILL") {
-        cat.deliveredQty += qty;
-        if (cat.isCylinder) cat.emptiesReceived += qty;
-      } else {
-        // Accessories / Other linked product sales
-        cat.deliveredQty += qty;
-      }
-    }
-  }
-
-  // 4. Finalize Opening, Closing, Physical Audit & Stock Limits per product
   const physicalMap = (registerRecord?.physicalStock as any) || {};
   const savedLimits = (registerRecord?.stockLimits as any) || {};
 
   for (const p of products) {
-    const cat = productMap.get(p.id)!;
-    cat.openingFull = Math.max(0, openFullMap.get(p.id) ?? 0);
-    cat.openingEmpty = cat.isCylinder ? Math.max(0, openEmptyMap.get(p.id) ?? 0) : 0;
+    const snap = stockSnapshot.byProductId[p.id];
+    const cat: CylinderCategorySummary = {
+      categoryKey: p.id,
+      label: p.name,
+      isCylinder: p.isCylinder,
+      openingFull: snap?.openingFull ?? 0,
+      openingEmpty: snap?.openingEmpty ?? 0,
+      loadReceivedFull: snap?.loadReceivedFull ?? 0,
+      loadReceivedEmpty: snap?.loadReceivedEmpty ?? 0,
+      deliveredQty: snap?.deliveredQty ?? 0,
+      ncTvQty: snap?.ncTvQty ?? 0,
+      emptiesReceived: snap?.emptiesReceived ?? 0,
+      closingFull: snap?.closingFull ?? 0,
+      closingEmpty: snap?.closingEmpty ?? 0,
+      minStock: p.minStock && p.minStock > 0 ? p.minStock : undefined,
+      maxStock: p.maxStock && p.maxStock > 0 ? p.maxStock : undefined,
+    };
 
-    cat.closingFull = Math.max(
-      0,
-      cat.openingFull + cat.loadReceivedFull - cat.deliveredQty - cat.ncTvQty
-    );
-    cat.closingEmpty = cat.isCylinder
-      ? Math.max(0, cat.openingEmpty + cat.emptiesReceived - cat.loadReceivedEmpty)
-      : 0;
-
-    // Physical Stock audit lookup (keyed by productId, fallback to legacy categoryKey)
     const legacyKey = legacyCategoryKeyForName(p.name);
     const savedPhys = physicalMap[p.id] ?? physicalMap[legacyKey];
     if (savedPhys) {
@@ -531,6 +280,8 @@ export async function getDailyStockRegisterData(dateStr: string) {
     } else {
       cat.stockStatus = "NORMAL";
     }
+
+    productMap.set(p.id, cat);
   }
 
   // 5. Calculate Staff Empty Cylinder Tally (खाली जमा-बाकी) from real trips and deliveries

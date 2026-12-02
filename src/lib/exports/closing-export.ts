@@ -4,6 +4,7 @@ import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { formatDate } from "@/lib/utils";
 import type { CashDenominationItem } from "@/components/daily-closing/CashDenominationCounter";
+import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
 
 export interface ExportableClosingEmployee {
   id: string;
@@ -14,6 +15,7 @@ export interface ExportableClosingEmployee {
   udhariAmount: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   kmBasedExtra: number;
   expectedTotal: number;
   actualCashGiven: number;
@@ -30,6 +32,7 @@ export interface ExportableClosing {
   totalDeliveries: number;
   totalCashCollected: number;
   totalOnlinePayment: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   totalUdhari: number;
   totalCollection: number;
   pendingDeliveries: number;
@@ -44,6 +47,46 @@ export interface ExportableClosing {
   managerApprovedAt: string | null;
   adminApprovedAt: string | null;
   employeeClosings: ExportableClosingEmployee[];
+}
+
+function formatExportPaymentMode(item: Record<string, any>): string {
+  const mode = typeof item.paymentMode === "string" && item.paymentMode ? item.paymentMode : "-";
+  const modeKey = typeof item.modeKey === "string" ? item.modeKey.toUpperCase() : mode.toUpperCase();
+  if (modeKey.startsWith("PARTIAL")) {
+    const parts: string[] = [];
+    if (Number(item.cashAmt) > 0) parts.push(`Cash ${pdfCurrency(Number(item.cashAmt))}`);
+    if (Number(item.onlineAmt) > 0) parts.push(`Online ${pdfCurrency(Number(item.onlineAmt))}`);
+    if (Number(item.creditAmt) > 0) parts.push(`Credit ${pdfCurrency(Number(item.creditAmt))}`);
+    return parts.length > 0 ? `${mode} (${parts.join(", ")})` : mode;
+  }
+  return mode;
+}
+
+function collectCylinderBreakdownRows(closing: ExportableClosing) {
+  const rows: Array<{
+    employee: string;
+    productName: string;
+    paymentMode: string;
+    soldQty: number;
+    rate: number;
+    totalAmt: number;
+  }> = [];
+
+  for (const emp of closing.employeeClosings) {
+    for (const raw of emp.cylinderBreakdown ?? []) {
+      const item = raw as Record<string, any>;
+      if (typeof item?.productName !== "string") continue;
+      rows.push({
+        employee: emp.deliveryBoy.name,
+        productName: item.productName,
+        paymentMode: formatExportPaymentMode(item),
+        soldQty: Number(item.soldQty) || 0,
+        rate: Number(item.kmRate || item.baseRate) || 0,
+        totalAmt: Number(item.totalAmt) || 0,
+      });
+    }
+  }
+  return rows;
 }
 
 export async function exportSingleClosingPDF(closing: ExportableClosing): Promise<void> {
@@ -89,6 +132,28 @@ export async function exportSingleClosingPDF(closing: ExportableClosing): Promis
   const denomRows = Array.from(denomMap.entries())
     .sort((a, b) => b[0] - a[0])
     .map(([note, qty]) => [`Rs. ${note}`, pdfInt(qty), pdfCurrency(note * qty)]);
+
+  // Aggregate online payment breakdown across closing or employees
+  const onlineModeMap = new Map<string, { count: number; amount: number }>();
+  if (closing.onlineBreakdown && closing.onlineBreakdown.length > 0) {
+    closing.onlineBreakdown.forEach((o) => {
+      if (o.amount > 0) onlineModeMap.set(o.mode, { count: o.count, amount: o.amount });
+    });
+  } else {
+    closing.employeeClosings.forEach((emp) => {
+      (emp.onlineBreakdown ?? []).forEach((o) => {
+        if (o.amount > 0) {
+          const prev = onlineModeMap.get(o.mode) ?? { count: 0, amount: 0 };
+          onlineModeMap.set(o.mode, { count: prev.count + o.count, amount: prev.amount + o.amount });
+        }
+      });
+    });
+  }
+  const onlineRows = Array.from(onlineModeMap.entries())
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .map(([mode, v]) => [mode, v.count > 0 ? pdfInt(v.count) : "-", pdfCurrency(v.amount)]);
+
+  const cylinderRows = collectCylinderBreakdownRows(closing);
 
   await buildPdfReport({
     agencyName: agency.name,
@@ -149,6 +214,47 @@ export async function exportSingleClosingPDF(closing: ExportableClosing): Promis
           9: { halign: "right" },
         },
       },
+      ...(onlineRows.length > 0
+        ? [
+            {
+              kind: "table" as const,
+              heading: "Online Payment Types Breakdown",
+              head: [["Online Payment Type", "Transactions", "Total Amount"]],
+              body: onlineRows,
+              foot: [[
+                "TOTAL ONLINE PAYMENTS",
+                pdfInt(Array.from(onlineModeMap.values()).reduce((s, v) => s + v.count, 0)),
+                pdfCurrency(closing.totalOnlinePayment),
+              ]],
+              columnStyles: {
+                1: { halign: "right" as const },
+                2: { halign: "right" as const, fontStyle: "bold" as const },
+              },
+            },
+          ]
+        : []),
+      ...(cylinderRows.length > 0
+        ? [
+            {
+              kind: "table" as const,
+              heading: "Cylinder & Payment Mode Breakdown",
+              head: [["Employee", "Cylinder Type", "Payment Mode", "Qty", "Rate", "Total Amount"]],
+              body: cylinderRows.map((r) => [
+                r.employee,
+                r.productName,
+                r.paymentMode,
+                pdfInt(r.soldQty),
+                pdfCurrency(r.rate),
+                pdfCurrency(r.totalAmt),
+              ]),
+              columnStyles: {
+                3: { halign: "right" as const },
+                4: { halign: "right" as const },
+                5: { halign: "right" as const, fontStyle: "bold" as const },
+              },
+            },
+          ]
+        : []),
       ...(denomRows.length > 0
         ? [
             {
@@ -186,6 +292,22 @@ export async function exportSingleClosingExcel(closing: ExportableClosing): Prom
       if (d.count > 0) denomMap.set(d.denomination, (denomMap.get(d.denomination) ?? 0) + d.count);
     });
   });
+
+  const onlineExcelMap = new Map<string, { count: number; amount: number }>();
+  if (closing.onlineBreakdown && closing.onlineBreakdown.length > 0) {
+    closing.onlineBreakdown.forEach((o) => {
+      if (o.amount > 0) onlineExcelMap.set(o.mode, { count: o.count, amount: o.amount });
+    });
+  } else {
+    closing.employeeClosings.forEach((emp) => {
+      (emp.onlineBreakdown ?? []).forEach((o) => {
+        if (o.amount > 0) {
+          const prev = onlineExcelMap.get(o.mode) ?? { count: 0, amount: 0 };
+          onlineExcelMap.set(o.mode, { count: prev.count + o.count, amount: prev.amount + o.amount });
+        }
+      });
+    });
+  }
 
   await exportSheetsToExcel(`Daily_Closing_${closing.date.slice(0, 10)}.xlsx`, [
     {
@@ -229,6 +351,41 @@ export async function exportSingleClosingExcel(closing: ExportableClosing): Prom
         notes: emp.notes ?? "",
       })),
     },
+    ...(onlineExcelMap.size > 0
+      ? [
+          {
+            name: "Online Breakdown",
+            title: `Online Payment Types Breakdown (${dateLabel})`,
+            orientation: "portrait" as const,
+            columns: [
+              { header: "Online Type / App", key: "mode", type: "text" as const, width: 26 },
+              { header: "Transactions", key: "count", type: "int" as const, sumTotal: true },
+              { header: "Total Amount", key: "amount", type: "currency" as const, sumTotal: true },
+            ],
+            rows: Array.from(onlineExcelMap.entries())
+              .sort((a, b) => b[1].amount - a[1].amount)
+              .map(([mode, v]) => ({ mode, count: v.count, amount: v.amount })),
+          },
+        ]
+      : []),
+    ...(collectCylinderBreakdownRows(closing).length > 0
+      ? [
+          {
+            name: "Payment Mode Breakdown",
+            title: `Cylinder & Payment Mode Breakdown (${dateLabel})`,
+            orientation: "landscape" as const,
+            columns: [
+              { header: "Employee", key: "employee", type: "text" as const, width: 22 },
+              { header: "Cylinder Type", key: "productName", type: "text" as const, width: 26 },
+              { header: "Payment Mode", key: "paymentMode", type: "text" as const, width: 34 },
+              { header: "Qty Sold", key: "soldQty", type: "int" as const, sumTotal: true },
+              { header: "Rate", key: "rate", type: "currency" as const },
+              { header: "Total Amount", key: "totalAmt", type: "currency" as const, sumTotal: true },
+            ],
+            rows: collectCylinderBreakdownRows(closing),
+          },
+        ]
+      : []),
     ...(denomMap.size > 0
       ? [
           {

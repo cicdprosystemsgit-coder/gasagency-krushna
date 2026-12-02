@@ -45,8 +45,8 @@ export default async function MyDeliveriesPage() {
       take: 1000,
     }),
     prisma.product.findMany({
-      where: { isActive: true, agencyId: session.agencyId! },
-      select: { id: true, name: true, saleRate: true },
+      where: { isActive: true, isDeleted: false, agencyId: session.agencyId! },
+      select: { id: true, name: true, saleRate: true, isCylinder: true },
       orderBy: { name: "asc" },
     }),
     prisma.deliveryVehicle.findFirst({
@@ -99,6 +99,7 @@ export default async function MyDeliveriesPage() {
     status: todayDeliveryCount.status,
     totalRequested: todayDeliveryCount.totalRequested,
     totalLoaded: todayDeliveryCount.totalLoaded,
+    items: (todayDeliveryCount.items as Array<{ productId: string; productName?: string; requestedQty: number }>) || null,
     fulfilledItems: (todayDeliveryCount.fulfilledItems as Array<{ productId: string; productName?: string; loadedQty: number }>) || null,
   } : null;
 

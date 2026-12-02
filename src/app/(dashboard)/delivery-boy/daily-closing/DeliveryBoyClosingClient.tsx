@@ -24,6 +24,9 @@ import {
 import { submitDeliveryBoyClosing } from "@/app/actions/daily-closing";
 import { DailyClosingEmployeePanel } from "@/components/daily-closing/DailyClosingEmployeePanel";
 import { CashDenominationCounter, CashDenominationItem } from "@/components/daily-closing/CashDenominationCounter";
+import { OnlinePaymentBreakdownCard } from "@/components/daily-closing/OnlinePaymentBreakdownCard";
+import { PaymentModeBadge } from "@/components/daily-closing/PaymentModeBadge";
+import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
 
 interface EmployeeClosing {
   id: string;
@@ -36,6 +39,7 @@ interface EmployeeClosing {
   udhariAmount: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   kmBasedExtra: number;
   expectedTotal: number;
   actualCashGiven: number;
@@ -58,6 +62,7 @@ interface TodayClosingData {
   returnedQty: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   udhariAmount: number;
   expectedTotal: number;
   expectedCash: number;
@@ -69,6 +74,11 @@ interface TodayClosingData {
     kmRate: number;
     kmExtra: number;
     totalAmt: number;
+    paymentMode?: string;
+    modeKey?: string;
+    cashAmt?: number;
+    onlineAmt?: number;
+    creditAmt?: number;
   }>;
   existingClosing: {
     id: string;
@@ -376,6 +386,17 @@ export function DeliveryBoyClosingClient({
           </div>
         </div>
 
+        {/* Online Payment Types Breakdown */}
+        {(todayData.onlineAmount > 0 || (todayData.onlineBreakdown && todayData.onlineBreakdown.length > 0)) && (
+          <div className="px-5 pt-4">
+            <OnlinePaymentBreakdownCard
+              items={todayData.onlineBreakdown}
+              totalOnlineAmount={todayData.onlineAmount}
+              title="Today's Online Payment Types Breakdown"
+            />
+          </div>
+        )}
+
         {/* Cylinder Breakdown Table */}
         <div className="p-5 border-b border-zinc-100">
           <h4 className="text-xs font-bold text-zinc-500 uppercase tracking-wider mb-3">
@@ -386,11 +407,18 @@ export function DeliveryBoyClosingClient({
             {todayData.products.length === 0 ? (
               <div className="py-5 text-center text-xs text-zinc-400">No deliveries recorded for this date</div>
             ) : (
-              todayData.products.map((p) => (
-                <div key={`mob-prod-${p.productId}_${p.baseRate}`} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 text-xs">
-                  <div className="min-w-0">
+              todayData.products.map((p, idx) => (
+                <div key={`mob-prod-${p.productId}_${p.baseRate}_${p.modeKey || idx}`} className="flex items-start justify-between gap-2 p-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 text-xs">
+                  <div className="min-w-0 space-y-1">
                     <p className="font-semibold text-zinc-800 dark:text-zinc-100 truncate">{p.productName}</p>
                     <p className="text-[11px] text-zinc-400">{p.soldQty} cyl × {formatCurrency(p.baseRate)}</p>
+                    <PaymentModeBadge
+                      paymentMode={p.paymentMode}
+                      modeKey={p.modeKey}
+                      cashAmt={p.cashAmt}
+                      onlineAmt={p.onlineAmt}
+                      creditAmt={p.creditAmt}
+                    />
                   </div>
                   <p className="font-bold text-zinc-900 dark:text-zinc-100 shrink-0">{formatCurrency(p.totalAmt)}</p>
                 </div>
@@ -403,6 +431,7 @@ export function DeliveryBoyClosingClient({
               <thead>
                 <tr className="bg-zinc-50 text-zinc-500 font-bold uppercase text-[10px]">
                   <th className="px-4 py-2.5">Cylinder Type</th>
+                  <th className="px-4 py-2.5">Payment Mode</th>
                   <th className="px-4 py-2.5 text-center">Qty Sold</th>
                   <th className="px-4 py-2.5 text-right">Rate</th>
                   <th className="px-4 py-2.5 text-right">Total Amount</th>
@@ -411,14 +440,23 @@ export function DeliveryBoyClosingClient({
               <tbody className="divide-y divide-zinc-100">
                 {todayData.products.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-6 text-center text-zinc-400">
+                    <td colSpan={5} className="px-4 py-6 text-center text-zinc-400">
                       No deliveries recorded for this date
                     </td>
                   </tr>
                 ) : (
-                  todayData.products.map((p) => (
-                    <tr key={`${p.productId}_${p.baseRate}`}>
+                  todayData.products.map((p, idx) => (
+                    <tr key={`${p.productId}_${p.baseRate}_${p.modeKey || idx}`}>
                       <td className="px-4 py-2.5 font-semibold text-zinc-800">{p.productName}</td>
+                      <td className="px-4 py-2.5">
+                        <PaymentModeBadge
+                          paymentMode={p.paymentMode}
+                          modeKey={p.modeKey}
+                          cashAmt={p.cashAmt}
+                          onlineAmt={p.onlineAmt}
+                          creditAmt={p.creditAmt}
+                        />
+                      </td>
                       <td className="px-4 py-2.5 text-center font-bold text-blue-700">{p.soldQty}</td>
                       <td className="px-4 py-2.5 text-right font-medium text-zinc-500">{formatCurrency(p.baseRate)}</td>
                       <td className="px-4 py-2.5 text-right font-bold text-zinc-800">{formatCurrency(p.totalAmt)}</td>
@@ -770,6 +808,7 @@ export function DeliveryBoyClosingClient({
                 udhariAmount: detailClosing.udhariAmount,
                 cashCollected: detailClosing.cashCollected,
                 onlineAmount: detailClosing.onlineAmount,
+                onlineBreakdown: detailClosing.onlineBreakdown || [],
                 kmBasedExtra: detailClosing.kmBasedExtra,
                 expectedTotal: detailClosing.expectedTotal,
                 actualCashGiven: detailClosing.actualCashGiven,

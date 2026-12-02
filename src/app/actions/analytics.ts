@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { computeProfitSummary } from "@/lib/profit-accounting";
 
 // ── Analytics: Revenue trend (last N months) ────────────────────────────────
 export async function getRevenueTrend(months = 6) {
@@ -192,34 +193,68 @@ export async function getPLSummary(dateFrom?: string, dateTo?: string) {
   const end = dateTo ? new Date(dateTo) : new Date();
   end.setHours(23, 59, 59, 999);
 
-  const [deliveries, commercial, expenses, products] = await Promise.all([
+  const [deliveries, commercial, officeTxns, expenses, products] = await Promise.all([
     prisma.deliveryRecord.findMany({
       where: { agencyId, date: { gte: start, lte: end } },
-      select: { deliveredQty: true, cashCollected: true, product: { select: { unitCost: true, saleRate: true } } },
+      select: {
+        date: true,
+        productId: true,
+        productName: true,
+        deliveredQty: true,
+        cashCollected: true,
+        creditAmount: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
     }),
     prisma.commercialSale.findMany({
       where: { agencyId, date: { gte: start, lte: end } },
-      select: { amount: true, qty: true, product: { select: { unitCost: true } } },
+      select: {
+        date: true,
+        productId: true,
+        rate: true,
+        amount: true,
+        qty: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
+    }),
+    prisma.officeTransaction.findMany({
+      where: { agencyId, date: { gte: start, lte: end } },
+      select: {
+        date: true,
+        type: true,
+        inventoryId: true,
+        productName: true,
+        qty: true,
+        unitRate: true,
+        amount: true,
+      },
     }),
     prisma.expense.findMany({
       where: { agencyId, date: { gte: start, lte: end } },
-      select: { amount: true, category: true },
+      select: { date: true, amount: true, category: true },
     }),
     prisma.product.findMany({
-      where: { agencyId, isActive: true },
-      select: { id: true, unitCost: true, saleRate: true },
+      where: { agencyId, isActive: true, isDeleted: false },
+      select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true },
     }),
   ]);
 
-  const domesticRevenue = deliveries.reduce((s, d) => s + d.cashCollected, 0);
-  const domesticCOGS = deliveries.reduce((s, d) => s + d.deliveredQty * d.product.unitCost, 0);
-  const commercialRevenue = commercial.reduce((s, c) => s + c.amount, 0);
-  const commercialCOGS = commercial.reduce((s, c) => s + c.qty * c.product.unitCost, 0);
-  const totalRevenue = domesticRevenue + commercialRevenue;
-  const totalCOGS = domesticCOGS + commercialCOGS;
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
-  const grossProfit = totalRevenue - totalCOGS;
-  const netProfit = grossProfit - totalExpenses;
+  const profitResult = computeProfitSummary({
+    products,
+    deliveries,
+    commercialSales: commercial,
+    officeTransactions: officeTxns,
+    expenses,
+  });
+
+  const domesticRevenue = profitResult.domesticRevenue;
+  const commercialRevenue = profitResult.commercialRevenue;
+  const officeRevenue = profitResult.officeRevenue;
+  const totalRevenue = profitResult.totalRevenue;
+  const totalCOGS = profitResult.totalCost;
+  const totalExpenses = profitResult.totalExpenses;
+  const grossProfit = profitResult.grossProfit;
+  const netProfit = profitResult.netProfit;
 
   const expenseByCategory = expenses.reduce((acc, e) => {
     acc[e.category] = (acc[e.category] ?? 0) + e.amount;
@@ -233,11 +268,12 @@ export async function getPLSummary(dateFrom?: string, dateTo?: string) {
       grossProfit: Math.round(grossProfit),
       totalExpenses: Math.round(totalExpenses),
       netProfit: Math.round(netProfit),
-      grossMargin: totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 100) : 0,
-      netMargin: totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0,
+      grossMargin: Math.round(profitResult.grossMarginPercent),
+      netMargin: Math.round(profitResult.netMarginPercent),
       expenseByCategory,
       domesticRevenue: Math.round(domesticRevenue),
       commercialRevenue: Math.round(commercialRevenue),
+      officeRevenue: Math.round(officeRevenue),
     },
   };
 }

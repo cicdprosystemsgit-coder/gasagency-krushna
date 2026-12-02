@@ -1,4 +1,4 @@
-import { useState, useTransition, useCallback, useEffect } from "react";
+import { useState, useTransition, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
@@ -10,13 +10,14 @@ import { formatDateTime } from "@/lib/utils";
 import {
   Plus, Minus, X, HelpCircle, Truck, User, Edit2, Activity,
   CheckCircle2, RotateCcw, ArrowUpRight, AlertCircle, Navigation,
-  Clock, Fuel, Trash2
+  Clock, Fuel, Trash2, ClipboardCheck
 } from "lucide-react";
 import {
   createDeliveryVehicle,
   updateDeliveryVehicle,
   createVehicleTripLog,
   updateTripStatus,
+  createVehicleReturnFromClosing,
   updateTripLog,
   softDeleteTripLog,
   restoreTripLog,
@@ -29,7 +30,11 @@ import {
 } from "@/app/actions/delivery-count-requests";
 import { useGodownGps } from "@/hooks/useGodownGps";
 import { LocationStatusCard } from "@/components/ui/GpsStatusBox";
-import type { GodownDeliveryRequest } from "../../godown-keeper/delivery-requests/DeliveryRequestsClient";
+import type {
+  GodownDeliveryRequest,
+  DepartureHandoffPayload,
+} from "../../godown-keeper/delivery-requests/DeliveryRequestsClient";
+import type { ReturnHandoffPayload } from "@/lib/cylinder-closing-helpers";
 
 interface Product {
   id: string;
@@ -104,6 +109,7 @@ const EMPTY_TRIP_LOGS: TripLog[] = [];
 const EMPTY_CYLINDER_TYPES: Product[] = [];
 const EMPTY_DELIVERY_REQUESTS: GodownDeliveryRequest[] = [];
 const EMPTY_PRODUCTS: Product[] = [];
+const EMPTY_RETURN_CLOSINGS: ReturnHandoffPayload[] = [];
 
 export function InternalVehiclesClient({
   initialVehicles,
@@ -118,6 +124,7 @@ export function InternalVehiclesClient({
   deliveryRequests = EMPTY_DELIVERY_REQUESTS,
   products = EMPTY_PRODUCTS,
   stockMap = {},
+  pendingReturnClosings = EMPTY_RETURN_CLOSINGS,
 }: {
   initialVehicles: DeliveryVehicle[];
   initialTripLogs: TripLog[];
@@ -131,11 +138,16 @@ export function InternalVehiclesClient({
   deliveryRequests?: GodownDeliveryRequest[];
   products?: Product[];
   stockMap?: Record<string, { officeStock: number; godownStock: number }>;
+  pendingReturnClosings?: ReturnHandoffPayload[];
 }) {
   const router = useRouter();
   const [vehicles, setVehicles] = useState(initialVehicles);
   const [tripLogs, setTripLogs] = useState(initialTripLogs);
   const [deletedTripLogs, setDeletedTripLogs] = useState<TripLog[]>(initialDeletedTripLogs);
+  const [requestsState, setRequestsState] = useState<GodownDeliveryRequest[]>(deliveryRequests);
+  const [pendingReturnsState, setPendingReturnsState] = useState<ReturnHandoffPayload[]>(pendingReturnClosings);
+  const [returnClosingContext, setReturnClosingContext] = useState<ReturnHandoffPayload | null>(null);
+  const [selectedReturnVehicleId, setSelectedReturnVehicleId] = useState<string>("");
   const confirm = useConfirm();
 
   const canDelete = isAdmin || userRole === "MANAGER";
@@ -152,6 +164,14 @@ export function InternalVehiclesClient({
   useEffect(() => {
     setVehicles(initialVehicles);
   }, [initialVehicles]);
+
+  useEffect(() => {
+    setRequestsState(deliveryRequests);
+  }, [deliveryRequests]);
+
+  useEffect(() => {
+    setPendingReturnsState(pendingReturnClosings);
+  }, [pendingReturnClosings]);
 
   const [activeTab, setActiveTab] = useState<"vehicles" | "trips" | "deleted_trips">("trips");
   const [vehicleModal, setVehicleModal] = useState(false);
@@ -338,11 +358,369 @@ export function InternalVehiclesClient({
   };
 
   const [vForm, setVForm] = useState({ vehicleNo: "", vehicleName: "", vehicleType: "Two-Wheeler", assignedToId: "", notes: "", status: "ACTIVE" });
-  const [tForm, setTForm] = useState({ vehicleId: "", date: getLocalDateString(), departureTime: getLocalDateTimeString(), notes: "" });
+  const [tForm, setTForm] = useState({
+    vehicleId: "",
+    deliveryBoyId: "",
+    date: getLocalDateString(),
+    departureTime: getLocalDateTimeString(),
+    notes: "",
+    deliveryRequestId: "",
+    fuelLitres: "",
+    fuelAmount: "",
+    fuelType: "Petrol",
+  });
   const [uForm, setUForm] = useState({ tripStatus: "RETURNED", returnTime: getLocalDateTimeString(), notes: "" });
 
+  const todayDateStr = selectedDate || getLocalDateString();
   const todayTrips = tripLogs.filter((t) => getLocalDateString(new Date(t.date)) === getLocalDateString());
   const activeTrips = todayTrips.filter((t) => t.tripStatus === "OUT_FOR_DELIVERY" || t.tripStatus === "LOADED");
+
+  // Active unfulfilled loading requests for selectedDate (or today), APPROVED prioritized before PENDING
+  const activeUnfulfilledRequests = requestsState
+    .filter((r) => {
+      if (r.status !== "APPROVED" && r.status !== "PENDING") return false;
+      const reqDateStr = getLocalDateString(new Date(r.date));
+      return reqDateStr === todayDateStr || r.date.slice(0, 10) === todayDateStr;
+    })
+    .sort((a, b) => {
+      if (a.status !== b.status) return a.status === "APPROVED" ? -1 : 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+  const findRequestForDeliveryBoy = (boyId: string) =>
+    activeUnfulfilledRequests.find((r) => r.deliveryBoy.id === boyId) || null;
+
+  const buildItemsFromRequest = (req: GodownDeliveryRequest): CylinderRowItem[] => {
+    if (!Array.isArray(req.items) || req.items.length === 0) {
+      return productsState.length > 0 ? [newDepartureRow(productsState)] : [];
+    }
+    return req.items.map((it) => {
+      const matched = productsState.find((p) => p.id === it.productId);
+      return {
+        id: Math.random().toString(36).substring(2, 9),
+        productId: it.productId,
+        productName: matched?.name || it.productName || "Cylinder",
+        loaded: Number(it.requestedQty) || 0,
+        unsoldReturned: 0,
+        emptyReturned: 0,
+      };
+    });
+  };
+
+  const applyRequestToDepartureForm = useCallback((req: GodownDeliveryRequest) => {
+    const driverVehicle =
+      vehicles.find((v) => v.status === "ACTIVE" && v.assignedTo?.id === req.deliveryBoy.id) ||
+      (req.deliveryBoy.vehicle ? vehicles.find((v) => v.id === req.deliveryBoy.vehicle!.id) : undefined);
+
+    const nextItems: CylinderRowItem[] =
+      Array.isArray(req.items) && req.items.length > 0
+        ? req.items.map((it) => {
+            const matched = productsState.find((p) => p.id === it.productId);
+            return {
+              id: Math.random().toString(36).substring(2, 9),
+              productId: it.productId,
+              productName: matched?.name || it.productName || "Cylinder",
+              loaded: Number(it.requestedQty) || 0,
+              unsoldReturned: 0,
+              emptyReturned: 0,
+            };
+          })
+        : productsState.length > 0
+        ? [newDepartureRow(productsState)]
+        : [];
+
+    setEditTripLogId(null);
+    setError("");
+    setDepartureItems(nextItems);
+    setTForm({
+      vehicleId: driverVehicle?.id || "",
+      deliveryBoyId: req.deliveryBoy.id,
+      date: getLocalDateString(new Date(req.date)),
+      departureTime: getLocalDateTimeString(),
+      notes: req.notes || "",
+      deliveryRequestId: req.id,
+      fuelLitres: "",
+      fuelAmount: "",
+      fuelType: driverVehicle?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel",
+    });
+    setTripModal(true);
+    departureGps.resetGps();
+  }, [vehicles, productsState, departureGps]);
+
+  const autoOpenedRequestIdsRef = useRef<Set<string>>(new Set());
+  const autoOpenedReturnIdsRef = useRef<Set<string>>(new Set());
+
+  const applyReturnHandoffToModal = useCallback(
+    (payload: ReturnHandoffPayload) => {
+      const matchedTrip =
+        tripLogs.find((t) => (payload.tripLogIds || []).includes(t.id)) ||
+        tripLogs.find(
+          (t) =>
+            payload.vehicleId &&
+            t.vehicleId === payload.vehicleId &&
+            (t.tripStatus === "LOADED" || t.tripStatus === "OUT_FOR_DELIVERY") &&
+            getLocalDateString(new Date(t.date)) === payload.dateKey
+        ) ||
+        tripLogs.find(
+          (t) =>
+            payload.vehicleId &&
+            t.vehicleId === payload.vehicleId &&
+            getLocalDateString(new Date(t.date)) === payload.dateKey
+        );
+
+      const resolvedVehicleId =
+        matchedTrip?.vehicleId ||
+        payload.vehicleId ||
+        vehicles.find((v) => v.assignedTo?.id === payload.deliveryBoyId)?.id ||
+        "";
+      const resolvedVehicle = vehicles.find((v) => v.id === resolvedVehicleId);
+
+      const nextItems: CylinderRowItem[] = payload.items.map((it) => {
+        const matchedProd = productsState.find((p) => p.id === it.productId);
+        return {
+          id: Math.random().toString(36).substring(2, 9),
+          productId: it.productId,
+          productName: matchedProd?.name || it.productName || "Cylinder",
+          loaded: Number(it.loadedQty) || 0,
+          unsoldReturned: Number(it.verifiedFilledQty) || 0,
+          emptyReturned: Number(it.verifiedEmptyQty) || 0,
+          isNewReturnItem: (Number(it.loadedQty) || 0) === 0,
+        };
+      });
+
+      const hasPartialOrVariance = payload.items.some(
+        (it) =>
+          (Number(it.verifiedDamagedQty) || 0) > 0 ||
+          it.flowType === "SHORTAGE_MISSING" ||
+          (it.loadedQty > 0 &&
+            it.deliveredQty + it.verifiedFilledQty + it.verifiedDamagedQty !== it.loadedQty)
+      );
+
+      const targetTrip: TripLog = matchedTrip || {
+        id: "__NEW_FROM_CLOSING__",
+        vehicleId: resolvedVehicleId,
+        date: payload.dateKey,
+        cylindersLoaded: nextItems.reduce((s, r) => s + r.loaded, 0),
+        cylindersReturned: 0,
+        cylindersDelivered: 0,
+        departureTime: null,
+        returnTime: null,
+        tripStatus: "LOADED",
+        notes: payload.godownNotes || null,
+        vehicle: {
+          vehicleNo: resolvedVehicle?.vehicleNo || "Select Vehicle",
+          vehicleName: resolvedVehicle?.vehicleName || payload.deliveryBoyName,
+          assignedTo: { name: payload.deliveryBoyName },
+        },
+        recordedBy: { name: payload.deliveryBoyName },
+      };
+
+      setActiveTab("trips");
+      setReturnClosingContext(payload);
+      setSelectedReturnVehicleId(resolvedVehicleId);
+      setReturnItems(nextItems);
+      setUForm({
+        tripStatus: hasPartialOrVariance ? "PARTIAL_RETURN" : "RETURNED",
+        returnTime: matchedTrip?.returnTime
+          ? new Date(matchedTrip.returnTime).toISOString().slice(0, 16)
+          : getLocalDateTimeString(),
+        notes: payload.godownNotes || matchedTrip?.notes || "",
+      });
+      setError("");
+      setUpdateModal(targetTrip);
+      returnGps.resetGps();
+      autoOpenedReturnIdsRef.current.add(payload.closingId);
+    },
+    [tripLogs, vehicles, productsState, returnGps]
+  );
+
+  // Automatically pre-fill & open Record Vehicle Return when shifted from Godown Cylinder Closing OR when ?returnClosingId is present
+  useEffect(() => {
+    if (tripModal || loadingModalRequest || vehicleModal || updateModal) return;
+
+    try {
+      const rawReturnHandoff = sessionStorage.getItem("pending_return_handoff");
+      if (rawReturnHandoff) {
+        sessionStorage.removeItem("pending_return_handoff");
+        const parsed = JSON.parse(rawReturnHandoff) as ReturnHandoffPayload;
+        if (parsed && parsed.closingId) {
+          applyReturnHandoffToModal(parsed);
+          return;
+        }
+      }
+
+      const searchParams = new URLSearchParams(window.location.search);
+      const returnClosingId = searchParams.get("returnClosingId");
+      if (returnClosingId && !autoOpenedReturnIdsRef.current.has(returnClosingId)) {
+        const matched = pendingReturnsState.find((p) => p.closingId === returnClosingId);
+        if (matched) {
+          applyReturnHandoffToModal(matched);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage or URL parse errors
+    }
+  }, [
+    tripModal,
+    loadingModalRequest,
+    vehicleModal,
+    updateModal,
+    pendingReturnsState,
+    applyReturnHandoffToModal,
+  ]);
+
+  const applyHandoffToDepartureForm = useCallback((payload: DepartureHandoffPayload) => {
+    const driverVehicle =
+      (payload.vehicleId ? vehicles.find((v) => v.id === payload.vehicleId) : undefined) ||
+      vehicles.find((v) => v.status === "ACTIVE" && v.assignedTo?.id === payload.deliveryBoyId);
+
+    const nextItems: CylinderRowItem[] =
+      Array.isArray(payload.items) && payload.items.length > 0
+        ? payload.items.map((it) => {
+            const matched = productsState.find((p) => p.id === it.productId);
+            return {
+              id: Math.random().toString(36).substring(2, 9),
+              productId: it.productId,
+              productName: matched?.name || it.productName || "Cylinder",
+              loaded: Number(it.loadedQty) || 0,
+              unsoldReturned: 0,
+              emptyReturned: 0,
+            };
+          })
+        : productsState.length > 0
+        ? [newDepartureRow(productsState)]
+        : [];
+
+    setEditTripLogId(null);
+    setError("");
+    setDepartureItems(nextItems);
+    setTForm({
+      vehicleId: driverVehicle?.id || payload.vehicleId || "",
+      deliveryBoyId: payload.deliveryBoyId,
+      date: getLocalDateString(new Date(payload.date)),
+      departureTime: getLocalDateTimeString(),
+      notes: payload.godownNotes || "",
+      deliveryRequestId: payload.deliveryRequestId,
+      fuelLitres: payload.fuelLitres || "",
+      fuelAmount: payload.fuelAmount || "",
+      fuelType: payload.fuelType || (driverVehicle?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel"),
+    });
+    if (payload.deliveryRequestId) {
+      autoOpenedRequestIdsRef.current.add(payload.deliveryRequestId);
+    }
+    setTripModal(true);
+    departureGps.resetGps();
+  }, [vehicles, productsState, departureGps]);
+
+  // Automatically pre-fill & open Record Vehicle Departure when shifted from Vehicle Loading & Fueling OR when an unfulfilled request exists
+  useEffect(() => {
+    if (tripModal || loadingModalRequest || vehicleModal || updateModal) return;
+
+    // 1. Check direct handoff payload from Vehicle Loading & Fueling form
+    try {
+      const rawHandoff = sessionStorage.getItem("pending_departure_handoff");
+      if (rawHandoff) {
+        sessionStorage.removeItem("pending_departure_handoff");
+        const parsed = JSON.parse(rawHandoff) as DepartureHandoffPayload;
+        if (parsed && parsed.deliveryRequestId) {
+          applyHandoffToDepartureForm(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore invalid/blocked sessionStorage
+    }
+
+    // 2. Otherwise auto-open for active unfulfilled loading requests on selectedDate
+    if (activeUnfulfilledRequests.length === 0) return;
+
+    const candidate = activeUnfulfilledRequests.find((r) => {
+      if (autoOpenedRequestIdsRef.current.has(r.id)) return false;
+      try {
+        return sessionStorage.getItem(`dismissed_auto_dep_${r.id}`) !== "1";
+      } catch {
+        return true;
+      }
+    });
+
+    if (candidate) {
+      autoOpenedRequestIdsRef.current.add(candidate.id);
+      applyRequestToDepartureForm(candidate);
+    }
+  }, [
+    activeUnfulfilledRequests,
+    tripModal,
+    loadingModalRequest,
+    vehicleModal,
+    updateModal,
+    applyHandoffToDepartureForm,
+    applyRequestToDepartureForm,
+  ]);
+
+  const handleCloseDepartureModal = () => {
+    if (tForm.deliveryRequestId) {
+      try {
+        sessionStorage.setItem(`dismissed_auto_dep_${tForm.deliveryRequestId}`, "1");
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    setTripModal(false);
+    setEditTripLogId(null);
+  };
+
+  const handleDepartureVehicleChange = (newVehicleId: string) => {
+    const selectedVeh = vehicles.find((v) => v.id === newVehicleId);
+    const assignedBoyId = selectedVeh?.assignedTo?.id || "";
+    const reqForBoy = !editTripLogId && assignedBoyId ? findRequestForDeliveryBoy(assignedBoyId) : null;
+
+    if (reqForBoy) {
+      setDepartureItems(buildItemsFromRequest(reqForBoy));
+      setTForm((prev) => ({
+        ...prev,
+        vehicleId: newVehicleId,
+        deliveryBoyId: assignedBoyId,
+        date: getLocalDateString(new Date(reqForBoy.date)),
+        notes: reqForBoy.notes || prev.notes,
+        deliveryRequestId: reqForBoy.id,
+        fuelType: selectedVeh?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel",
+      }));
+    } else {
+      setTForm((prev) => ({
+        ...prev,
+        vehicleId: newVehicleId,
+        deliveryBoyId: assignedBoyId,
+        deliveryRequestId: prev.deliveryRequestId && assignedBoyId !== prev.deliveryBoyId ? "" : prev.deliveryRequestId,
+        fuelType: selectedVeh?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel",
+      }));
+    }
+  };
+
+  const handleDepartureBoyChange = (newBoyId: string) => {
+    const reqForBoy = !editTripLogId && newBoyId ? findRequestForDeliveryBoy(newBoyId) : null;
+    if (reqForBoy) {
+      const vehForBoy =
+        vehicles.find((v) => v.status === "ACTIVE" && v.assignedTo?.id === newBoyId) ||
+        (reqForBoy.deliveryBoy.vehicle ? vehicles.find((v) => v.id === reqForBoy.deliveryBoy.vehicle!.id) : undefined);
+
+      setDepartureItems(buildItemsFromRequest(reqForBoy));
+      setTForm((prev) => ({
+        ...prev,
+        deliveryBoyId: newBoyId,
+        vehicleId: prev.vehicleId || vehForBoy?.id || "",
+        date: getLocalDateString(new Date(reqForBoy.date)),
+        notes: reqForBoy.notes || prev.notes,
+        deliveryRequestId: reqForBoy.id,
+      }));
+    } else {
+      setTForm((prev) => ({
+        ...prev,
+        deliveryBoyId: newBoyId,
+        deliveryRequestId: prev.deliveryRequestId && newBoyId !== prev.deliveryBoyId ? "" : prev.deliveryRequestId,
+      }));
+    }
+  };
 
   function openEditVehicle(v: DeliveryVehicle) {
     setEditVehicle(v);
@@ -400,6 +778,12 @@ export function InternalVehiclesClient({
 
     const fd = new FormData();
     Object.entries(tForm).forEach(([k, v]) => fd.append(k, v));
+
+    const currentVehicle = vehicles.find((v) => v.id === tForm.vehicleId);
+    const currentAssignedId = currentVehicle?.assignedTo?.id ?? "";
+    if (tForm.deliveryBoyId !== currentAssignedId) {
+      fd.append("syncDeliveryBoy", "1");
+    }
     
     fd.append("cylindersLoaded", String(totalLoaded));
     fd.append("items", JSON.stringify(departureItems.map(item => ({
@@ -419,15 +803,33 @@ export function InternalVehiclesClient({
         ? await updateTripLog(editTripLogId, fd)
         : await createVehicleTripLog(fd);
       if (result.error) { setError(result.error); return; }
+      if ("updatedVehicles" in result && Array.isArray(result.updatedVehicles)) {
+        setVehicles(result.updatedVehicles as DeliveryVehicle[]);
+      }
+      if ("fulfilledRequestId" in result && result.fulfilledRequestId) {
+        setRequestsState((prev) =>
+          prev.map((r) =>
+            r.id === result.fulfilledRequestId
+              ? { ...r, status: "FULFILLED", totalLoaded }
+              : r
+          )
+        );
+      }
       if (result.tripLog) {
         setTripLogs((prev) =>
           editTripLogId
             ? prev.map((t) => (t.id === result.tripLog!.id ? (result.tripLog! as TripLog) : t))
             : [result.tripLog!, ...prev]
         );
+        toast.success(
+          editTripLogId
+            ? "Vehicle departure updated!"
+            : "Vehicle departure recorded & fleet synced!"
+        );
         setTripModal(false);
         setEditTripLogId(null);
         setDepartureItems([]);
+        router.refresh();
       }
     });
   }
@@ -452,12 +854,18 @@ export function InternalVehiclesClient({
         console.error("Failed to parse trip items:", e);
       }
     }
+    const veh = vehicles.find((v) => v.id === t.vehicleId);
     setDepartureItems(initialDepartureItems);
     setTForm({
       vehicleId: t.vehicleId,
+      deliveryBoyId: veh?.assignedTo?.id ?? "",
       date: new Date(t.date).toISOString().slice(0, 10),
       departureTime: t.departureTime ? new Date(t.departureTime).toISOString().slice(0, 16) : "",
       notes: t.notes ?? "",
+      deliveryRequestId: "",
+      fuelLitres: "",
+      fuelAmount: "",
+      fuelType: veh?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel",
     });
     setError("");
     setTripModal(true);
@@ -465,6 +873,20 @@ export function InternalVehiclesClient({
   }
 
   function openUpdateTrip(t: TripLog) {
+    const matchedClosing = pendingReturnsState.find(
+      (rc) =>
+        rc.tripLogIds.includes(t.id) ||
+        (rc.vehicleId &&
+          rc.vehicleId === t.vehicleId &&
+          rc.dateKey === getLocalDateString(new Date(t.date)))
+    );
+    if (matchedClosing) {
+      applyReturnHandoffToModal(matchedClosing);
+      return;
+    }
+
+    setReturnClosingContext(null);
+    setSelectedReturnVehicleId(t.vehicleId);
     setUpdateModal(t);
     let initialReturnItems: CylinderRowItem[] = [];
     if (t.items) {
@@ -512,10 +934,23 @@ export function InternalVehiclesClient({
     if (returnItems.length === 0) { setError("Please add at least one cylinder type"); return; }
     if (returnItems.some(item => !item.productId)) { setError("Please select a cylinder type for all reconciliation rows"); return; }
 
+    const isCreatingNew = updateModal.id === "__NEW_FROM_CLOSING__";
+    const resolvedVehicleId = selectedReturnVehicleId || updateModal.vehicleId;
+    if (isCreatingNew && !resolvedVehicleId) {
+      setError("Please select a vehicle for this return entry.");
+      return;
+    }
+
     const fd = new FormData();
     fd.append("tripStatus", uForm.tripStatus);
     fd.append("returnTime", uForm.returnTime);
     fd.append("notes", uForm.notes);
+    if (returnClosingContext?.closingId) {
+      fd.append("closingId", returnClosingContext.closingId);
+    }
+    if (isCreatingNew) {
+      fd.append("vehicleId", resolvedVehicleId);
+    }
     
     fd.append("items", JSON.stringify(returnItems.map(item => ({
       productId: item.productId,
@@ -535,11 +970,28 @@ export function InternalVehiclesClient({
     if (returnGps.gps.accuracy !== null) fd.append("returnAccuracy", String(returnGps.gps.accuracy));
 
     startTransition(async () => {
-      const result = await updateTripStatus(updateModal.id, fd);
+      const result = isCreatingNew
+        ? await createVehicleReturnFromClosing(fd)
+        : await updateTripStatus(updateModal.id, fd);
       if (result.error) { setError(result.error); return; }
       if (result.tripLog) {
-        setTripLogs((prev) => prev.map((t) => t.id === result.tripLog!.id ? result.tripLog! as TripLog : t));
+        const savedLog = result.tripLog as TripLog;
+        setTripLogs((prev) => {
+          const exists = prev.some((t) => t.id === savedLog.id);
+          return exists
+            ? prev.map((t) => (t.id === savedLog.id ? savedLog : t))
+            : [savedLog, ...prev];
+        });
+        const syncedId = result.syncedClosingId || returnClosingContext?.closingId;
+        if (syncedId) {
+          setPendingReturnsState((prev) => prev.filter((p) => p.closingId !== syncedId));
+          toast.success("Vehicle return saved & Cylinder Closing synced with database!");
+        } else {
+          toast.success("Vehicle return details saved.");
+        }
+        setReturnClosingContext(null);
         setUpdateModal(null);
+        router.refresh();
       }
     });
   }
@@ -647,28 +1099,87 @@ export function InternalVehiclesClient({
       {/* TODAY TRIPS TAB */}
       {activeTab === "trips" && (
         <>
-          {/* Approved Vehicle Loading Banner */}
-          {deliveryRequests.filter((r) => r.status === "APPROVED").length > 0 && (
-            <div className="mb-4 p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
+          {/* Pending Vehicle Return Entry Banner (from Verified Cylinder Closings) */}
+          {pendingReturnsState.length > 0 && (
+            <div className="mb-4 p-3.5 bg-gradient-to-r from-purple-50 to-emerald-50 border border-purple-200 rounded-xl space-y-2.5 shadow-2xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0">
+                    <ClipboardCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-zinc-900">
+                      {pendingReturnsState.length} Cylinder Closing(s) Ready for Vehicle Return Entry
+                    </p>
+                    <p className="text-[11px] text-zinc-600">
+                      Submit the Vehicle Return Entry form below to finalize trip returns &amp; sync cylinder counts cleanly without double records.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {pendingReturnsState.map((rc) => {
+                  const filledSum = rc.items.reduce((s, it) => s + (it.verifiedFilledQty || 0), 0);
+                  const emptySum = rc.items.reduce((s, it) => s + (it.verifiedEmptyQty || 0), 0);
+                  return (
+                    <div
+                      key={rc.closingId}
+                      className="bg-white p-2.5 rounded-lg border border-purple-200/80 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-zinc-900 truncate">
+                          {rc.deliveryBoyName} <span className="text-[10px] font-normal text-zinc-500">({rc.dateKey})</span>
+                        </p>
+                        <p className="text-[11px] text-zinc-600">
+                          Filled Ret: <b className="text-emerald-700">{filledSum}</b> · Empty Ret: <b className="text-purple-700">{emptySum}</b>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => applyReturnHandoffToModal(rc)}
+                        className="shrink-0 btn text-[11px] font-bold bg-purple-600 hover:bg-purple-700 text-white py-1.5 px-3 rounded-lg whitespace-nowrap cursor-pointer"
+                      >
+                        Open Return Form
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Approved / Pending Vehicle Loading Banner */}
+          {requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length > 0 && (
+            <div className="mb-4 p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl flex items-center justify-between gap-3 shadow-2xs flex-wrap">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                   <Truck className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-zinc-900">
-                    {deliveryRequests.filter((r) => r.status === "APPROVED").length} Vehicle(s) Approved & Ready for Cylinder Loading
+                    {requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length} Delivery Boy Loading Request(s) Ready
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    Delivery count requests approved by admin. Load vehicles directly from the Fleet tab to synchronize trip logs and fuel.
+                    Click Load Request to auto-fill Record Vehicle Departure with requested cylinders and driver details.
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setActiveTab("vehicles")}
-                className="btn text-xs font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 py-1.5 px-3 rounded-lg shadow-2xs whitespace-nowrap"
-              >
-                View Fleet ({deliveryRequests.filter((r) => r.status === "APPROVED").length})
-              </button>
+              <div className="flex items-center gap-2">
+                {activeUnfulfilledRequests.length > 0 && (
+                  <button
+                    onClick={() => applyRequestToDepartureForm(activeUnfulfilledRequests[0])}
+                    className="btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-lg shadow-2xs whitespace-nowrap"
+                  >
+                    Open &amp; Load Request
+                  </button>
+                )}
+                <button
+                  onClick={() => setActiveTab("vehicles")}
+                  className="btn text-xs font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 py-1.5 px-3 rounded-lg shadow-2xs whitespace-nowrap"
+                >
+                  View Fleet ({requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length})
+                </button>
+              </div>
             </div>
           )}
 
@@ -676,6 +1187,7 @@ export function InternalVehiclesClient({
             <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Internal vehicle trip log</p>
             <button onClick={() => {
               setError("");
+              setEditTripLogId(null);
               if (productsState.length > 0) {
                 setDepartureItems([newDepartureRow(productsState)]);
               } else {
@@ -683,12 +1195,17 @@ export function InternalVehiclesClient({
               }
               setTForm({
                 vehicleId: "",
+                deliveryBoyId: "",
                 date: getLocalDateString(),
                 departureTime: getLocalDateTimeString(),
-                notes: ""
+                notes: "",
+                deliveryRequestId: "",
+                fuelLitres: "",
+                fuelAmount: "",
+                fuelType: "Petrol",
               });
               setTripModal(true);
-            departureGps.resetGps(); // Reset so idle CTA shows fresh each time
+              departureGps.resetGps(); // Reset so idle CTA shows fresh each time
             }} className="btn btn-primary">
               <Plus className="w-3.5 h-3.5" /> Record Departure
             </button>
@@ -1020,7 +1537,7 @@ export function InternalVehiclesClient({
 
                 {/* Connected Delivery Request for assigned driver */}
                 {(() => {
-                  const driverReq = deliveryRequests.find((r) => r.deliveryBoy.id === v.assignedTo?.id);
+                  const driverReq = requestsState.find((r) => r.deliveryBoy.id === v.assignedTo?.id);
                   if (!driverReq) return null;
 
                   if (driverReq.status === "APPROVED") {
@@ -1035,7 +1552,7 @@ export function InternalVehiclesClient({
                           </span>
                         </div>
                         <button
-                          onClick={() => openLoadModal(driverReq)}
+                          onClick={() => applyRequestToDepartureForm(driverReq)}
                           className="w-full btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition"
                         >
                           <Truck className="w-3.5 h-3.5" /> Fill / Load Vehicle
@@ -1085,7 +1602,7 @@ export function InternalVehiclesClient({
                             <CheckCircle2 className="w-3 h-3" /> Accept
                           </button>
                           <button
-                            onClick={() => openLoadModal(driverReq)}
+                            onClick={() => applyRequestToDepartureForm(driverReq)}
                             disabled={isPending}
                             className="flex-1 btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1 px-2 rounded-md flex items-center justify-center gap-1 shadow-xs transition disabled:opacity-50"
                           >
@@ -1207,16 +1724,23 @@ export function InternalVehiclesClient({
         const departureHasStockError = departureHasZeroStockItem || departureHasOverStockItem;
         const isDepartureDisabled = isPending || departureHasStockError || departureTotalLoaded === 0;
 
+        const selectedVehicleObj = vehicles.find((v) => v.id === tForm.vehicleId);
+        const fleetWillChange =
+          !!tForm.vehicleId && tForm.deliveryBoyId !== (selectedVehicleObj?.assignedTo?.id ?? "");
+        const linkedRequest = tForm.deliveryRequestId
+          ? activeUnfulfilledRequests.find((r) => r.id === tForm.deliveryRequestId) || null
+          : null;
+
         return (
           <Modal
             open={tripModal}
-            onClose={() => { setTripModal(false); setEditTripLogId(null); }}
+            onClose={handleCloseDepartureModal}
             title={editTripLogId ? "Modify Vehicle Departure" : "Record Vehicle Departure"}
             size="lg"
             centerFooter={true}
             footer={
               <>
-                <button type="button" onClick={() => { setTripModal(false); setEditTripLogId(null); }} className="btn btn-secondary">Cancel</button>
+                <button type="button" onClick={handleCloseDepartureModal} className="btn btn-secondary">Cancel</button>
                 <button
                   form="trip-form"
                   type="submit"
@@ -1234,6 +1758,63 @@ export function InternalVehiclesClient({
                 <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span className="font-medium">{error}</span>
+                </div>
+              )}
+
+              {/* Quick-Pick Submitted Delivery Boy Loading Requests */}
+              {!editTripLogId && activeUnfulfilledRequests.length > 0 && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600" />
+                      Submitted Vehicle Loading Requests ({activeUnfulfilledRequests.length})
+                    </span>
+                    {linkedRequest && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTForm((prev) => ({ ...prev, deliveryRequestId: "" }));
+                        }}
+                        className="text-[11px] font-semibold text-indigo-700 hover:underline"
+                      >
+                        Unlink Request
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeUnfulfilledRequests.map((req) => {
+                      const isActive = tForm.deliveryRequestId === req.id;
+                      return (
+                        <button
+                          key={req.id}
+                          type="button"
+                          onClick={() => applyRequestToDepartureForm(req)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                            isActive
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                              : "bg-white text-zinc-700 border-indigo-200 hover:bg-indigo-100/60"
+                          }`}
+                        >
+                          <User className="w-3 h-3" />
+                          <span>{req.deliveryBoy.name}</span>
+                          <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                            isActive
+                              ? "bg-white/20 text-white"
+                              : req.status === "APPROVED"
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}>
+                            {req.totalRequested} cyl · {req.status}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {linkedRequest && (
+                    <p className="text-[11px] text-indigo-800">
+                      Auto-filled from <strong>{linkedRequest.deliveryBoy.name}</strong>&apos;s loading request. Saving will mark this request as <strong>FULFILLED</strong>.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1267,18 +1848,52 @@ export function InternalVehiclesClient({
               
               <div className="rounded-xl border border-slate-200 overflow-visible">
                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Select Vehicle</p>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vehicle &amp; Delivery Boy</p>
                 </div>
-                <div className="p-4">
-                  <CustomSelect
-                    value={tForm.vehicleId}
-                    onChange={(val) => setTForm({ ...tForm, vehicleId: val })}
-                    options={vehicles.filter((v) => v.status === "ACTIVE").map((v) => ({
-                      value: v.id,
-                      label: `${v.vehicleNo} — ${v.vehicleName} ${v.assignedTo ? `(${v.assignedTo.name})` : ""}`
-                    }))}
-                    placeholder="Choose vehicle…"
-                  />
+                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Select Vehicle</label>
+                    <CustomSelect
+                      value={tForm.vehicleId}
+                      onChange={handleDepartureVehicleChange}
+                      options={vehicles.filter((v) => v.status === "ACTIVE").map((v) => ({
+                        value: v.id,
+                        label: `${v.vehicleNo} — ${v.vehicleName} ${v.assignedTo ? `(${v.assignedTo.name})` : "(Unassigned)"}`
+                      }))}
+                      placeholder="Choose vehicle…"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
+                      Delivery Boy
+                    </label>
+                    <CustomSelect
+                      value={tForm.deliveryBoyId}
+                      onChange={handleDepartureBoyChange}
+                      options={[
+                        { value: "", label: "— Select / Unassigned —" },
+                        ...deliveryBoys.map((b) => {
+                          const boyVehicle = vehicles.find((v) => v.assignedTo?.id === b.id);
+                          const hasReq = activeUnfulfilledRequests.some((r) => r.deliveryBoy.id === b.id);
+                          const suffixParts: string[] = [];
+                          if (boyVehicle) suffixParts.push(boyVehicle.vehicleNo);
+                          else suffixParts.push("Unassigned");
+                          if (hasReq) suffixParts.push("Req");
+                          return {
+                            value: b.id,
+                            label: `${b.name} (${suffixParts.join(" · ")})`,
+                          };
+                        }),
+                      ]}
+                      placeholder="Select delivery boy…"
+                    />
+                    {fleetWillChange && (
+                      <p className="text-[11px] text-blue-700 font-medium mt-1.5 flex items-center gap-1">
+                        <Truck className="w-3 h-3 shrink-0" />
+                        Vehicle Fleet assignment will update to this delivery boy on save.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1519,6 +2134,52 @@ export function InternalVehiclesClient({
                 </div>
               </div>
 
+              {!editTripLogId && (
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+                    <Fuel className="w-3.5 h-3.5 text-slate-500" />
+                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Fuel Filling (Optional)</p>
+                  </div>
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Fuel Type</label>
+                      <select
+                        value={tForm.fuelType}
+                        onChange={(e) => setTForm({ ...tForm, fuelType: e.target.value })}
+                        className="input text-[13px]"
+                      >
+                        <option value="Petrol">Petrol</option>
+                        <option value="Diesel">Diesel</option>
+                        <option value="CNG">CNG</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Litres</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        placeholder="e.g. 5"
+                        value={tForm.fuelLitres}
+                        onChange={(e) => setTForm({ ...tForm, fuelLitres: e.target.value })}
+                        className="input text-[13px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Amount (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="e.g. 500"
+                        value={tForm.fuelAmount}
+                        onChange={(e) => setTForm({ ...tForm, fuelAmount: e.target.value })}
+                        className="input text-[13px]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-xl border border-slate-200 overflow-hidden">
                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
                   <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Notes (Optional)</p>
@@ -1535,15 +2196,33 @@ export function InternalVehiclesClient({
       {/* Update Trip Status Modal */}
       <Modal
         open={!!updateModal}
-        onClose={() => setUpdateModal(null)}
-        title={updateModal?.tripStatus === "RETURNED" || updateModal?.tripStatus === "PARTIAL_RETURN" ? "Modify Vehicle Return" : "Record Vehicle Return"}
+        onClose={() => {
+          setUpdateModal(null);
+          setReturnClosingContext(null);
+        }}
+        title={
+          updateModal?.id === "__NEW_FROM_CLOSING__"
+            ? "Record Vehicle Return (Synced from Cylinder Closing)"
+            : updateModal?.tripStatus === "RETURNED" || updateModal?.tripStatus === "PARTIAL_RETURN"
+            ? "Modify Vehicle Return"
+            : "Record Vehicle Return"
+        }
         size="lg"
         centerFooter={true}
         footer={
           <>
-            <button type="button" onClick={() => setUpdateModal(null)} className="btn btn-secondary">Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                setUpdateModal(null);
+                setReturnClosingContext(null);
+              }}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
             <button form="update-trip-form" type="submit" disabled={isPending} className="btn btn-primary shadow-sm px-5">
-              {isPending ? "Saving…" : (updateModal?.tripStatus === "RETURNED" || updateModal?.tripStatus === "PARTIAL_RETURN" ? "Update Return Details" : "Record Return")}
+              {isPending ? "Saving & Syncing…" : (updateModal?.tripStatus === "RETURNED" || updateModal?.tripStatus === "PARTIAL_RETURN" ? "Update Return & Sync Closing" : "Save Return & Sync Closing")}
             </button>
           </>
         }
@@ -1553,6 +2232,50 @@ export function InternalVehiclesClient({
             <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="font-medium">{error}</span>
+            </div>
+          )}
+
+          {returnClosingContext && (
+            <div className="p-3.5 rounded-xl border bg-purple-50/70 border-purple-200 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase text-purple-800 flex items-center gap-1.5">
+                  <ClipboardCheck className="w-3.5 h-3.5 text-purple-600" />
+                  Synced from Godown Cylinder Closing — {returnClosingContext.deliveryBoyName}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                  {returnClosingContext.dateKey}
+                </span>
+              </div>
+              <p className="text-[11px] text-purple-900">
+                Loaded: <b>{returnClosingContext.items.reduce((s, i) => s + i.loadedQty, 0)}</b> · Delivered:{" "}
+                <b>{returnClosingContext.items.reduce((s, i) => s + i.deliveredQty, 0)}</b> · Pending:{" "}
+                <b>{returnClosingContext.items.reduce((s, i) => s + i.pendingQty, 0)}</b> · Damaged:{" "}
+                <b>{returnClosingContext.items.reduce((s, i) => s + i.verifiedDamagedQty, 0)}</b>
+              </p>
+              <p className="text-[10px] text-purple-700">
+                Submitting this form updates the Vehicle Trip Log and syncs the Cylinder Closing with the database in a single step (zero double records).
+              </p>
+            </div>
+          )}
+
+          {updateModal?.id === "__NEW_FROM_CLOSING__" && (
+            <div className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/60">
+              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1.5">
+                Select Vehicle for Return Entry *
+              </label>
+              <select
+                value={selectedReturnVehicleId}
+                onChange={(e) => setSelectedReturnVehicleId(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                required
+              >
+                <option value="">Choose vehicle...</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.vehicleNo} · {v.vehicleName} {v.assignedTo ? `(${v.assignedTo.name})` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
           )}
 
@@ -1710,8 +2433,8 @@ export function InternalVehiclesClient({
                                       setReturnItems(prev =>
                                         prev.map(r => {
                                           if (r.id !== row.id) return r;
-                                          const val = Math.max(0, Math.min(r.loaded, r.emptyReturned - 1));
-                                          return { ...r, emptyReturned: val, unsoldReturned: r.loaded - val };
+                                          const val = Math.max(0, r.emptyReturned - 1);
+                                          return { ...r, emptyReturned: val };
                                         })
                                       );
                                     }}
@@ -1726,11 +2449,7 @@ export function InternalVehiclesClient({
                                     onChange={(e) => {
                                       const val = Math.max(0, parseInt(e.target.value) || 0);
                                       setReturnItems(prev =>
-                                        prev.map(r => {
-                                          if (r.id !== row.id) return r;
-                                          const constrainedVal = Math.min(r.loaded, val);
-                                          return { ...r, emptyReturned: constrainedVal, unsoldReturned: r.loaded - constrainedVal };
-                                        })
+                                        prev.map(r => (r.id === row.id ? { ...r, emptyReturned: val } : r))
                                       );
                                     }}
                                     className="w-10 h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200"
@@ -1741,8 +2460,7 @@ export function InternalVehiclesClient({
                                       setReturnItems(prev =>
                                         prev.map(r => {
                                           if (r.id !== row.id) return r;
-                                          const val = Math.min(r.loaded, r.emptyReturned + 1);
-                                          return { ...r, emptyReturned: val, unsoldReturned: r.loaded - val };
+                                          return { ...r, emptyReturned: r.emptyReturned + 1 };
                                         })
                                       );
                                     }}
@@ -1762,8 +2480,8 @@ export function InternalVehiclesClient({
                                       setReturnItems(prev =>
                                         prev.map(r => {
                                           if (r.id !== row.id) return r;
-                                          const val = Math.max(0, Math.min(r.loaded, r.unsoldReturned - 1));
-                                          return { ...r, unsoldReturned: val, emptyReturned: r.loaded - val };
+                                          const val = Math.max(0, r.unsoldReturned - 1);
+                                          return { ...r, unsoldReturned: val };
                                         })
                                       );
                                     }}
@@ -1778,11 +2496,7 @@ export function InternalVehiclesClient({
                                     onChange={(e) => {
                                       const val = Math.max(0, parseInt(e.target.value) || 0);
                                       setReturnItems(prev =>
-                                        prev.map(r => {
-                                          if (r.id !== row.id) return r;
-                                          const constrainedVal = Math.min(r.loaded, val);
-                                          return { ...r, unsoldReturned: constrainedVal, emptyReturned: r.loaded - constrainedVal };
-                                        })
+                                        prev.map(r => (r.id === row.id ? { ...r, unsoldReturned: val } : r))
                                       );
                                     }}
                                     className="w-10 h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200"
@@ -1793,8 +2507,7 @@ export function InternalVehiclesClient({
                                       setReturnItems(prev =>
                                         prev.map(r => {
                                           if (r.id !== row.id) return r;
-                                          const val = Math.min(r.loaded, r.unsoldReturned + 1);
-                                          return { ...r, unsoldReturned: val, emptyReturned: r.loaded - val };
+                                          return { ...r, unsoldReturned: r.unsoldReturned + 1 };
                                         })
                                       );
                                     }}

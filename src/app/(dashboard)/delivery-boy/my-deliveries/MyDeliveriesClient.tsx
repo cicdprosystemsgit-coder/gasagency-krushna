@@ -14,7 +14,7 @@ import {
   AlertCircle, Check, Camera, UploadCloud, Loader2, Eye, X,
   ClipboardCheck, Trash2,
 } from "lucide-react";
-import { createDeliveryRecord } from "@/app/actions/deliveries";
+import { createDeliveryRecord, createMultipleDeliveryRecords } from "@/app/actions/deliveries";
 import { submitDeliveryCountRequest } from "@/app/actions/delivery-count-requests";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { useLocation } from "@/hooks/useLocation";
@@ -40,6 +40,7 @@ export interface ProductRecord {
   id: string;
   name: string;
   saleRate: number;
+  isCylinder?: boolean;
 }
 
 export interface DeliveryRecord {
@@ -87,6 +88,7 @@ interface Props {
     status: string;
     totalRequested: number;
     totalLoaded: number | null;
+    items?: Array<{ productId: string; productName?: string; requestedQty: number }> | null;
     fulfilledItems?: Array<{ productId: string; productName?: string; loadedQty: number }> | null;
   } | null;
 }
@@ -280,12 +282,16 @@ function CustomerCard({
 
 function Step1FindCustomer({
   customers,
-  selected,
-  onSelect,
+  selectedCustomers,
+  onChangeSelected,
+  multiSelectMode,
+  onChangeMultiMode,
 }: {
   customers: CustomerRecord[];
-  selected: CustomerRecord | null;
-  onSelect: (c: CustomerRecord) => void;
+  selectedCustomers: CustomerRecord[];
+  onChangeSelected: (next: CustomerRecord[]) => void;
+  multiSelectMode: boolean;
+  onChangeMultiMode: (multi: boolean) => void;
 }) {
   const [connNo, setConnNo] = useState("");
   const [nameQuery, setNameQuery] = useState("");
@@ -294,7 +300,29 @@ function Step1FindCustomer({
   const [isSearchingServer, setIsSearchingServer] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { inputRef.current?.focus(); }, [searchMode]);
+  const selected = !multiSelectMode ? (selectedCustomers[0] ?? null) : null;
+  const selectedIds = useMemo(() => new Set(selectedCustomers.map((c) => c.id)), [selectedCustomers]);
+
+  const handleToggleCustomer = (cust: CustomerRecord, clearQueryAfterAdd = false) => {
+    if (!multiSelectMode) {
+      onChangeSelected(cust ? [cust] : []);
+      return;
+    }
+    const exists = selectedIds.has(cust.id);
+    if (exists) {
+      onChangeSelected(selectedCustomers.filter((c) => c.id !== cust.id));
+    } else {
+      onChangeSelected([...selectedCustomers, cust]);
+      if (clearQueryAfterAdd) {
+        if (searchMode === "conn") setConnNo("");
+        else setNameQuery("");
+        setServerResults([]);
+        inputRef.current?.focus();
+      }
+    }
+  };
+
+  useEffect(() => { inputRef.current?.focus(); }, [searchMode, multiSelectMode]);
 
   // Pre-index customers in memory for 0ms sub-millisecond filtering
   const indexedCustomers = useMemo(() => {
@@ -458,9 +486,9 @@ function Step1FindCustomer({
     if (e.key === "Enter") {
       e.preventDefault();
       if (exactMatch) {
-        onSelect(exactMatch);
+        handleToggleCustomer(exactMatch, true);
       } else if (activeResults.length > 0) {
-        onSelect(activeResults[0]);
+        handleToggleCustomer(activeResults[0], true);
       }
     }
   };
@@ -469,7 +497,7 @@ function Step1FindCustomer({
     <div>
       <StepIndicator step={1} />
 
-      {/* Mode toggle */}
+      {/* Mode toggle + Single / Multiple Customer Selection Toggle */}
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div className="flex items-center gap-1 p-1 rounded-xl w-fit" style={{ background: "#F4F4F5" }}>
           <button
@@ -494,13 +522,94 @@ function Step1FindCustomer({
           </button>
         </div>
 
-        {activeQuery && (
-          <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            Instant Search (0ms)
-          </span>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeQuery && (
+            <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Instant Search (0ms)
+            </span>
+          )}
+
+          {/* Single vs Multiple Customer Toggle */}
+          <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
+            <button
+              type="button"
+              onClick={() => {
+                onChangeMultiMode(false);
+                if (selectedCustomers.length > 1) {
+                  onChangeSelected([selectedCustomers[0]]);
+                }
+              }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all"
+              style={!multiSelectMode
+                ? { background: "#2563EB", color: "#FFFFFF", boxShadow: "0 1px 2px rgba(37,99,235,0.25)" }
+                : { color: "#1D4ED8" }}
+            >
+              <User className="w-3 h-3" /> Single
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeMultiMode(true)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all"
+              style={multiSelectMode
+                ? { background: "#2563EB", color: "#FFFFFF", boxShadow: "0 1px 2px rgba(37,99,235,0.25)" }
+                : { color: "#1D4ED8" }}
+            >
+              <Users className="w-3 h-3" />
+              Multiple{selectedCustomers.length > 0 ? ` (${selectedCustomers.length})` : ""}
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Multi-select Selected Customers Tray */}
+      {multiSelectMode && (
+        <div className="mb-4 rounded-xl p-3 border border-blue-200 bg-blue-50/70">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-blue-800 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-blue-600" />
+              Selected Customers ({selectedCustomers.length})
+            </span>
+            {selectedCustomers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChangeSelected([])}
+                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700"
+              >
+                Clear All
+              </button>
+            )}
+          </div>
+          {selectedCustomers.length === 0 ? (
+            <p className="text-[11px] text-blue-700/80">
+              Search and tap multiple customers below to add them to this delivery batch.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+              {selectedCustomers.map((c) => (
+                <span
+                  key={c.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white text-zinc-800 border border-blue-200 shadow-2xs"
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c.type === "DOMESTIC" ? "#2563EB" : "#7C3AED" }} />
+                  <span className="max-w-[140px] truncate">{c.name}</span>
+                  {c.customerCode && (
+                    <span className="text-[10px] font-mono text-blue-600">#{c.customerCode}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onChangeSelected(selectedCustomers.filter((sc) => sc.id !== c.id))}
+                    className="text-zinc-400 hover:text-rose-600 transition-colors"
+                    title="Remove customer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Connection number search */}
       {searchMode === "conn" && (
@@ -520,7 +629,7 @@ function Step1FindCustomer({
                 value={connNo}
                 onChange={(e) => {
                   setConnNo(e.target.value);
-                  if (selected) onSelect(null as unknown as CustomerRecord);
+                  if (!multiSelectMode && selected) onChangeSelected([]);
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder="e.g. 1234567890 (or phone number)"
@@ -530,7 +639,10 @@ function Step1FindCustomer({
               {connNo && (
                 <button
                   type="button"
-                  onClick={() => { setConnNo(""); onSelect(null as unknown as CustomerRecord); }}
+                  onClick={() => {
+                    setConnNo("");
+                    if (!multiSelectMode) onChangeSelected([]);
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2"
                 >
                   <XCircle className="w-4 h-4" style={{ color: "#A1A1AA" }} />
@@ -539,8 +651,8 @@ function Step1FindCustomer({
             </div>
           </div>
 
-          {/* Exact Match Banner with 1-click select */}
-          {connExactMatch && !selected && (
+          {/* Exact Match Banner with 1-click select/add */}
+          {connExactMatch && (!selected || multiSelectMode) && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -555,10 +667,12 @@ function Step1FindCustomer({
               </div>
               <button
                 type="button"
-                onClick={() => onSelect(connExactMatch)}
+                onClick={() => handleToggleCustomer(connExactMatch, true)}
                 className="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors whitespace-nowrap"
               >
-                Select Customer ↵
+                {multiSelectMode
+                  ? (selectedIds.has(connExactMatch.id) ? "Remove ✓" : "+ Add Customer ↵")
+                  : "Select Customer ↵"}
               </button>
             </div>
           )}
@@ -572,20 +686,22 @@ function Step1FindCustomer({
           )}
 
           {/* Results List */}
-          {activeResults.length > 0 && !selected && (
+          {activeResults.length > 0 && (!selected || multiSelectMode) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-zinc-500">
                 <span>
                   {totalMatches > 10 ? `Top 10 of ${totalMatches} Matches` : `${activeResults.length} Match${activeResults.length > 1 ? "es" : ""}`}
                 </span>
-                <span className="text-[10px] lowercase text-zinc-400">press enter to select first</span>
+                <span className="text-[10px] lowercase text-zinc-400">
+                  {multiSelectMode ? "tap customers to add/remove" : "press enter to select first"}
+                </span>
               </div>
               {activeResults.map((cust: CustomerRecord) => (
                 <CustomerCard
                   key={cust.id}
                   c={cust}
-                  selected={false}
-                  onClick={() => onSelect(cust)}
+                  selected={selectedIds.has(cust.id)}
+                  onClick={() => handleToggleCustomer(cust, false)}
                   highlightQuery={connNo.trim()}
                   isExact={Boolean(connExactMatch && cust.id === connExactMatch.id)}
                   sourceBadge={isServerSource ? "Database" : undefined}
@@ -607,19 +723,31 @@ function Step1FindCustomer({
             </div>
           )}
 
-          {/* Selected Customer View */}
-          {selected && (
+          {/* Selected Customer View (Single Mode) */}
+          {selected && !multiSelectMode && (
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
-                <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
-                  Customer Verified
-                </span>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
+                  <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
+                    Customer Verified
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeMultiMode(true);
+                    setConnNo("");
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Add Another Customer
+                </button>
               </div>
               <CustomerCard c={selected} selected />
               <button
                 type="button"
-                onClick={() => { onSelect(null as unknown as CustomerRecord); setConnNo(""); }}
+                onClick={() => { onChangeSelected([]); setConnNo(""); }}
                 className="mt-2 text-[12px] flex items-center gap-1"
                 style={{ color: "#71717A" }}
               >
@@ -632,7 +760,9 @@ function Step1FindCustomer({
           {!selected && !connNo && (
             <div className="px-4 py-6 rounded-xl text-center" style={{ background: "#F8F8F8", border: "1px dashed #D4D4D8" }}>
               <Barcode className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>Enter or scan the connection number</p>
+              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>
+                {multiSelectMode ? "Enter or scan connection numbers to add customers" : "Enter or scan the connection number"}
+              </p>
               <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>
                 Matches appear instantly as you type each digit
               </p>
@@ -656,7 +786,7 @@ function Step1FindCustomer({
                 value={nameQuery}
                 onChange={(e) => {
                   setNameQuery(e.target.value);
-                  if (selected) onSelect(null as unknown as CustomerRecord);
+                  if (!multiSelectMode && selected) onChangeSelected([]);
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder="Type customer name, phone, or connection number..."
@@ -666,7 +796,10 @@ function Step1FindCustomer({
               {nameQuery && (
                 <button
                   type="button"
-                  onClick={() => { setNameQuery(""); onSelect(null as unknown as CustomerRecord); }}
+                  onClick={() => {
+                    setNameQuery("");
+                    if (!multiSelectMode) onChangeSelected([]);
+                  }}
                   className="absolute right-3 top-1/2 -translate-y-1/2"
                 >
                   <XCircle className="w-4 h-4" style={{ color: "#A1A1AA" }} />
@@ -675,8 +808,8 @@ function Step1FindCustomer({
             </div>
           </div>
 
-          {/* Exact Match Banner with 1-click select */}
-          {nameExactMatch && !selected && (
+          {/* Exact Match Banner with 1-click select/add */}
+          {nameExactMatch && (!selected || multiSelectMode) && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -691,10 +824,12 @@ function Step1FindCustomer({
               </div>
               <button
                 type="button"
-                onClick={() => onSelect(nameExactMatch)}
+                onClick={() => handleToggleCustomer(nameExactMatch, true)}
                 className="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors whitespace-nowrap"
               >
-                Select Customer ↵
+                {multiSelectMode
+                  ? (selectedIds.has(nameExactMatch.id) ? "Remove ✓" : "+ Add Customer ↵")
+                  : "Select Customer ↵"}
               </button>
             </div>
           )}
@@ -707,19 +842,31 @@ function Step1FindCustomer({
             </div>
           )}
 
-          {/* Selected Customer View */}
-          {selected && (
+          {/* Selected Customer View (Single Mode) */}
+          {selected && !multiSelectMode && (
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
-                <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
-                  Customer Selected
-                </span>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
+                  <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
+                    Customer Selected
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeMultiMode(true);
+                    setNameQuery("");
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Add Another Customer
+                </button>
               </div>
               <CustomerCard c={selected} selected />
               <button
                 type="button"
-                onClick={() => { onSelect(null as unknown as CustomerRecord); setNameQuery(""); }}
+                onClick={() => { onChangeSelected([]); setNameQuery(""); }}
                 className="mt-2 text-[12px] flex items-center gap-1"
                 style={{ color: "#71717A" }}
               >
@@ -729,19 +876,22 @@ function Step1FindCustomer({
           )}
 
           {/* Results List */}
-          {activeResults.length > 0 && !selected && (
+          {activeResults.length > 0 && (!selected || multiSelectMode) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-zinc-500">
                 <span>
                   {totalMatches > 10 ? `Top 10 of ${totalMatches} Results` : `${activeResults.length} Result${activeResults.length > 1 ? "s" : ""}`}
                 </span>
-                <span className="text-[10px] lowercase text-zinc-400">press enter to select first</span>
+                <span className="text-[10px] lowercase text-zinc-400">
+                  {multiSelectMode ? "tap customers to add/remove" : "press enter to select first"}
+                </span>
               </div>
               {activeResults.map((cust: CustomerRecord) => (
                 <CustomerCard
                   key={cust.id}
                   c={cust}
-                  onClick={() => onSelect(cust)}
+                  selected={selectedIds.has(cust.id)}
+                  onClick={() => handleToggleCustomer(cust, false)}
                   highlightQuery={nameQuery.trim()}
                   isExact={Boolean(nameExactMatch && cust.id === nameExactMatch.id)}
                   sourceBadge={isServerSource ? "Database" : undefined}
@@ -762,7 +912,9 @@ function Step1FindCustomer({
           {!selected && !nameQuery && (
             <div className="px-4 py-6 rounded-xl text-center" style={{ background: "#F8F8F8", border: "1px dashed #D4D4D8" }}>
               <Search className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>Instant search by name, phone, or code</p>
+              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>
+                {multiSelectMode ? "Search by name, phone, or code to select multiple customers" : "Instant search by name, phone, or code"}
+              </p>
               <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>Results appear in real time without any delay</p>
             </div>
           )}
@@ -817,7 +969,7 @@ function calcAutoPayment(
 }
 
 function Step2DeliveryDetails({
-  customer,
+  customers,
   products,
   form,
   onChange,
@@ -827,9 +979,11 @@ function Step2DeliveryDetails({
   onUploadPhoto,
   location,
   hasVehicleLoadedProducts,
+  hasAssignedProducts,
   loadedCountMap,
+  assignedCountMap,
 }: {
-  customer: CustomerRecord;
+  customers: CustomerRecord[];
   products: ProductRecord[];
   form: DeliveryForm;
   onChange: (f: Partial<DeliveryForm>) => void;
@@ -839,8 +993,12 @@ function Step2DeliveryDetails({
   onUploadPhoto: (file: File, type: "payment_receipt" | "customer_card" | "additional") => void;
   location?: { lat: number | null; lng: number | null; accuracy: number | null };
   hasVehicleLoadedProducts?: boolean;
+  hasAssignedProducts?: boolean;
   loadedCountMap?: Map<string, number>;
+  assignedCountMap?: Map<string, number>;
 }) {
+  const customer = customers[0];
+  const isMulti = customers.length > 1;
   const selectedProduct = products.find((p) => p.id === form.productId);
   const baseRate = selectedProduct && selectedProduct.saleRate > 0 ? selectedProduct.saleRate : 0;
   const dQty = Number(form.deliveredQty) || 0;
@@ -848,7 +1006,7 @@ function Step2DeliveryDetails({
   const productSubtotal = baseRate * dQty;
   const totalValue = productSubtotal + extraCharge;
 
-  const isDomestic = customer.type === "DOMESTIC";
+  const isDomestic = customers.every((c) => c.type === "DOMESTIC");
 
   // ── Payment mode chip options ─────────────────────────────────────────────
   // DOMESTIC: no Credit/Udhari; COMMERCIAL: full set including Credit/Udhari
@@ -895,30 +1053,62 @@ function Step2DeliveryDetails({
       <StepIndicator step={2} />
 
       {/* ── Customer reminder strip ───────────────────────────────────── */}
-      <div className="flex items-center gap-3 px-4 py-3 rounded-xl mb-5" style={{ background: "#F0FDF4", border: "1px solid #BBF7D0" }}>
-        <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-[12px] text-white flex-shrink-0"
-          style={{ background: isDomestic ? "#2563EB" : "#7C3AED" }}>
-          {customer.name.charAt(0).toUpperCase()}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-[13px]" style={{ color: "#18181B" }}>{customer.name}</p>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px]" style={{ color: "#71717A" }}>{customer.phone}</span>
-            {customer.customerCode && (
-              <span className="flex items-center gap-0.5 text-[11px] font-mono" style={{ color: "#2563EB" }}>
-                <Hash className="w-2.5 h-2.5" />{customer.customerCode}
+      {isMulti ? (
+        <div className="px-4 py-3 rounded-xl mb-5 space-y-2" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-600 text-white flex-shrink-0">
+                <Users className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <p className="font-semibold text-[13px] text-blue-950">
+                  {customers.length} Customers Selected
+                </p>
+                <p className="text-[11px] text-blue-700">
+                  Same delivery details below will be recorded for each selected customer
+                </p>
+              </div>
+            </div>
+            <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#2563EB" }} />
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-1">
+            {customers.map((c) => (
+              <span
+                key={c.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white text-zinc-800 border border-blue-200"
+              >
+                {c.name}
+                {c.customerCode ? <span className="font-mono text-[10px] text-blue-600">#{c.customerCode}</span> : null}
               </span>
-            )}
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-              style={isDomestic
-                ? { background: "#EFF6FF", color: "#2563EB" }
-                : { background: "#F5F3FF", color: "#7C3AED" }}>
-              {isDomestic ? "Regular" : "Commercial"}
-            </span>
+            ))}
           </div>
         </div>
-        <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#16A34A" }} />
-      </div>
+      ) : (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl mb-5" style={{ background: "#F0FDF4", border: "1px solid #BBF7D0" }}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-[12px] text-white flex-shrink-0"
+            style={{ background: isDomestic ? "#2563EB" : "#7C3AED" }}>
+            {customer.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-[13px]" style={{ color: "#18181B" }}>{customer.name}</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px]" style={{ color: "#71717A" }}>{customer.phone}</span>
+              {customer.customerCode && (
+                <span className="flex items-center gap-0.5 text-[11px] font-mono" style={{ color: "#2563EB" }}>
+                  <Hash className="w-2.5 h-2.5" />{customer.customerCode}
+                </span>
+              )}
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                style={isDomestic
+                  ? { background: "#EFF6FF", color: "#2563EB" }
+                  : { background: "#F5F3FF", color: "#7C3AED" }}>
+                {isDomestic ? "Regular" : "Commercial"}
+              </span>
+            </div>
+          </div>
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#16A34A" }} />
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg mb-4" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
@@ -942,11 +1132,16 @@ function Step2DeliveryDetails({
             {hasVehicleLoadedProducts ? (
               <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1">
                 <Truck className="w-3 h-3 text-blue-600" />
-                Loaded in Vehicle Only
+                Loaded Cylinders Only
+              </span>
+            ) : hasAssignedProducts ? (
+              <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 flex items-center gap-1">
+                <ClipboardCheck className="w-3 h-3 text-indigo-600" />
+                Assigned Cylinders Only
               </span>
             ) : (
-              <span className="text-[10px] text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
-                All Agency Products
+              <span className="text-[10px] text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
+                Cylinder Types Only
               </span>
             )}
           </div>
@@ -963,13 +1158,18 @@ function Step2DeliveryDetails({
             className={inputCls}
             style={inputSty}
           >
-            <option value="">Select product...</option>
+            <option value="">Select cylinder type...</option>
             {products.map((p) => {
               const loadedQty = loadedCountMap?.get(p.id);
-              const loadedLabel = loadedQty != null ? ` (${loadedQty} loaded in vehicle)` : "";
+              const assignedQty = assignedCountMap?.get(p.id);
+              const qtyLabel = loadedQty != null
+                ? ` (${loadedQty} loaded in vehicle)`
+                : assignedQty != null
+                ? ` (${assignedQty} assigned)`
+                : "";
               return (
                 <option key={p.id} value={p.id}>
-                  {p.name}{p.saleRate > 0 ? ` — ₹${p.saleRate}` : ""}{loadedLabel}
+                  {p.name}{p.saleRate > 0 ? ` — ₹${p.saleRate}` : ""}{qtyLabel}
                 </option>
               );
             })}
@@ -1045,7 +1245,7 @@ function Step2DeliveryDetails({
                   className="w-full px-2 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-green-500"
                   style={{ borderColor: "#16A34A", background: "#FFFFFF", color: "#16A34A" }}
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected</p>
+                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected (default 1)</p>
               </div>
 
               {/* 4. Empty Pending */}
@@ -1125,7 +1325,7 @@ function Step2DeliveryDetails({
                   className="w-full px-2 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-green-500"
                   style={{ borderColor: "#16A34A", background: "#FFFFFF", color: "#16A34A" }}
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected</p>
+                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected (default 1)</p>
               </div>
 
               {/* 4. Not Delivered (Cancelled) */}
@@ -1744,20 +1944,22 @@ function PhotoSlot({
 // ─── Step 3: Review & Confirm ─────────────────────────────────────────────────
 
 function Step3Review({
-  customer,
+  customers,
   form,
   product,
   proofPhotos,
   location,
 }: {
-  customer: CustomerRecord;
+  customers: CustomerRecord[];
   form: DeliveryForm;
   product: ProductRecord | undefined;
   proofPhotos: { paymentReceiptUrl: string | null; customerCardUrl: string | null; additionalImageUrl: string | null };
   location?: { lat: number | null; lng: number | null; accuracy: number | null };
 }) {
   const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<{ url: string; label: string } | null>(null);
-  const isDomestic = customer.type === "DOMESTIC";
+  const customer = customers[0];
+  const isMulti = customers.length > 1;
+  const isDomestic = customers.every((c) => c.type === "DOMESTIC");
   const collectionLabel = form.partialCollectionMode === "Others"
     ? (form.partialCollectionOther || "Others")
     : (form.partialCollectionMode || "Cash");
@@ -1769,30 +1971,57 @@ function Step3Review({
             : form.paymentMode === "Others" ? (form.otherPaymentApp || "Others")
               : form.paymentMode;
 
+  const perCustomerCash = Number(form.cashCollected || 0);
+  const perCustomerCredit = Number(form.creditAmount || 0);
+  const totalBatchCylinders = Number(form.deliveredQty || 0) * customers.length;
+  const totalBatchAmount = perCustomerCash * customers.length;
+
   const rows = [
-    { label: "Customer", value: customer.name },
-    { label: "Type", value: isDomestic ? "Regular (Domestic)" : "Commercial" },
-    customer.customerCode
+    isMulti
+      ? { label: "Customers", value: `${customers.length} customers selected (${customers.map((c) => c.name).join(", ")})`, highlight: true }
+      : { label: "Customer", value: customer.name },
+    !isMulti
+      ? { label: "Type", value: isDomestic ? "Regular (Domestic)" : "Commercial" }
+      : null,
+    !isMulti && customer.customerCode
       ? { label: isDomestic ? "Connection No." : "Reg. No.", value: customer.customerCode, mono: true }
       : null,
-    { label: "Phone", value: customer.phone },
-    customer.address ? { label: "Address", value: customer.address } : null,
-    !isDomestic && customer.contactPerson ? { label: "Contact Person", value: customer.contactPerson } : null,
+    !isMulti ? { label: "Phone", value: customer.phone } : null,
+    !isMulti && customer.address ? { label: "Address", value: customer.address } : null,
+    !isMulti && !isDomestic && customer.contactPerson ? { label: "Contact Person", value: customer.contactPerson } : null,
     { label: "Product", value: product?.name ?? "—" },
     { label: "Date", value: new Date(form.date).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" }) },
-    { label: "Booking Cylinder", value: `${form.bookingQty} cylinder${Number(form.bookingQty) !== 1 ? "s" : ""}` },
-    { label: "Delivered", value: `${form.deliveredQty} cylinder${Number(form.deliveredQty) !== 1 ? "s" : ""}`, highlight: true },
-    Number(form.returnedQty) > 0 ? { label: "Empty Returned", value: `${form.returnedQty} empty cylinder${Number(form.returnedQty) !== 1 ? "s" : ""}` } : null,
+    { label: "Booking Cylinder", value: `${form.bookingQty} cylinder${Number(form.bookingQty) !== 1 ? "s" : ""}${isMulti ? " (each)" : ""}` },
+    { label: "Delivered", value: `${form.deliveredQty} cylinder${Number(form.deliveredQty) !== 1 ? "s" : ""}${isMulti ? ` each (${totalBatchCylinders} total)` : ""}`, highlight: true },
+    Number(form.returnedQty) > 0 ? { label: "Empty Returned", value: `${form.returnedQty} empty cylinder${Number(form.returnedQty) !== 1 ? "s" : ""}${isMulti ? " (each)" : ""}` } : null,
     !isDomestic && Number(form.emptyPending) > 0 ? { label: "Empty Pending", value: `${form.emptyPending} empty not returned`, warn: true } : null,
     Number(form.pendingQty) > 0 ? { label: "Not Delivered", value: `${form.pendingQty} cylinder${Number(form.pendingQty) !== 1 ? "s" : ""}`, warn: true } : null,
     Number(form.extraCharges) > 0 ? { label: "Extra Charges", value: `₹${Number(form.extraCharges).toFixed(2)}` } : null,
     location?.lat ? { label: "GPS Geo-tag", value: `Lat ${location.lat.toFixed(5)}°, Lng ${location.lng?.toFixed(5)}°` } : null,
     { label: "Payment Mode", value: paymentLabel },
     form.paymentMode !== "CREDIT"
-      ? { label: form.paymentMode === "PARTIAL" ? "Cash Received" : form.paymentMode === "Paybook" ? "Prepaid Amount" : "Amount Collected", value: `₹${Number(form.cashCollected || 0).toFixed(2)}`, highlight: true }
-      : { label: "Credit Amount", value: `₹${Number(form.cashCollected || 0).toFixed(2)}`, warn: true },
-    form.paymentMode === "PARTIAL" && Number(form.creditAmount) > 0
-      ? { label: "Udhari (Credit)", value: `₹${Number(form.creditAmount).toFixed(2)}`, warn: true }
+      ? {
+          label: form.paymentMode === "PARTIAL" ? "Cash Received" : form.paymentMode === "Paybook" ? "Prepaid Amount" : "Amount Collected",
+          value: isMulti
+            ? `₹${perCustomerCash.toFixed(2)} each (Total: ₹${totalBatchAmount.toFixed(2)})`
+            : `₹${perCustomerCash.toFixed(2)}`,
+          highlight: true,
+        }
+      : {
+          label: "Credit Amount",
+          value: isMulti
+            ? `₹${(perCustomerCredit || perCustomerCash).toFixed(2)} each (Total: ₹${((perCustomerCredit || perCustomerCash) * customers.length).toFixed(2)})`
+            : `₹${(perCustomerCredit || perCustomerCash).toFixed(2)}`,
+          warn: true,
+        },
+    form.paymentMode === "PARTIAL" && perCustomerCredit > 0
+      ? {
+          label: "Udhari (Credit)",
+          value: isMulti
+            ? `₹${perCustomerCredit.toFixed(2)} each (Total: ₹${(perCustomerCredit * customers.length).toFixed(2)})`
+            : `₹${perCustomerCredit.toFixed(2)}`,
+          warn: true,
+        }
       : null,
     form.notes ? { label: "Notes", value: form.notes } : null,
   ].filter(Boolean);
@@ -2002,9 +2231,10 @@ export function MyDeliveriesClient({
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
+  const [selectedCustomers, setSelectedCustomers] = useState<CustomerRecord[]>([]);
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
 
-  // ── Loaded Products in Vehicle from Godown ──────────────────────────────────
+  // ── Loaded & Assigned Cylinder Products ────────────────────────────────────
   const loadedProductMap = new Map<string, number>();
   if (todayTrip?.items && Array.isArray(todayTrip.items)) {
     for (const item of todayTrip.items) {
@@ -2021,11 +2251,32 @@ export function MyDeliveriesClient({
     }
   }
 
+  const assignedProductMap = new Map<string, number>();
+  if (
+    loadedProductMap.size === 0 &&
+    todayCountRequest &&
+    todayCountRequest.status !== "REJECTED" &&
+    Array.isArray(todayCountRequest.items)
+  ) {
+    for (const item of todayCountRequest.items) {
+      if (item.productId && Number(item.requestedQty) > 0) {
+        assignedProductMap.set(item.productId, (assignedProductMap.get(item.productId) || 0) + Number(item.requestedQty));
+      }
+    }
+  }
+
+  const cylinderProducts = products.filter((p) => p.isCylinder !== false);
+  const baseCylinderProducts = cylinderProducts.length > 0 ? cylinderProducts : products;
+
   const hasVehicleLoadedProducts = loadedProductMap.size > 0;
-  // If products were loaded into vehicle at godown, strictly filter dropdown ONLY to those products!
+  const hasAssignedProducts = !hasVehicleLoadedProducts && assignedProductMap.size > 0;
+
+  // Strictly filter dropdown ONLY to loaded cylinders, else assigned/requested cylinders, else cylinder types only
   const availableProducts = hasVehicleLoadedProducts
     ? products.filter((p) => loadedProductMap.has(p.id))
-    : products;
+    : hasAssignedProducts
+    ? products.filter((p) => assignedProductMap.has(p.id))
+    : baseCylinderProducts;
 
   const defaultInitialProd = availableProducts.length === 1 ? availableProducts[0].id : "";
   const initialAutoPay = defaultInitialProd ? calcAutoPayment(defaultInitialProd, availableProducts, "1", "", "CASH") : {};
@@ -2033,7 +2284,7 @@ export function MyDeliveriesClient({
   const [form, setForm] = useState<DeliveryForm>({
     productId: defaultInitialProd,
     deliveredQty: "1",
-    returnedQty: "0",
+    returnedQty: "1",
     pendingQty: "0",
     emptyPending: "0",
     bookingQty: "1",
@@ -2087,9 +2338,12 @@ export function MyDeliveriesClient({
       if (location.lng != null) fd.append("lng", location.lng.toString());
       if (location.accuracy != null) fd.append("accuracy", location.accuracy.toString());
       // Pass customer & delivery agent info for tamper-evident Geo-tag stamp
-      if (selectedCustomer) {
-        fd.append("customerId", selectedCustomer.customerCode || selectedCustomer.id);
-        fd.append("customerName", selectedCustomer.name);
+      if (selectedCustomers.length === 1) {
+        fd.append("customerId", selectedCustomers[0].customerCode || selectedCustomers[0].id);
+        fd.append("customerName", selectedCustomers[0].name);
+      } else if (selectedCustomers.length > 1) {
+        fd.append("customerId", `${selectedCustomers.length} Customers`);
+        fd.append("customerName", selectedCustomers.map((c) => c.name).slice(0, 3).join(", "));
       }
       if (userName) {
         fd.append("deliveryBoyName", userName);
@@ -2167,13 +2421,14 @@ export function MyDeliveriesClient({
 
   function openWizard() {
     setStep(1);
-    setSelectedCustomer(null);
+    setSelectedCustomers([]);
+    setMultiSelectMode(false);
     const initialProd = availableProducts.length === 1 ? availableProducts[0].id : "";
     const autoPay = initialProd ? calcAutoPayment(initialProd, availableProducts, "1", "", "CASH") : {};
     setForm({
       productId: initialProd,
       deliveredQty: "1",
-      returnedQty: "0",
+      returnedQty: "1",
       pendingQty: "0",
       emptyPending: "0",
       bookingQty: "1",
@@ -2197,7 +2452,7 @@ export function MyDeliveriesClient({
   }
 
   function goStep2() {
-    if (!selectedCustomer) { setFormError("Please find and select a customer first."); return; }
+    if (selectedCustomers.length === 0) { setFormError("Please find and select at least one customer first."); return; }
     setFormError("");
     setStep(2);
     // Location is NOT auto-captured here — user must tap the button
@@ -2231,11 +2486,15 @@ export function MyDeliveriesClient({
   }
 
   function handleSubmit() {
-    if (!selectedCustomer) return;
+    if (selectedCustomers.length === 0) return;
     // Location is optional — submit even without GPS
     setSubmitting(true);
     const fd = new FormData();
-    fd.append("customerId", selectedCustomer.id);
+    if (selectedCustomers.length === 1) {
+      fd.append("customerId", selectedCustomers[0].id);
+    } else {
+      fd.append("customerIds", JSON.stringify(selectedCustomers.map((c) => c.id)));
+    }
     fd.append("productId", form.productId);
     fd.append("deliveredQty", form.deliveredQty);
     fd.append("returnedQty", form.returnedQty);
@@ -2258,12 +2517,27 @@ export function MyDeliveriesClient({
     if (proofPhotos.additionalImageUrl) fd.append("additionalImageUrl", proofPhotos.additionalImageUrl);
 
     startTransition(async () => {
-      const res = await createDeliveryRecord(fd);
-      setSubmitting(false);
-      if ("error" in res && res.error) { setFormError(res.error); setStep(2); return; }
-      if (res.delivery) {
-        setDeliveries((prev) => [res.delivery as unknown as DeliveryRecord, ...prev]);
-        setWizardOpen(false);
+      if (selectedCustomers.length === 1) {
+        const res = await createDeliveryRecord(fd);
+        setSubmitting(false);
+        if ("error" in res && res.error) { setFormError(res.error); setStep(2); return; }
+        if (res.delivery) {
+          setDeliveries((prev) => [res.delivery as unknown as DeliveryRecord, ...prev]);
+          setWizardOpen(false);
+          toast.success("Delivery recorded successfully!");
+        }
+      } else {
+        const res = await createMultipleDeliveryRecords(fd);
+        setSubmitting(false);
+        if ("error" in res && res.error) { setFormError(res.error); setStep(2); return; }
+        if (res.deliveries && res.deliveries.length > 0) {
+          setDeliveries((prev) => [
+            ...(res.deliveries as unknown as DeliveryRecord[]),
+            ...prev,
+          ]);
+          setWizardOpen(false);
+          toast.success(`${res.deliveries.length} customer deliveries recorded!`);
+        }
       }
     });
   }
@@ -2710,9 +2984,14 @@ export function MyDeliveriesClient({
             <>
               <Step1FindCustomer
                 customers={customers}
-                selected={selectedCustomer}
-                onSelect={(c) => {
-                  setSelectedCustomer(c);
+                selectedCustomers={selectedCustomers}
+                onChangeSelected={(next) => {
+                  setSelectedCustomers(next);
+                  setFormError("");
+                }}
+                multiSelectMode={multiSelectMode}
+                onChangeMultiMode={(multi) => {
+                  setMultiSelectMode(multi);
                   setFormError("");
                 }}
               />
@@ -2741,17 +3020,17 @@ export function MyDeliveriesClient({
                 <button
                   type="button"
                   onClick={goStep2}
-                  disabled={!selectedCustomer}
+                  disabled={selectedCustomers.length === 0}
                   className="flex-2 flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg text-[13px] font-medium text-white disabled:opacity-40 transition-opacity"
                   style={{ background: "#2563EB", flex: 2 }}
                 >
-                  Next: Delivery Details <ChevronRight className="w-4 h-4" />
+                  Next: Delivery Details{selectedCustomers.length > 1 ? ` (${selectedCustomers.length})` : ""} <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </>
           )}
 
-          {step === 2 && selectedCustomer && (
+          {step === 2 && selectedCustomers.length > 0 && (
             <>
               {/* Location status — optional, non-blocking */}
               <div className="mb-3">
@@ -2763,7 +3042,7 @@ export function MyDeliveriesClient({
                 />
               </div>
               <Step2DeliveryDetails
-                customer={selectedCustomer}
+                customers={selectedCustomers}
                 products={availableProducts}
                 form={form}
                 onChange={(f) => setForm((prev) => ({ ...prev, ...f }))}
@@ -2773,7 +3052,9 @@ export function MyDeliveriesClient({
                 onUploadPhoto={uploadProofPhoto}
                 location={location}
                 hasVehicleLoadedProducts={hasVehicleLoadedProducts}
+                hasAssignedProducts={hasAssignedProducts}
                 loadedCountMap={loadedProductMap}
+                assignedCountMap={assignedProductMap}
               />
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={() => { setStep(1); setFormError(""); }}
@@ -2784,13 +3065,13 @@ export function MyDeliveriesClient({
                 <button type="button" onClick={goStep3}
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[13px] font-medium text-white"
                   style={{ background: "#2563EB" }}>
-                  Review Delivery <ChevronRight className="w-4 h-4" />
+                  Review Delivery{selectedCustomers.length > 1 ? ` (${selectedCustomers.length})` : ""} <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </>
           )}
 
-          {step === 3 && selectedCustomer && (
+          {step === 3 && selectedCustomers.length > 0 && (
             <>
               {/* Location status on review — optional */}
               <div className="mb-3">
@@ -2802,7 +3083,7 @@ export function MyDeliveriesClient({
                 />
               </div>
               <Step3Review
-                customer={selectedCustomer}
+                customers={selectedCustomers}
                 form={form}
                 product={selectedProduct}
                 proofPhotos={proofPhotos}
@@ -2835,7 +3116,10 @@ export function MyDeliveriesClient({
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="w-4 h-4" /> Confirm Delivery
+                      <CheckCircle2 className="w-4 h-4" />{" "}
+                      {selectedCustomers.length > 1
+                        ? `Confirm ${selectedCustomers.length} Deliveries`
+                        : "Confirm Delivery"}
                     </>
                   )}
                 </button>

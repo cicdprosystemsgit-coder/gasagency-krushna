@@ -25,12 +25,21 @@ export async function createProduct(formData: FormData): Promise<{ product?: Pro
   const rawGst = formData.get("gstRate");
   const gstRate = rawGst !== null && rawGst !== "" ? Math.max(0, Number(rawGst)) : 5;
 
+  const unitCostVal = Number(formData.get("unitCost")) || 0;
+  const saleRateVal = Number(formData.get("saleRate")) || 0;
+  const rawMargin = formData.get("margin");
+  const computedMargin = Math.round((saleRateVal - unitCostVal) * 100) / 100;
+  const marginVal =
+    rawMargin !== null && rawMargin !== "" && Number(rawMargin) !== 0
+      ? Number(rawMargin)
+      : computedMargin;
+
   const product = await prisma.product.create({
     data: {
       name,
-      unitCost: Number(formData.get("unitCost")) || 0,
-      saleRate: Number(formData.get("saleRate")) || 0,
-      margin: Number(formData.get("margin")) || 0,
+      unitCost: unitCostVal,
+      saleRate: saleRateVal,
+      margin: marginVal,
       isCylinder,
       hsnCode,
       gstRate,
@@ -56,7 +65,12 @@ export async function updateProduct(formData: FormData): Promise<{ product?: Pro
   const gstRate = rawGst !== null && rawGst !== "" ? Math.max(0, Number(rawGst)) : 5;
   const unitCost = Number(formData.get("unitCost")) || 0;
   const saleRate = Number(formData.get("saleRate")) || 0;
-  const margin = Number(formData.get("margin")) || 0;
+  const rawMargin = formData.get("margin");
+  const computedMargin = Math.round((saleRate - unitCost) * 100) / 100;
+  const margin =
+    rawMargin !== null && rawMargin !== "" && Number(rawMargin) !== 0
+      ? Number(rawMargin)
+      : computedMargin;
   const changeNote = (formData.get("changeNote") as string)?.trim() || null;
 
   try {

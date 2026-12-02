@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { type VehicleAgencyAsset } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
 import { buildExcelWorkbookBase64, type ExcelSheetSpec } from "@/lib/excel-builder";
+import { computeProfitSummary } from "@/lib/profit-accounting";
 
 export async function getFinancialSummary(fromStr: string, toStr: string) {
   const session = await getSession();
@@ -17,9 +18,10 @@ export async function getFinancialSummary(fromStr: string, toStr: string) {
 
   // Parallel fetch of database metrics
   const [
-    deliveriesSum,
-    commercialSum,
-    officeSum,
+    deliveries,
+    commercialSales,
+    officeTxns,
+    productsCatalog,
     companyPaymentSum,
     expenseSum,
     salaryDrawingSum,
@@ -28,17 +30,44 @@ export async function getFinancialSummary(fromStr: string, toStr: string) {
     latestClosing,
     activeAssetsSum,
   ] = await Promise.all([
-    prisma.deliveryRecord.aggregate({
+    prisma.deliveryRecord.findMany({
       where: { agencyId, date: { gte: from, lte: to } },
-      _sum: { cashCollected: true },
+      select: {
+        date: true,
+        productId: true,
+        productName: true,
+        deliveredQty: true,
+        cashCollected: true,
+        creditAmount: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
     }),
-    prisma.commercialSale.aggregate({
+    prisma.commercialSale.findMany({
       where: { agencyId, date: { gte: from, lte: to } },
-      _sum: { amount: true },
+      select: {
+        date: true,
+        productId: true,
+        qty: true,
+        rate: true,
+        amount: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
     }),
-    prisma.officeTransaction.aggregate({
+    prisma.officeTransaction.findMany({
       where: { agencyId, date: { gte: from, lte: to } },
-      _sum: { amount: true },
+      select: {
+        date: true,
+        type: true,
+        inventoryId: true,
+        productName: true,
+        qty: true,
+        unitRate: true,
+        amount: true,
+      },
+    }),
+    prisma.product.findMany({
+      where: { agencyId, isActive: true, isDeleted: false },
+      select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true },
     }),
     prisma.companyPayment.aggregate({
       where: { agencyId, date: { gte: from, lte: to } },
@@ -71,14 +100,22 @@ export async function getFinancialSummary(fromStr: string, toStr: string) {
     }),
   ]);
 
-  // Compute values
-  const domesticRevenue = deliveriesSum._sum.cashCollected || 0;
-  const commercialRevenue = commercialSum._sum.amount || 0;
-  const officeRevenue = officeSum._sum.amount || 0;
-  const totalRevenue = domesticRevenue + commercialRevenue + officeRevenue;
+  const profitSummary = computeProfitSummary({
+    products: productsCatalog,
+    deliveries,
+    commercialSales,
+    officeTransactions: officeTxns,
+  });
 
-  const totalCOGS = companyPaymentSum._sum.amount || 0;
-  const grossProfit = totalRevenue - totalCOGS;
+  // Compute values (Selling Total - Qty × Product Unit Cost across all products)
+  const domesticRevenue = Math.round(profitSummary.domesticRevenue);
+  const commercialRevenue = Math.round(profitSummary.commercialRevenue);
+  const officeRevenue = Math.round(profitSummary.officeRevenue);
+  const totalRevenue = Math.round(profitSummary.totalRevenue);
+
+  const totalCOGS = Math.round(profitSummary.totalCost);
+  const supplierPurchases = companyPaymentSum._sum.amount || 0;
+  const grossProfit = Math.round(profitSummary.grossProfit);
 
   const operationalExpenses = expenseSum._sum.amount || 0;
   const payrollExpenses = salaryDrawingSum._sum.amount || 0;
@@ -118,6 +155,7 @@ export async function getFinancialSummary(fromStr: string, toStr: string) {
       officeRevenue,
       totalRevenue,
       totalCOGS,
+      supplierPurchases,
       grossProfit,
       operationalExpenses,
       payrollExpenses,
@@ -141,64 +179,88 @@ export async function getRevenueAndCOGSBreakdown(months = 6) {
   since.setDate(1);
   since.setHours(0, 0, 0, 0);
 
-  const [deliveries, commercial, office, companyPayments] = await Promise.all([
+  const [deliveries, commercial, office, productsCatalog] = await Promise.all([
     prisma.deliveryRecord.findMany({
       where: { agencyId, date: { gte: since } },
-      select: { date: true, cashCollected: true },
+      select: {
+        date: true,
+        productId: true,
+        productName: true,
+        deliveredQty: true,
+        cashCollected: true,
+        creditAmount: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
     }),
     prisma.commercialSale.findMany({
       where: { agencyId, date: { gte: since } },
-      select: { date: true, amount: true },
+      select: {
+        date: true,
+        productId: true,
+        qty: true,
+        rate: true,
+        amount: true,
+        product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+      },
     }),
     prisma.officeTransaction.findMany({
       where: { agencyId, date: { gte: since } },
-      select: { date: true, amount: true },
+      select: {
+        date: true,
+        type: true,
+        inventoryId: true,
+        productName: true,
+        qty: true,
+        unitRate: true,
+        amount: true,
+      },
     }),
-    prisma.companyPayment.findMany({
-      where: { agencyId, date: { gte: since } },
-      select: { date: true, amount: true },
+    prisma.product.findMany({
+      where: { agencyId, isActive: true, isDeleted: false },
+      select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true },
     }),
   ]);
 
-  // Group by YYYY-MM
-  const map = new Map<string, { domestic: number; commercial: number; office: number; cogs: number }>();
+  const profitResult = computeProfitSummary({
+    products: productsCatalog,
+    deliveries,
+    commercialSales: commercial,
+    officeTransactions: office,
+  });
+
+  const data: Array<{
+    month: string;
+    label: string;
+    domestic: number;
+    commercial: number;
+    office: number;
+    cogs: number;
+    revenue: number;
+    netProfit: number;
+  }> = [];
+
   for (let i = 0; i < months; i++) {
     const d = new Date();
     d.setMonth(d.getMonth() - (months - 1 - i));
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    map.set(key, { domestic: 0, commercial: 0, office: 0, cogs: 0 });
-  }
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const vals = profitResult.byMonth.get(month);
+    const domestic = vals?.domesticRevenue ?? 0;
+    const commercialAmt = vals?.commercialRevenue ?? 0;
+    const officeAmt = vals?.officeRevenue ?? 0;
+    const totalRevenue = vals?.totalRevenue ?? 0;
+    const cogs = vals?.totalCost ?? 0;
 
-  deliveries.forEach((d) => {
-    const key = `${d.date.getFullYear()}-${String(d.date.getMonth() + 1).padStart(2, "0")}`;
-    if (map.has(key)) map.get(key)!.domestic += d.cashCollected;
-  });
-  commercial.forEach((c) => {
-    const key = `${c.date.getFullYear()}-${String(c.date.getMonth() + 1).padStart(2, "0")}`;
-    if (map.has(key)) map.get(key)!.commercial += c.amount;
-  });
-  office.forEach((o) => {
-    const key = `${o.date.getFullYear()}-${String(o.date.getMonth() + 1).padStart(2, "0")}`;
-    if (map.has(key)) map.get(key)!.office += o.amount;
-  });
-  companyPayments.forEach((p) => {
-    const key = `${p.date.getFullYear()}-${String(p.date.getMonth() + 1).padStart(2, "0")}`;
-    if (map.has(key)) map.get(key)!.cogs += p.amount;
-  });
-
-  const data = Array.from(map.entries()).map(([month, vals]) => {
-    const totalRevenue = vals.domestic + vals.commercial + vals.office;
-    return {
+    data.push({
       month,
       label: new Date(month + "-01").toLocaleString("en-IN", { month: "short", year: "2-digit" }),
-      domestic: Math.round(vals.domestic),
-      commercial: Math.round(vals.commercial),
-      office: Math.round(vals.office),
-      cogs: Math.round(vals.cogs),
+      domestic: Math.round(domestic),
+      commercial: Math.round(commercialAmt),
+      office: Math.round(officeAmt),
+      cogs: Math.round(cogs),
       revenue: Math.round(totalRevenue),
-      netProfit: Math.round(totalRevenue - vals.cogs),
-    };
-  });
+      netProfit: Math.round(totalRevenue - cogs),
+    });
+  }
 
   return { data };
 }

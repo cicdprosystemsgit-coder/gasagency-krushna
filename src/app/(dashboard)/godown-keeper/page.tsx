@@ -16,6 +16,8 @@ import { PunchWidget } from "@/components/ui/PunchWidget";
 import { ActivityFeedPanel } from "@/components/godown-keeper/ActivityFeedPanel";
 import { getAgencyLiveStockSummary } from "@/lib/stock-accounting";
 
+export const dynamic = "force-dynamic";
+
 export default async function GodownKeeperDashboard() {
   const session = await getSession();
   if (!session || session.role !== "GODOWN_KEEPER" || !session.agencyId) redirect("/login");
@@ -96,7 +98,7 @@ export default async function GodownKeeperDashboard() {
           where: { agencyId, isDeleted: false, status: "PENDING" }
         })
       : Promise.resolve(0),
-    getAgencyLiveStockSummary(agencyId),
+    getAgencyLiveStockSummary(agencyId, todayEnd),
   ]);
 
   const allDeliveryLoads = approvedDeliveryLoads || [];

@@ -565,7 +565,7 @@ export function AssetsManagementClient({
                   </div>
                   <div className="space-y-1.5 pl-3 border-l border-slate-100">
                     <div className="flex justify-between text-xs text-slate-500">
-                      <span>Oil Co. Stock Purchases</span>
+                      <span>Unit Cost of Sold Products</span>
                       <span>{formatCurrency(summary.totalCOGS)}</span>
                     </div>
                   </div>

@@ -39,6 +39,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     myAttendance: ["create", "read", "update", "delete"],
     gstInvoices: ["create", "read", "update", "delete"],
     dailyClosings: ["create", "read", "update", "delete"],
+    cylinderClosings: ["create", "read", "update", "delete"],
     branches: ["create", "read", "update", "delete"],
     staff: ["create", "read", "update", "delete"],
     approvals: ["create", "read", "update", "delete"],
@@ -84,6 +85,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     myAttendance: ["create", "read"],
     gstInvoices: ["create", "read", "update"],
     dailyClosings: ["create", "read", "update"],
+    cylinderClosings: ["create", "read", "update"],
     branches: ["read"],
     staff: ["read"],
     approvals: ["create", "read", "update"],
@@ -103,6 +105,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   GODOWN_KEEPER: {
     inventory: ["read", "update"],
     godown: ["create", "read", "update"],
+    cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
     vehicles: ["create", "read", "update"],
     deliveries: ["create", "read", "update"],
@@ -161,6 +164,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   },
   DELIVERY_BOY: {
     deliveries: ["read", "update"],
+    cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read"],
     deliveryPlan: ["read"],
     deliveryLedger: ["create", "read", "update"],

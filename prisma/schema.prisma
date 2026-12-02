@@ -244,6 +244,9 @@ model Agency {
 
   // Security Credential Change Requests
   securityRequests        SecurityChangeRequest[]
+
+  // Cylinder Closings (Delivery Boy -> Godown Keeper -> Admin/Manager)
+  cylinderClosings        CylinderClosing[]
 }
 
 model User {
@@ -358,6 +361,11 @@ model User {
 
   // FCM Push Notifications
   fcmTokens                UserFcmToken[]
+
+  // Cylinder Closings
+  deliveryBoyCylinderClosings CylinderClosing[] @relation("CC_DeliveryBoy")
+  godownCylinderClosings      CylinderClosing[] @relation("CC_GodownKeeper")
+  confirmedCylinderClosings   CylinderClosing[] @relation("CC_ConfirmedBy")
 }
 
 model Product {
@@ -391,6 +399,7 @@ model Product {
   godownInventory    GodownInventory[]
   companyPayments    CompanyPayment[]
   updateHistory      ProductUpdateHistory[]
+  cylinderClosingItems CylinderClosingItem[]
 }
 
 /// Records every product field change with old → new values and a full pricing snapshot
@@ -886,6 +895,7 @@ model DeliveryVehicle {
   updatedAt        DateTime        @updatedAt
 
   tripLogs         VehicleTripLog[]
+  cylinderClosings CylinderClosing[]
 }
 
 /// Daily trip log for internal delivery vehicle — recorded by godown keeper when vehicle goes out/returns
@@ -1950,4 +1960,120 @@ model SecurityChangeRequest {
   @@index([userId, status])
   @@index([agencyId, status])
 }
+
+// ── Multi-Tier Cylinder Closing Workflow (Delivery Boy -> Godown Keeper -> Admin/Manager) ──
+
+enum CylinderClosingStatus {
+  PENDING
+  SUBMITTED_TO_GODOWN
+  VERIFIED_BY_GODOWN
+  CONFIRMED
+}
+
+enum CylinderFlowType {
+  NORMAL
+  UNSOLD_FILLED_RETURN
+  NO_EMPTY_NC
+  EXTRA_EMPTY_RECOVERY
+  DAMAGED_LEAKAGE
+  SWAPPED_PRODUCT
+  SHORTAGE_MISSING
+}
+
+model CylinderClosing {
+  id                  String                @id @default(cuid())
+  date                DateTime
+  dateKey             String                // YYYY-MM-DD for unique lookup per delivery boy
+  agencyId            String
+  agency              Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  deliveryBoyId       String
+  deliveryBoy         User                  @relation("CC_DeliveryBoy", fields: [deliveryBoyId], references: [id])
+  vehicleId           String?
+  vehicle             DeliveryVehicle?      @relation(fields: [vehicleId], references: [id])
+  tripLogIds          Json                  @default("[]") // Linked VehicleTripLog IDs for that date
+
+  // Aggregated totals
+  totalLoaded         Int                   @default(0)
+  totalDelivered      Int                   @default(0)
+  totalPending        Int                   @default(0)
+  totalFilledReturned Int                   @default(0)
+  totalEmptyReturned  Int                   @default(0)
+  totalDamaged        Int                   @default(0)
+  filledVariance      Int                   @default(0)
+  emptyVariance       Int                   @default(0)
+
+  // Workflow state & actors
+  status              CylinderClosingStatus @default(SUBMITTED_TO_GODOWN)
+  deliveryBoyNotes    String?
+  submittedAt         DateTime?
+
+  godownKeeperId      String?
+  godownKeeper        User?                 @relation("CC_GodownKeeper", fields: [godownKeeperId], references: [id])
+  godownNotes         String?
+  godownVerifiedAt    DateTime?
+
+  confirmedById       String?
+  confirmedBy         User?                 @relation("CC_ConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedByRole     String?
+  adminManagerNotes   String?
+  confirmedAt         DateTime?
+
+  lastEditedById      String?
+  lastEditedByRole    String?
+  lastEditedAt        DateTime?
+  syncedToTripLogs    Boolean               @default(false)
+
+  items               CylinderClosingItem[]
+
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@unique([agencyId, deliveryBoyId, dateKey])
+  @@index([agencyId, dateKey])
+  @@index([agencyId, status])
+  @@index([deliveryBoyId])
+}
+
+model CylinderClosingItem {
+  id                  String           @id @default(cuid())
+  closingId           String
+  closing             CylinderClosing  @relation(fields: [closingId], references: [id], onDelete: Cascade)
+  productId           String
+  product             Product          @relation(fields: [productId], references: [id])
+  productName         String
+
+  // Auto-fetched baseline quantities from VehicleTripLog & DeliveryRecord
+  loadedQty           Int              @default(0)
+  deliveredQty        Int              @default(0)
+  pendingQty          Int              @default(0)
+  expectedEmptyQty    Int              @default(0)
+
+  // Delivery Boy submission
+  filledReturnQty     Int              @default(0)
+  emptyReturnQty      Int              @default(0)
+  damagedQty          Int              @default(0)
+  flowType            CylinderFlowType @default(NORMAL)
+  itemNotes           String?
+
+  // Godown Keeper verification & edits
+  verifiedFilledQty   Int              @default(0)
+  verifiedEmptyQty    Int              @default(0)
+  verifiedDamagedQty  Int              @default(0)
+  isVerifiedByGodown  Boolean          @default(false)
+  verifiedById        String?
+  verifiedAt          DateTime?
+  godownItemNotes     String?
+
+  // Final confirmed numbers (editable by Admin / Manager)
+  finalFilledQty      Int              @default(0)
+  finalEmptyQty       Int              @default(0)
+  finalDamagedQty     Int              @default(0)
+
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([closingId])
+  @@index([productId])
+}
+
 

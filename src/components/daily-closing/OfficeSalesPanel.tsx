@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, User, DollarSign, AlertCircle, FileText, CheckCircle, Receipt } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { OnlinePaymentBreakdownCard } from "./OnlinePaymentBreakdownCard";
+import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
 
 export interface OfficeTransactionItem {
   type: string;
@@ -23,6 +25,7 @@ export interface OfficeEmployeeClosingData {
   udhariAmount: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   kmBasedExtra: number;
   expectedTotal: number;
   actualCashGiven: number;
@@ -275,6 +278,15 @@ export function OfficeSalesPanel({
               </div>
             </div>
           </div>
+
+          {/* Online Payment Types Breakdown */}
+          {(employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
+            <OnlinePaymentBreakdownCard
+              items={employee.onlineBreakdown}
+              totalOnlineAmount={employee.onlineAmount}
+              title="Office Counter Online Payment Breakdown"
+            />
+          )}
 
           {/* Notes */}
           <div className="border-t border-slate-100 pt-4">

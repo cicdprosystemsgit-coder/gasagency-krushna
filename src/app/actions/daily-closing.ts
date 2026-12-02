@@ -3,6 +3,16 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import {
+  accumulateOnlineMode,
+  accumulateDeliveryToProductMap,
+  buildPartialModeHintMap,
+  extractOnlineFromOfficeTx,
+  mapToSortedBreakdown,
+  resolveDeliveryPayment,
+  type CylinderBreakdownItemData,
+  type OnlinePaymentBreakdownItem,
+} from "@/lib/daily-closing-helpers";
 
 export async function getDeliveryBoysForDate(dateStr: string) {
   const session = await getSession();
@@ -33,6 +43,8 @@ export async function getDeliveryBoysForDate(dateStr: string) {
     },
   });
 
+  const partialHints = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
+
   // Group by delivery boy
   const grouped: Record<string, {
     deliveryBoy: { id: string; name: string };
@@ -41,16 +53,9 @@ export async function getDeliveryBoysForDate(dateStr: string) {
     returnedQty: number;
     cashCollected: number;
     onlineAmount: number;
+    onlineBreakdownMap: Map<string, { count: number; amount: number }>;
     udhariAmount: number;
-    products: Record<string, {
-      productId: string;
-      productName: string;
-      soldQty: number;
-      baseRate: number;
-      kmRate: number;
-      kmExtra: number;
-      totalAmt: number;
-    }>;
+    products: Record<string, CylinderBreakdownItemData>;
   }> = {};
 
   for (const d of deliveries) {
@@ -64,6 +69,7 @@ export async function getDeliveryBoysForDate(dateStr: string) {
         returnedQty: 0,
         cashCollected: 0,
         onlineAmount: 0,
+        onlineBreakdownMap: new Map(),
         udhariAmount: 0,
         products: {},
       };
@@ -74,53 +80,13 @@ export async function getDeliveryBoysForDate(dateStr: string) {
     group.pendingQty += d.pendingQty;
     group.returnedQty += d.returnedQty;
 
-    const isCash = d.paymentMode === "CASH";
-    const isCredit = d.paymentMode === "CREDIT";
-    const isPartial = d.paymentMode === "PARTIAL";
+    const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHints.get(d.id) });
 
-    let cashVal = 0;
-    let onlineVal = 0;
-    let creditVal = 0;
-
-    if (isCash) {
-      cashVal = d.cashCollected;
-    } else if (isCredit) {
-      creditVal = d.creditAmount || 0;
-    } else if (isPartial) {
-      cashVal = d.cashCollected;
-      const isDom = d.customer.type === "DOMESTIC";
-      if (isDom) {
-        onlineVal = d.creditAmount || 0;
-      } else {
-        creditVal = d.creditAmount || 0;
-      }
-    } else {
-      onlineVal = d.cashCollected;
-    }
-
-    group.cashCollected += cashVal;
-    group.onlineAmount += onlineVal;
-    group.udhariAmount += creditVal;
-
-    const prodId = d.productId;
-    const totalAmtForDelivery = cashVal + onlineVal + creditVal;
-    const actualRate = d.deliveredQty > 0 ? Math.round((totalAmtForDelivery / d.deliveredQty) * 100) / 100 : d.product.saleRate;
-
-    const key = `${prodId}_${actualRate}`;
-    if (!group.products[key]) {
-      group.products[key] = {
-        productId: prodId,
-        productName: d.product.name,
-        soldQty: 0,
-        baseRate: actualRate,
-        kmRate: actualRate,
-        kmExtra: 0,
-        totalAmt: 0,
-      };
-    }
-    const pInfo = group.products[key];
-    pInfo.soldQty += d.deliveredQty;
-    pInfo.totalAmt += (d.deliveredQty * actualRate);
+    group.cashCollected += resolved.cashVal;
+    group.onlineAmount += resolved.onlineVal;
+    group.udhariAmount += resolved.creditVal;
+    accumulateOnlineMode(group.onlineBreakdownMap, resolved.onlineMode);
+    accumulateDeliveryToProductMap(group.products, d, resolved);
   }
 
   // Check if any boys already have closed entries for this date
@@ -151,10 +117,11 @@ export async function getDeliveryBoysForDate(dateStr: string) {
   const closedMap = new Map(closedEntries.map((e) => [e.deliveryBoyId, e]));
 
   // Convert products record to array
-  const result = Object.values(grouped).map((g) => {
+  const result = Object.values(grouped).map(({ onlineBreakdownMap, ...g }) => {
     const entry = closedMap.get(g.deliveryBoy.id);
     return {
       ...g,
+      onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
       products: Object.values(g.products),
       alreadyClosed: entry?.submissionStatus === "APPROVED",
       submissionStatus: entry?.submissionStatus || "PENDING",
@@ -210,6 +177,7 @@ export async function getOfficeStaffForDate(dateStr: string) {
     returnedQty: number;
     cashCollected: number;
     onlineAmount: number;
+    onlineBreakdownMap: Map<string, { count: number; amount: number }>;
     udhariAmount: number;
     kmBasedExtra: number;
     expectedTotal: number;
@@ -238,6 +206,7 @@ export async function getOfficeStaffForDate(dateStr: string) {
         returnedQty: 0,
         cashCollected: 0,
         onlineAmount: 0,
+        onlineBreakdownMap: new Map(),
         udhariAmount: 0,
         kmBasedExtra: 0,
         expectedTotal: 0,
@@ -260,6 +229,7 @@ export async function getOfficeStaffForDate(dateStr: string) {
       group.udhariAmount += t.amount;
     } else {
       group.onlineAmount += t.amount;
+      accumulateOnlineMode(group.onlineBreakdownMap, extractOnlineFromOfficeTx(t));
     }
 
     group.expectedTotal += t.amount;
@@ -290,8 +260,9 @@ export async function getOfficeStaffForDate(dateStr: string) {
   const closedStaffIds = new Set(closedEntries.map(e => e.deliveryBoyId));
 
   // Convert to array
-  const result = Object.values(grouped).map((g) => ({
+  const result = Object.values(grouped).map(({ onlineBreakdownMap, ...g }) => ({
     ...g,
+    onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
     alreadyClosed: closedStaffIds.has(g.deliveryBoyId),
   }));
 
@@ -891,75 +862,30 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
     },
   });
 
+  const partialHints = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
+
   let totalDelivered = 0;
   let pendingQty = 0;
   let returnedQty = 0;
   let cashCollected = 0;
   let onlineAmount = 0;
   let udhariAmount = 0;
+  const onlineBreakdownMap = new Map<string, { count: number; amount: number }>();
 
-  const productsMap: Record<string, {
-    productId: string;
-    productName: string;
-    soldQty: number;
-    baseRate: number;
-    kmRate: number;
-    kmExtra: number;
-    totalAmt: number;
-  }> = {};
+  const productsMap: Record<string, CylinderBreakdownItemData> = {};
 
   for (const d of deliveries) {
     totalDelivered += d.deliveredQty;
     pendingQty += d.pendingQty;
     returnedQty += d.returnedQty;
 
-    const isCash = d.paymentMode === "CASH";
-    const isCredit = d.paymentMode === "CREDIT";
-    const isPartial = d.paymentMode === "PARTIAL";
+    const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHints.get(d.id) });
 
-    let cashVal = 0;
-    let onlineVal = 0;
-    let creditVal = 0;
-
-    if (isCash) {
-      cashVal = d.cashCollected;
-    } else if (isCredit) {
-      creditVal = d.creditAmount || 0;
-    } else if (isPartial) {
-      cashVal = d.cashCollected;
-      const isDom = d.customer.type === "DOMESTIC";
-      if (isDom) {
-        onlineVal = d.creditAmount || 0;
-      } else {
-        creditVal = d.creditAmount || 0;
-      }
-    } else {
-      onlineVal = d.cashCollected;
-    }
-
-    cashCollected += cashVal;
-    onlineAmount += onlineVal;
-    udhariAmount += creditVal;
-
-    const prodId = d.productId;
-    const totalAmtForDelivery = cashVal + onlineVal + creditVal;
-    const actualRate = d.deliveredQty > 0 ? Math.round((totalAmtForDelivery / d.deliveredQty) * 100) / 100 : d.product.saleRate;
-    const key = `${prodId}_${actualRate}`;
-
-    if (!productsMap[key]) {
-      productsMap[key] = {
-        productId: prodId,
-        productName: d.product.name,
-        soldQty: 0,
-        baseRate: actualRate,
-        kmRate: actualRate,
-        kmExtra: 0,
-        totalAmt: 0,
-      };
-    }
-    const pInfo = productsMap[key];
-    pInfo.soldQty += d.deliveredQty;
-    pInfo.totalAmt += (d.deliveredQty * actualRate);
+    cashCollected += resolved.cashVal;
+    onlineAmount += resolved.onlineVal;
+    udhariAmount += resolved.creditVal;
+    accumulateOnlineMode(onlineBreakdownMap, resolved.onlineMode);
+    accumulateDeliveryToProductMap(productsMap, d, resolved);
   }
 
   const expectedTotal = cashCollected + onlineAmount + udhariAmount;
@@ -1006,6 +932,7 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
     returnedQty,
     cashCollected,
     onlineAmount,
+    onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
     udhariAmount,
     expectedTotal,
     expectedCash,
@@ -1062,64 +989,30 @@ export async function submitDeliveryBoyClosing(payload: {
     },
   });
 
+  const partialHintsSub = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
+
   let totalDelivered = 0;
   let pendingQty = 0;
   let computedReturned = 0;
   let cashCollected = 0;
   let onlineAmount = 0;
   let udhariAmount = 0;
+  const onlineBreakdownMap = new Map<string, { count: number; amount: number }>();
 
-  const productsMap: Record<string, any> = {};
+  const productsMap: Record<string, CylinderBreakdownItemData> = {};
 
   for (const d of deliveries) {
     totalDelivered += d.deliveredQty;
     pendingQty += d.pendingQty;
     computedReturned += d.returnedQty;
 
-    const isCash = d.paymentMode === "CASH";
-    const isCredit = d.paymentMode === "CREDIT";
-    const isPartial = d.paymentMode === "PARTIAL";
+    const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHintsSub.get(d.id) });
 
-    let cashVal = 0;
-    let onlineVal = 0;
-    let creditVal = 0;
-
-    if (isCash) {
-      cashVal = d.cashCollected;
-    } else if (isCredit) {
-      creditVal = d.creditAmount || 0;
-    } else if (isPartial) {
-      cashVal = d.cashCollected;
-      const isDom = d.customer.type === "DOMESTIC";
-      if (isDom) onlineVal = d.creditAmount || 0;
-      else creditVal = d.creditAmount || 0;
-    } else {
-      onlineVal = d.cashCollected;
-    }
-
-    cashCollected += cashVal;
-    onlineAmount += onlineVal;
-    udhariAmount += creditVal;
-
-    const prodId = d.productId;
-    const totalAmtForDelivery = cashVal + onlineVal + creditVal;
-    const actualRate = d.deliveredQty > 0 ? Math.round((totalAmtForDelivery / d.deliveredQty) * 100) / 100 : d.product.saleRate;
-    const key = `${prodId}_${actualRate}`;
-
-    if (!productsMap[key]) {
-      productsMap[key] = {
-        productId: prodId,
-        productName: d.product.name,
-        soldQty: 0,
-        baseRate: actualRate,
-        kmRate: actualRate,
-        kmExtra: 0,
-        totalAmt: 0,
-      };
-    }
-    const pInfo = productsMap[key];
-    pInfo.soldQty += d.deliveredQty;
-    pInfo.totalAmt += (d.deliveredQty * actualRate);
+    cashCollected += resolved.cashVal;
+    onlineAmount += resolved.onlineVal;
+    udhariAmount += resolved.creditVal;
+    accumulateOnlineMode(onlineBreakdownMap, resolved.onlineMode);
+    accumulateDeliveryToProductMap(productsMap, d, resolved);
   }
 
   const expectedTotal = cashCollected + onlineAmount + udhariAmount;
@@ -1158,7 +1051,7 @@ export async function submitDeliveryBoyClosing(payload: {
     });
 
     const empData = {
-      cylinderBreakdown: Object.values(productsMap),
+      cylinderBreakdown: Object.values(productsMap) as any,
       totalDelivered,
       pendingQty,
       returnedQty: returnedQty !== undefined ? Number(returnedQty) : computedReturned,

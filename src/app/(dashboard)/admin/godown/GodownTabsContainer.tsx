@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Warehouse, Truck, MapPin, Map, CheckCircle2, ClipboardCheck } from "lucide-react";
 import { GodownClient } from "./GodownClient";
 import { InternalVehiclesClient } from "./InternalVehiclesClient";
 import { DeliveryRequestsClient, GodownDeliveryRequest } from "../../godown-keeper/delivery-requests/DeliveryRequestsClient";
+import type { ReturnHandoffPayload } from "@/lib/cylinder-closing-helpers";
 
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
 import { CylinderLoader } from "@/components/ui/CylinderLoader";
@@ -56,12 +57,14 @@ interface Props {
     godownFilled: number;
     godownEmpty: number;
   }>;
+  pendingReturnClosings?: ReturnHandoffPayload[];
 }
 
 const EMPTY_RECORDS: any[] = [];
 const EMPTY_TRIP_LOGS: any[] = [];
 const EMPTY_DELIVERY_REQUESTS: GodownDeliveryRequest[] = [];
 const EMPTY_PRODUCTS: any[] = [];
+const EMPTY_RETURN_CLOSINGS: ReturnHandoffPayload[] = [];
 const EMPTY_LIVE_STOCKS: Array<{
   productId: string;
   productName: string;
@@ -90,8 +93,49 @@ export function GodownTabsContainer({
   products = EMPTY_PRODUCTS,
   stockMap = {},
   liveGodownStocks = EMPTY_LIVE_STOCKS,
+  pendingReturnClosings = EMPTY_RETURN_CLOSINGS,
 }: Props) {
   const [activeTab, setActiveTab] = useState<"supply" | "fleet" | "requests" | "live">("supply");
+
+  // Auto-switch to Internal Fleet tab when ?tab=fleet, return closing handoff, or loading request exists
+  useEffect(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const tabParam = searchParams.get("tab");
+      const returnClosingId = searchParams.get("returnClosingId");
+      if (returnClosingId) {
+        setActiveTab("fleet");
+        return;
+      }
+      if (tabParam === "fleet" || tabParam === "requests" || tabParam === "live" || tabParam === "supply") {
+        setActiveTab(tabParam);
+        if (tabParam === "fleet") return;
+      }
+      if (sessionStorage.getItem("pending_departure_handoff") || sessionStorage.getItem("pending_return_handoff")) {
+        setActiveTab("fleet");
+        return;
+      }
+    } catch {
+      // Ignore browser environment restrictions
+    }
+
+    const activeReqs = deliveryRequests.filter((r) => {
+      if (r.status !== "APPROVED" && r.status !== "PENDING") return false;
+      const reqDate = typeof r.date === "string" ? r.date.slice(0, 10) : new Date(r.date).toISOString().slice(0, 10);
+      return reqDate === selectedDate;
+    });
+    if (activeReqs.length === 0) return;
+    try {
+      const hasUndismissed = activeReqs.some(
+        (r) => sessionStorage.getItem(`dismissed_auto_dep_${r.id}`) !== "1"
+      );
+      if (hasUndismissed) {
+        setActiveTab("fleet");
+      }
+    } catch {
+      setActiveTab("fleet");
+    }
+  }, [deliveryRequests, selectedDate]);
 
   const pendingRequestsCount = deliveryRequests.filter((r) => r.status === "PENDING").length;
   const approvedRequestsCount = deliveryRequests.filter((r) => r.status === "APPROVED").length;
@@ -218,6 +262,7 @@ export function GodownTabsContainer({
               deliveryRequests={deliveryRequests}
               products={products.length > 0 ? products : cylinderTypes}
               stockMap={stockMap}
+              pendingReturnClosings={pendingReturnClosings}
             />
           </div>
         )}
@@ -235,6 +280,7 @@ export function GodownTabsContainer({
               products={products.length > 0 ? products : cylinderTypes}
               userId={userId}
               userRole={userRole}
+              onProceedToDeparture={() => setActiveTab("fleet")}
             />
           </div>
         )}

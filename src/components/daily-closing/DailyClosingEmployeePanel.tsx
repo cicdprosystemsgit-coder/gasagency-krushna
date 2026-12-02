@@ -4,6 +4,9 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, User, DollarSign, AlertCircle, FileText, CheckCircle } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { CashDenominationCounter, CashDenominationItem } from "./CashDenominationCounter";
+import { OnlinePaymentBreakdownCard } from "./OnlinePaymentBreakdownCard";
+import { PaymentModeBadge } from "./PaymentModeBadge";
+import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
 
 export interface CylinderBreakdownItem {
   productId: string;
@@ -13,6 +16,11 @@ export interface CylinderBreakdownItem {
   kmRate: number;
   kmExtra: number;
   totalAmt: number;
+  paymentMode?: string;
+  modeKey?: string;
+  cashAmt?: number;
+  onlineAmt?: number;
+  creditAmt?: number;
 }
 
 export interface EmployeeClosingData {
@@ -25,6 +33,7 @@ export interface EmployeeClosingData {
   udhariAmount: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   kmBasedExtra: number;
   expectedTotal: number;
   actualCashGiven: number;
@@ -51,10 +60,10 @@ export function DailyClosingEmployeePanel({
   const [isOpen, setIsOpen] = useState(true);
 
   // Recalculates expected totals and kmBasedExtra based on the current rates
-  const handleKmRateChange = (productId: string, baseRate: number, val: string) => {
+  const handleKmRateChange = (rowIndex: number, val: string) => {
     const numVal = parseFloat(val) || 0;
-    const updatedBreakdown = employee.cylinderBreakdown.map((item) => {
-      if (item.productId === productId && item.baseRate === baseRate) {
+    const updatedBreakdown = employee.cylinderBreakdown.map((item, idx) => {
+      if (idx === rowIndex) {
         const kmExtra = Math.max(0, numVal - item.baseRate) * item.soldQty;
         const totalAmt = numVal * item.soldQty;
         return {
@@ -80,10 +89,10 @@ export function DailyClosingEmployeePanel({
   };
 
   // Recalculates expected totals and totalDelivered when quantity sold is edited
-  const handleSoldQtyChange = (productId: string, baseRate: number, val: string) => {
+  const handleSoldQtyChange = (rowIndex: number, val: string) => {
     const numQty = parseInt(val) || 0;
-    const updatedBreakdown = employee.cylinderBreakdown.map((item) => {
-      if (item.productId === productId && item.baseRate === baseRate) {
+    const updatedBreakdown = employee.cylinderBreakdown.map((item, idx) => {
+      if (idx === rowIndex) {
         const effectiveRate = item.kmRate && item.kmRate > 0 ? item.kmRate : item.baseRate;
         const kmExtra = Math.max(0, effectiveRate - item.baseRate) * numQty;
         const totalAmt = effectiveRate * numQty;
@@ -154,7 +163,7 @@ export function DailyClosingEmployeePanel({
               )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Delivered: {employee.totalDelivered} | Cash: {formatCurrency(employee.cashCollected)} | Udhari: {formatCurrency(employee.udhariAmount)}
+              Delivered: {employee.totalDelivered} | Cash: {formatCurrency(employee.cashCollected)} | Online: {formatCurrency(employee.onlineAmount)} | Udhari: {formatCurrency(employee.udhariAmount)}
             </p>
           </div>
         </div>
@@ -203,12 +212,19 @@ export function DailyClosingEmployeePanel({
               {employee.cylinderBreakdown.length === 0 ? (
                 <div className="px-4 py-6 text-center text-slate-400 text-xs">No sales recorded for this date</div>
               ) : (
-                employee.cylinderBreakdown.map((item) => (
-                  <div key={`mob-dcep-${item.productId}_${item.baseRate}`} className="p-3 space-y-2 text-xs">
+                employee.cylinderBreakdown.map((item, idx) => (
+                  <div key={`mob-dcep-${item.productId}_${item.baseRate}_${item.modeKey || idx}`} className="p-3 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="space-y-1">
                         <p className="font-semibold text-slate-700 dark:text-zinc-100">{item.productName}</p>
                         <p className="text-[10px] text-slate-400">Base Rate: {formatCurrency(item.baseRate)}</p>
+                        <PaymentModeBadge
+                          paymentMode={item.paymentMode}
+                          modeKey={item.modeKey}
+                          cashAmt={item.cashAmt}
+                          onlineAmt={item.onlineAmt}
+                          creditAmt={item.creditAmt}
+                        />
                       </div>
                       <p className="font-black text-slate-800 dark:text-zinc-100">{formatCurrency(item.totalAmt)}</p>
                     </div>
@@ -222,7 +238,7 @@ export function DailyClosingEmployeePanel({
                             type="number"
                             min="0"
                             value={item.soldQty}
-                            onChange={(e) => handleSoldQtyChange(item.productId, item.baseRate, e.target.value)}
+                            onChange={(e) => handleSoldQtyChange(idx, e.target.value)}
                             className="w-full text-center px-1.5 py-1 border border-slate-200 rounded-lg font-bold text-slate-800 bg-slate-50/30"
                           />
                         )}
@@ -237,7 +253,7 @@ export function DailyClosingEmployeePanel({
                             min={item.baseRate}
                             step="0.01"
                             value={item.kmRate || ""}
-                            onChange={(e) => handleKmRateChange(item.productId, item.baseRate, e.target.value)}
+                            onChange={(e) => handleKmRateChange(idx, e.target.value)}
                             className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg font-bold text-slate-800 bg-slate-50/30"
                           />
                         )}
@@ -257,6 +273,7 @@ export function DailyClosingEmployeePanel({
                 <thead>
                   <tr className="bg-slate-50/50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
                     <th className="px-4 py-2.5">Cylinder Type</th>
+                    <th className="px-4 py-2.5">Payment Mode</th>
                     <th className="px-4 py-2.5 text-center w-24">Qty Sold</th>
                     <th className="px-4 py-2.5 text-right w-28">Base Rate (₹)</th>
                     <th className="px-4 py-2.5 text-right w-36">Km-based Rate (₹)</th>
@@ -267,16 +284,25 @@ export function DailyClosingEmployeePanel({
                 <tbody className="divide-y divide-slate-100">
                   {employee.cylinderBreakdown.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                      <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
                         No sales recorded for this date
                       </td>
                     </tr>
                   ) : (
-                    employee.cylinderBreakdown.map((item) => (
-                      <tr key={`${item.productId}_${item.baseRate}`} className="hover:bg-slate-50/20">
+                    employee.cylinderBreakdown.map((item, idx) => (
+                      <tr key={`${item.productId}_${item.baseRate}_${item.modeKey || idx}`} className="hover:bg-slate-50/20">
                         <td className="px-4 py-3 font-semibold text-slate-700">
                           {item.productName}
                           <span className="block text-[10px] text-slate-400 font-medium">Rate: {formatCurrency(item.baseRate)}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <PaymentModeBadge
+                            paymentMode={item.paymentMode}
+                            modeKey={item.modeKey}
+                            cashAmt={item.cashAmt}
+                            onlineAmt={item.onlineAmt}
+                            creditAmt={item.creditAmt}
+                          />
                         </td>
                         <td className="px-4 py-3 text-center">
                           {readOnly ? (
@@ -286,7 +312,7 @@ export function DailyClosingEmployeePanel({
                               type="number"
                               min="0"
                               value={item.soldQty}
-                              onChange={(e) => handleSoldQtyChange(item.productId, item.baseRate, e.target.value)}
+                              onChange={(e) => handleSoldQtyChange(idx, e.target.value)}
                               className="w-16 text-center px-1.5 py-1 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-800 bg-slate-50/30"
                             />
                           )}
@@ -301,7 +327,7 @@ export function DailyClosingEmployeePanel({
                               min={item.baseRate}
                               step="0.01"
                               value={item.kmRate || ""}
-                              onChange={(e) => handleKmRateChange(item.productId, item.baseRate, e.target.value)}
+                              onChange={(e) => handleKmRateChange(idx, e.target.value)}
                               className="w-24 text-right px-2.5 py-1 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-800 bg-slate-50/30"
                             />
                           )}
@@ -320,6 +346,7 @@ export function DailyClosingEmployeePanel({
                   <tfoot>
                     <tr className="bg-slate-50/30 font-bold text-slate-800 border-t border-slate-100">
                       <td className="px-4 py-2.5">Total Sales Value</td>
+                      <td />
                       <td className="px-4 py-2.5 text-center font-black">
                         {employee.cylinderBreakdown.reduce((sum, i) => sum + i.soldQty, 0)}
                       </td>
@@ -421,12 +448,21 @@ export function DailyClosingEmployeePanel({
             )}
           </div>
 
+          {/* Online Payment Types Breakdown */}
+          {(employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
+            <OnlinePaymentBreakdownCard
+              items={employee.onlineBreakdown}
+              totalOnlineAmount={employee.onlineAmount}
+              title="Online Payment Types Breakdown"
+            />
+          )}
+
           {/* Cash Denominations (Notes & Coins Count) */}
           <div className="border-t border-slate-100 pt-3">
             <CashDenominationCounter
               initialDenominations={employee.cashDenominations}
               readOnly={readOnly}
-              defaultExpanded={false}
+              defaultExpanded={readOnly && (employee.cashDenominations?.some((d) => (d.count || 0) > 0) ?? false)}
               onChange={(updatedDenoms, totalAmount) => {
                 onChange({
                   ...employee,

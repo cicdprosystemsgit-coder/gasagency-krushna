@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { computeProfitSummary } from "@/lib/profit-accounting";
 
 async function requireAdmin() {
   const session = await getSession();
@@ -34,54 +35,66 @@ export async function getTaxSummary(financialYear: string) {
     const fyStart = new Date(Date.UTC(startYear, 3, 1, 0, 0, 0, 0)); // April 1st
     const fyEnd = new Date(Date.UTC(endYear, 2, 31, 23, 59, 59, 999)); // March 31st
 
-    // 1. Total Agency Revenue
-    const deliveriesSum = await prisma.deliveryRecord.aggregate({
-      where: {
-        agencyId,
-        date: { gte: fyStart, lte: fyEnd },
-      },
-      _sum: {
-        cashCollected: true,
-        creditAmount: true,
-      },
+    // 1 & 2. Total Agency Revenue & Unit-Cost COGS across all products
+    const [products, deliveries, commercialSales, officeTxns, companyPaymentSum] = await Promise.all([
+      prisma.product.findMany({
+        where: { agencyId, isActive: true, isDeleted: false },
+        select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true },
+      }),
+      prisma.deliveryRecord.findMany({
+        where: { agencyId, date: { gte: fyStart, lte: fyEnd } },
+        select: {
+          date: true,
+          productId: true,
+          productName: true,
+          deliveredQty: true,
+          cashCollected: true,
+          creditAmount: true,
+          product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+        },
+      }),
+      prisma.commercialSale.findMany({
+        where: { agencyId, date: { gte: fyStart, lte: fyEnd } },
+        select: {
+          date: true,
+          productId: true,
+          qty: true,
+          rate: true,
+          amount: true,
+          product: { select: { id: true, name: true, unitCost: true, saleRate: true, isCylinder: true } },
+        },
+      }),
+      prisma.officeTransaction.findMany({
+        where: { agencyId, date: { gte: fyStart, lte: fyEnd } },
+        select: {
+          date: true,
+          type: true,
+          inventoryId: true,
+          productName: true,
+          qty: true,
+          unitRate: true,
+          amount: true,
+        },
+      }),
+      prisma.companyPayment.aggregate({
+        where: { agencyId, date: { gte: fyStart, lte: fyEnd } },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const profitSummary = computeProfitSummary({
+      products,
+      deliveries,
+      commercialSales,
+      officeTransactions: officeTxns,
     });
 
-    const commercialSum = await prisma.commercialSale.aggregate({
-      where: {
-        agencyId,
-        date: { gte: fyStart, lte: fyEnd },
-      },
-      _sum: {
-        amount: true,
-      },
-    });
-
-    const officeTxnSum = await prisma.officeTransaction.aggregate({
-      where: {
-        agencyId,
-        date: { gte: fyStart, lte: fyEnd },
-      },
-      _sum: {
-        amount: true,
-      },
-    });
-
-    const revenueDeliveries = (deliveriesSum._sum.cashCollected || 0) + (deliveriesSum._sum.creditAmount || 0);
-    const revenueCommercial = commercialSum._sum.amount || 0;
-    const revenueOffice = officeTxnSum._sum.amount || 0;
-    const totalRevenue = revenueDeliveries + revenueCommercial + revenueOffice;
-
-    // 2. Cost of Cylinder Stock
-    const cogsSum = await prisma.companyPayment.aggregate({
-      where: {
-        agencyId,
-        date: { gte: fyStart, lte: fyEnd },
-      },
-      _sum: {
-        amount: true,
-      },
-    });
-    const totalCogs = cogsSum._sum.amount || 0;
+    const revenueDeliveries = Math.round(profitSummary.domesticRevenue);
+    const revenueCommercial = Math.round(profitSummary.commercialRevenue);
+    const revenueOffice = Math.round(profitSummary.officeRevenue);
+    const totalRevenue = Math.round(profitSummary.totalRevenue);
+    const totalCogs = Math.round(profitSummary.totalCost);
+    const totalCompanyPayments = companyPaymentSum._sum.amount || 0;
 
     // 3. Staff Salaries & Bonuses
     const salariesSum = await prisma.salaryDrawing.aggregate({
@@ -248,6 +261,7 @@ export async function getTaxSummary(financialYear: string) {
         revenueOffice,
         totalRevenue,
         totalCogs,
+        totalCompanyPayments,
         grossProfit,
         grossMargin: totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0,
         totalSalaries,

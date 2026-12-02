@@ -18,6 +18,8 @@ import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { DailyClosingEmployeePanel, EmployeeClosingData } from "@/components/daily-closing/DailyClosingEmployeePanel";
 import { OfficeSalesPanel, OfficeEmployeeClosingData } from "@/components/daily-closing/OfficeSalesPanel";
 import { CashDenominationCounter, CashDenominationItem } from "@/components/daily-closing/CashDenominationCounter";
+import { OnlinePaymentBreakdownCard } from "@/components/daily-closing/OnlinePaymentBreakdownCard";
+import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
 
 interface ClosingEmployee {
   id: string;
@@ -28,6 +30,7 @@ interface ClosingEmployee {
   udhariAmount: number;
   cashCollected: number;
   onlineAmount: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   kmBasedExtra: number;
   expectedTotal: number;
   actualCashGiven: number;
@@ -44,6 +47,7 @@ interface Closing {
   totalDeliveries: number;
   totalCashCollected: number;
   totalOnlinePayment: number;
+  onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
   totalUdhari: number;
   totalCollection: number;
   pendingDeliveries: number;
@@ -113,6 +117,11 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           kmRate: p.kmRate,
           kmExtra: p.kmExtra,
           totalAmt: p.totalAmt,
+          paymentMode: p.paymentMode,
+          modeKey: p.modeKey,
+          cashAmt: p.cashAmt,
+          onlineAmt: p.onlineAmt,
+          creditAmt: p.creditAmt,
         })),
         totalDelivered: db.totalDelivered,
         pendingQty: db.pendingQty,
@@ -120,6 +129,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
         udhariAmount: db.udhariAmount,
         cashCollected: db.cashCollected,
         onlineAmount: db.onlineAmount,
+        onlineBreakdown: db.onlineBreakdown || [],
         kmBasedExtra: 0,
         expectedTotal: db.cashCollected + db.onlineAmount + db.udhariAmount,
         actualCashGiven: 0,
@@ -140,6 +150,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           udhariAmount: db.udhariAmount,
           cashCollected: db.cashCollected,
           onlineAmount: db.onlineAmount,
+          onlineBreakdown: db.onlineBreakdown || [],
           kmBasedExtra: 0,
           expectedTotal: db.expectedTotal,
           actualCashGiven: 0,
@@ -246,6 +257,11 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             kmRate: p.kmRate,
             kmExtra: p.kmExtra,
             totalAmt: p.totalAmt,
+            paymentMode: p.paymentMode,
+            modeKey: p.modeKey,
+            cashAmt: p.cashAmt,
+            onlineAmt: p.onlineAmt,
+            creditAmt: p.creditAmt,
           })),
           totalDelivered: db.totalDelivered,
           pendingQty: db.pendingQty,
@@ -253,6 +269,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           udhariAmount: db.udhariAmount,
           cashCollected: db.cashCollected,
           onlineAmount: db.onlineAmount,
+          onlineBreakdown: db.onlineBreakdown || [],
           kmBasedExtra: 0,
           expectedTotal: db.cashCollected + db.onlineAmount + db.udhariAmount,
           actualCashGiven: 0,
@@ -273,6 +290,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           udhariAmount: db.udhariAmount,
           cashCollected: db.cashCollected,
           onlineAmount: db.onlineAmount,
+          onlineBreakdown: db.onlineBreakdown || [],
           kmBasedExtra: 0,
           expectedTotal: db.expectedTotal,
           actualCashGiven: 0,
@@ -337,6 +355,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
       udhariAmount: ec.udhariAmount,
       cashCollected: ec.cashCollected,
       onlineAmount: ec.onlineAmount,
+      onlineBreakdown: ec.onlineBreakdown || [],
       kmBasedExtra: ec.kmBasedExtra,
       expectedTotal: ec.expectedTotal,
       actualCashGiven: ec.actualCashGiven,
@@ -793,6 +812,15 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                       </div>
                     )}
 
+                    {/* Online Payment Types Breakdown */}
+                    {(emp.onlineAmount > 0 || (emp.onlineBreakdown && emp.onlineBreakdown.length > 0)) && (
+                      <OnlinePaymentBreakdownCard
+                        items={emp.onlineBreakdown}
+                        totalOnlineAmount={emp.onlineAmount}
+                        title="Online Payment Types Breakdown"
+                      />
+                    )}
+
                     {/* Cash Denominations Counter (Notes & Coins Count) */}
                     <div>
                       <CashDenominationCounter
@@ -914,6 +942,15 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
               </div>
             </div>
 
+            {/* Combined Online Payment Breakdown */}
+            {(detailClosing.totalOnlinePayment > 0 || (detailClosing.onlineBreakdown && detailClosing.onlineBreakdown.length > 0)) && (
+              <OnlinePaymentBreakdownCard
+                items={detailClosing.onlineBreakdown}
+                totalOnlineAmount={detailClosing.totalOnlinePayment}
+                title="Combined Online Payment Types Breakdown"
+              />
+            )}
+
             {/* Verification status and notes */}
             <div className="flex items-center justify-between p-4 bg-blue-50/40 border border-blue-100/50 rounded-2xl">
               <div>
@@ -979,6 +1016,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                           udhariAmount: emp.udhariAmount,
                           cashCollected: emp.cashCollected,
                           onlineAmount: emp.onlineAmount,
+                          onlineBreakdown: emp.onlineBreakdown || [],
                           kmBasedExtra: emp.kmBasedExtra,
                           expectedTotal: emp.expectedTotal,
                           actualCashGiven: emp.actualCashGiven,
@@ -1002,6 +1040,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                           udhariAmount: emp.udhariAmount,
                           cashCollected: emp.cashCollected,
                           onlineAmount: emp.onlineAmount,
+                          onlineBreakdown: emp.onlineBreakdown || [],
                           kmBasedExtra: emp.kmBasedExtra,
                           expectedTotal: emp.expectedTotal,
                           actualCashGiven: emp.actualCashGiven,

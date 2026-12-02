@@ -10,6 +10,11 @@ import {
   resolveProductId,
   sortCatalogProducts,
 } from "@/lib/stock-accounting";
+import {
+  computeProfitSummary,
+  toLocalDateKey,
+  type ProductProfitBreakdownRow,
+} from "@/lib/profit-accounting";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -48,9 +53,36 @@ export interface DriverDistributionRow {
 export interface DailyProfitRow {
   dateStr: string;          // DD/MM/YYYY
   dayNumber: number;        // 1 - 31
-  profit: number;           // दैनिक नफा
+  profit: number;           // दैनिक नफा (Selling Total - Qty × Unit Cost)
   deliveriesCount: number;
   collectionAmount: number;
+  qtySold: number;
+  revenue: number;
+  cost: number;
+  expenses: number;
+  netProfit: number;
+  serviceRevenue: number;
+  serviceProfit: number;
+  productBreakdown: ProductProfitRow[];
+}
+
+export type ProductProfitRow = ProductProfitBreakdownRow;
+
+export interface MonthlyProfitSummary {
+  totalRevenue: number;
+  totalCost: number;
+  grossProfit: number;
+  totalExpenses: number;
+  netProfit: number;
+  grossMarginPercent: number;
+  serviceRevenue: number;
+  serviceProfit: number;
+  missingCostProducts: Array<{
+    productId: string;
+    productName: string;
+    qtySold: number;
+    revenue: number;
+  }>;
 }
 
 export interface MonthlyStockRow {
@@ -119,7 +151,10 @@ export interface GrandCashReconciliation {
   bankDeposits: number;                 // बँक भरणा (Cash deposited to bank)
   partnerDrawings: number;              // भरत पाटील / पार्टनर हिशोब
   closingCashInHand: number;            // शिल्लक रक्कम (Final Cash in Safe)
-  totalProfitMonth: number;             // एकूण नफा
+  totalProfitMonth: number;             // एकूण नफा (Gross: Sales - Unit Cost)
+  netProfitMonth: number;               // निव्वळ नफा (Net: Gross Profit - Expenses)
+  totalCostMonth: number;               // एकूण खरेदी खर्च (Sold Qty × Unit Cost)
+  totalSalesRevenueMonth: number;       // एकूण विक्री रक्कम (All Channels)
 }
 
 export interface MonthlyMasterSheetData {
@@ -135,6 +170,8 @@ export interface MonthlyMasterSheetData {
   driverDistributions: DriverDistributionRow[];
   specialPoints: DriverDistributionRow[];
   dailyProfits: DailyProfitRow[];
+  productProfits: ProductProfitRow[];
+  profitSummary: MonthlyProfitSummary;
   stockDetails: MonthlyStockRow[];
   vehicleExpenses: VehicleExpenseRow[];
   digitalCollections: DigitalCollectionRow[];
@@ -322,9 +359,12 @@ export async function getMonthlyMasterSheet(
         status: "DELIVERED",
       },
       select: {
+        date: true,
         productId: true,
         productName: true,
         deliveredQty: true,
+        cashCollected: true,
+        creditAmount: true,
         deliveredById: true,
         deliveredBy: { select: { id: true, name: true } },
       },
@@ -409,10 +449,12 @@ export async function getMonthlyMasterSheet(
         date: { gte: monthStart, lte: monthEnd },
       },
       select: {
+        date: true,
         type: true,
         qty: true,
         inventoryId: true,
         productName: true,
+        unitRate: true,
         amount: true,
       },
     });
@@ -481,47 +523,7 @@ export async function getMonthlyMasterSheet(
       },
     ];
 
-    // ── 4. Block 4: Profit / Day (दैनिक नफा) ───────────────────────────────
-    const dailyClosings = await prisma.dailyClosing.findMany({
-      where: {
-        agencyId,
-        date: { gte: monthStart, lte: monthEnd },
-      },
-      select: {
-        date: true,
-        totalCollection: true,
-        totalDeliveries: true,
-        cashOnHand: true,
-        shortageAmount: true,
-        excessAmount: true,
-      },
-    });
-
-    const dailyProfits: DailyProfitRow[] = [];
-    const profitMap = new Map<number, { profit: number; deliveries: number; collection: number }>();
-
-    dailyClosings.forEach((c) => {
-      const dayNum = new Date(c.date).getDate();
-      // Estimated daily gross margin from actual day collection
-      const estProfit = Math.round(c.totalCollection * 0.14);
-      profitMap.set(dayNum, {
-        profit: estProfit,
-        deliveries: c.totalDeliveries,
-        collection: c.totalCollection,
-      });
-    });
-
-    for (let day = 1; day <= lastDayOfMonth; day++) {
-      const data = profitMap.get(day);
-      const dateStr = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
-      dailyProfits.push({
-        dateStr,
-        dayNumber: day,
-        profit: data ? data.profit : 0,
-        deliveriesCount: data ? data.deliveries : 0,
-        collectionAmount: data ? data.collection : 0,
-      });
-    }
+    // Block 4 (Profit / Day) is computed after Block 5 & 6 once products, commercial sales, and expenses are loaded.
 
     // ── 5. Block 5: स्टॉक तपशील (Stock Details & Valuation - Agency Specific) ──
     const rawProducts = await prisma.product.findMany({
@@ -577,8 +579,11 @@ export async function getMonthlyMasterSheet(
           date: { gte: monthStart, lte: monthEnd },
         },
         select: {
+          date: true,
           productId: true,
           qty: true,
+          rate: true,
+          amount: true,
         },
       }),
       getAgencyLiveStockSummary(agencyId, new Date(monthStart.getTime() - 1)),
@@ -676,6 +681,7 @@ export async function getMonthlyMasterSheet(
         date: { gte: monthStart, lte: monthEnd },
       },
       select: {
+        date: true,
         amount: true,
         category: true,
         description: true,
@@ -709,6 +715,69 @@ export async function getMonthlyMasterSheet(
         totalExpense: Math.round(maint + fuel),
       };
     });
+
+    // ── 4 (Computed). Profit / Day & Product Profit: (Selling Total - Qty × Unit Cost) ──
+    const profitResult = computeProfitSummary({
+      products: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        unitCost: p.unitCost || 0,
+        saleRate: p.saleRate || 0,
+        isCylinder: p.isCylinder,
+      })),
+      deliveries: monthDeliveries,
+      commercialSales: monthCommercialSales,
+      officeTransactions: monthOfficeTxns,
+      expenses,
+    });
+
+    const roundProductRow = (row: ProductProfitBreakdownRow): ProductProfitRow => ({
+      ...row,
+      avgSellingRate: Math.round(row.avgSellingRate * 100) / 100,
+      revenue: Math.round(row.revenue),
+      cost: Math.round(row.cost),
+      profit: Math.round(row.profit),
+      marginPercent: Math.round(row.marginPercent * 10) / 10,
+    });
+
+    const dailyProfits: DailyProfitRow[] = [];
+    for (let day = 1; day <= lastDayOfMonth; day++) {
+      const dateStr = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+      const dayKey = toLocalDateKey(new Date(year, month - 1, day));
+      const d = profitResult.byDay.get(dayKey);
+      dailyProfits.push({
+        dateStr,
+        dayNumber: day,
+        profit: d ? Math.round(d.profit) : 0,
+        deliveriesCount: d ? d.deliveriesCount : 0,
+        collectionAmount: d ? Math.round(d.revenue) : 0,
+        qtySold: d ? d.qtySold : 0,
+        revenue: d ? Math.round(d.revenue) : 0,
+        cost: d ? Math.round(d.cost) : 0,
+        expenses: d ? Math.round(d.expenses) : 0,
+        netProfit: d ? Math.round(d.netProfit) : 0,
+        serviceRevenue: d ? Math.round(d.serviceRevenue) : 0,
+        serviceProfit: d ? Math.round(d.serviceProfit) : 0,
+        productBreakdown: d ? d.productBreakdown.map(roundProductRow) : [],
+      });
+    }
+
+    const productProfits: ProductProfitRow[] = profitResult.byProduct.map(roundProductRow);
+
+    const profitSummary: MonthlyProfitSummary = {
+      totalRevenue: Math.round(profitResult.totalRevenue),
+      totalCost: Math.round(profitResult.totalCost),
+      grossProfit: Math.round(profitResult.grossProfit),
+      totalExpenses: Math.round(profitResult.totalExpenses),
+      netProfit: Math.round(profitResult.netProfit),
+      grossMarginPercent: Math.round(profitResult.grossMarginPercent * 10) / 10,
+      serviceRevenue: Math.round(profitResult.serviceRevenue),
+      serviceProfit: Math.round(profitResult.serviceProfit),
+      missingCostProducts: profitResult.missingCostProducts.map((m) => ({
+        ...m,
+        revenue: Math.round(m.revenue),
+      })),
+    };
 
     // ── 7. Block 7: एकूण डिजिटल रक्कम (Digital Collection - Real Time) ──────
     const digitalDeliveries = await prisma.deliveryRecord.findMany({
@@ -955,7 +1024,7 @@ export async function getMonthlyMasterSheet(
         bankDeposits
     );
 
-    const totalProfitMonth = dailyProfits.reduce((s, p) => s + p.profit, 0);
+    const totalProfitMonth = profitSummary.grossProfit;
 
     const grandReconciliation: GrandCashReconciliation = {
       openingCash: Math.round(openingCash),
@@ -973,7 +1042,10 @@ export async function getMonthlyMasterSheet(
       bankDeposits: Math.round(bankDeposits),
       partnerDrawings: Math.round(partnerDrawings),
       closingCashInHand,
-      totalProfitMonth: Math.round(totalProfitMonth),
+      totalProfitMonth,
+      netProfitMonth: profitSummary.netProfit,
+      totalCostMonth: profitSummary.totalCost,
+      totalSalesRevenueMonth: profitSummary.totalRevenue,
     };
 
     return {
@@ -988,6 +1060,8 @@ export async function getMonthlyMasterSheet(
       driverDistributions,
       specialPoints,
       dailyProfits,
+      productProfits,
+      profitSummary,
       stockDetails,
       vehicleExpenses,
       digitalCollections,

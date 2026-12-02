@@ -951,41 +951,52 @@ export function StockRegisterClient({
               </span>
             </div>
 
-            <div className="divide-y divide-zinc-100 text-xs">
-              {[
-                { label: "₹2,000 Notes", key: "n2000", multiplier: 2000 },
-                { label: "₹500 Notes", key: "n500", multiplier: 500 },
-                { label: "₹200 Notes", key: "n200", multiplier: 200 },
-                { label: "₹100 Notes", key: "n100", multiplier: 100 },
-                { label: "₹50 Notes", key: "n50", multiplier: 50 },
-                { label: "₹20 Notes", key: "n20", multiplier: 20 },
-                { label: "₹10 Notes", key: "n10", multiplier: 10 },
-                { label: "Coins / चिल्लर", key: "coins", multiplier: 1 },
-              ].map((note) => {
-                const count = cashNotes[note.key] || 0;
-                const lineTotal = count * note.multiplier;
-                return (
-                  <div key={note.key} className="py-2 flex items-center justify-between gap-3">
-                    <span className="font-semibold text-zinc-700 w-28">{note.label}</span>
-                    <span className="text-zinc-400">×</span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={count === 0 ? "" : count}
-                      placeholder="0"
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value || "0", 10);
-                        setCashNotes((prev) => ({ ...prev, [note.key]: Math.max(0, val) }));
-                      }}
-                      className="w-24 text-center font-bold px-2 py-1 border border-zinc-200 rounded-lg text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                    <span className="text-zinc-400">=</span>
-                    <span className="font-mono font-bold text-zinc-900 w-24 text-right">
-                      {formatCurrency(lineTotal)}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="border border-zinc-200 rounded-xl overflow-hidden">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-500">
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider">Denomination</th>
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-center">Count</th>
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {[
+                    { label: "₹2,000 Notes", key: "n2000", multiplier: 2000 },
+                    { label: "₹500 Notes", key: "n500", multiplier: 500 },
+                    { label: "₹200 Notes", key: "n200", multiplier: 200 },
+                    { label: "₹100 Notes", key: "n100", multiplier: 100 },
+                    { label: "₹50 Notes", key: "n50", multiplier: 50 },
+                    { label: "₹20 Notes", key: "n20", multiplier: 20 },
+                    { label: "₹10 Notes", key: "n10", multiplier: 10 },
+                    { label: "Coins / चिल्लर", key: "coins", multiplier: 1 },
+                  ].map((note) => {
+                    const count = cashNotes[note.key] || 0;
+                    const lineTotal = count * note.multiplier;
+                    return (
+                      <tr key={note.key} className={count > 0 ? "bg-emerald-50/30" : ""}>
+                        <td className="py-2 px-3 font-semibold text-zinc-700">{note.label}</td>
+                        <td className="py-2 px-3 text-center">
+                          <input
+                            type="number"
+                            min="0"
+                            value={count === 0 ? "" : count}
+                            placeholder="0"
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value || "0", 10);
+                              setCashNotes((prev) => ({ ...prev, [note.key]: Math.max(0, val) }));
+                            }}
+                            className="w-24 text-center font-bold px-2 py-1 border border-zinc-200 rounded-lg text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                          />
+                        </td>
+                        <td className="py-2 px-3 font-mono font-bold text-zinc-900 text-right">
+                          {formatCurrency(lineTotal)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
             <div className="pt-3 border-t border-zinc-200 flex items-center justify-between">
