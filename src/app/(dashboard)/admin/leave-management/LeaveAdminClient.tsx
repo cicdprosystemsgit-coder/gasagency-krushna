@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { reviewLeave, bulkReviewLeaves } from "@/app/actions/leave";
 import { formatDate, ROLE_LABELS } from "@/lib/utils";
 import {
@@ -75,6 +76,14 @@ export function LeaveAdminClient({
 }) {
   const [leaves, setLeaves] = useState<LeaveRecord[]>(initialLeaves);
   const [activeTab, setActiveTab] = useState<"requests" | "summary" | "today">("requests");
+  const { filterTabs, resolveActive, noTabsPermitted } = useTabAccess("leaves");
+  const LEAVE_TABS = ["requests", "summary", "today"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, LEAVE_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [isPending, startTransition] = useTransition();
 
   // Filters
@@ -233,16 +242,19 @@ export function LeaveAdminClient({
       </div>
 
       {/* ── Tab bar ──────────────────────────────────────────────── */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Leave Management" />
+      ) : (
       <div className="flex gap-1 mb-5 bg-slate-100 p-1 rounded-xl w-fit">
-        {[
+        {filterTabs([
           { key: "requests", label: "Leave Requests",    badge: totalPending },
           { key: "summary",  label: "Employee Summary",  badge: 0 },
           { key: "today",    label: "On Leave Today",    badge: onLeaveToday },
-        ].map(({ key, label, badge }) => (
+        ]).map(({ key, label, badge }) => (
           <button key={key}
             onClick={() => setActiveTab(key as typeof activeTab)}
             className="relative px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap"
-            style={activeTab === key
+            style={effectiveTab === key
               ? { background: "#fff", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }
               : { background: "transparent", color: "#71717A", cursor: "pointer" }}>
             {label}
@@ -254,9 +266,10 @@ export function LeaveAdminClient({
           </button>
         ))}
       </div>
+      )}
 
       {/* ═══ Tab: Leave Requests ════════════════════════════════════ */}
-      {activeTab === "requests" && (
+      {!noTabsPermitted && effectiveTab === "requests" && (
         <div>
           {/* Pending action banner */}
           {totalPending > 0 && statusFilter === "PENDING" && (
@@ -637,7 +650,7 @@ export function LeaveAdminClient({
       )}
 
       {/* ═══ Tab: Employee Summary ════════════════════════════════== */}
-      {activeTab === "summary" && (
+      {!noTabsPermitted && effectiveTab === "summary" && (
         <div className="rounded-xl overflow-hidden"
           style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
           <div className="flex items-center justify-between px-5 py-3.5"
@@ -776,7 +789,7 @@ export function LeaveAdminClient({
       )}
 
       {/* ═══ Tab: On Leave Today ══════════════════════════════════ */}
-      {activeTab === "today" && (
+      {!noTabsPermitted && effectiveTab === "today" && (
         <div className="rounded-xl overflow-hidden"
           style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
           <div className="flex items-center justify-between px-5 py-3.5"

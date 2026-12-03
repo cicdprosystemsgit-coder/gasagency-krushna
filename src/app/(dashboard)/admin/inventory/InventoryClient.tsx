@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, naturalSortCompare } from "@/lib/utils";
 import {
@@ -452,6 +453,14 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
   const [products, setProducts] = useState(initialProducts);
   const [deletedProducts, setDeletedProducts] = useState<DeletedProductItem[]>(initialDeletedProducts);
   const [activeTab, setActiveTab] = useState<"dashboard" | "external" | "cylinders" | "deleted">("dashboard");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("inventory");
+  const INV_TABS = ["dashboard", "cylinders", "external", "deleted"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, INV_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [selectedDeletedId, setSelectedDeletedId] = useState<string>("");
   const [deletedSearch, setDeletedSearch] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -1219,48 +1228,56 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
       {/* Category Tabs */}
       <div className="flex items-center justify-between gap-3 border-b border-gray-200 mb-6 flex-wrap">
       <div className="flex overflow-x-auto">
-        <button
-          onClick={() => { setActiveTab("dashboard"); setSelected(new Set()); }}
-          className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${activeTab === "dashboard"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-        >
-          📊 Inventory Analysis
-        </button>
-        <button
-          onClick={() => { setActiveTab("cylinders"); setSelected(new Set()); }}
-          className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${activeTab === "cylinders"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-        >
-          🔥 Gas Cylinders
-        </button>
-        <button
-          onClick={() => { setActiveTab("external"); setSelected(new Set()); }}
-          className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${activeTab === "external"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-        >
-          📦 External Accessories
-        </button>
-        <button
-          onClick={() => { setActiveTab("deleted"); setSelected(new Set()); }}
-          className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${activeTab === "deleted"
-              ? "border-red-600 text-red-600"
-              : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-        >
-          🗑️ Deleted Items
-          {deletedProducts.length > 0 && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeTab === "deleted" ? "bg-red-100 text-red-700" : "bg-zinc-200 text-zinc-600"
-              }`}>
-              {deletedProducts.length}
-            </span>
-          )}
-        </button>
+        {isTabAllowed("dashboard") && (
+          <button
+            onClick={() => { setActiveTab("dashboard"); setSelected(new Set()); }}
+            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "dashboard"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+          >
+            📊 Inventory Analysis
+          </button>
+        )}
+        {isTabAllowed("cylinders") && (
+          <button
+            onClick={() => { setActiveTab("cylinders"); setSelected(new Set()); }}
+            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "cylinders"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+          >
+            🔥 Gas Cylinders
+          </button>
+        )}
+        {isTabAllowed("external") && (
+          <button
+            onClick={() => { setActiveTab("external"); setSelected(new Set()); }}
+            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "external"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+          >
+            📦 External Accessories
+          </button>
+        )}
+        {isTabAllowed("deleted") && (
+          <button
+            onClick={() => { setActiveTab("deleted"); setSelected(new Set()); }}
+            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${effectiveTab === "deleted"
+                ? "border-red-600 text-red-600"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+          >
+            🗑️ Deleted Items
+            {deletedProducts.length > 0 && (
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${effectiveTab === "deleted" ? "bg-red-100 text-red-700" : "bg-zinc-200 text-zinc-600"
+                }`}>
+                {deletedProducts.length}
+              </span>
+            )}
+          </button>
+        )}
       </div>
       <div className="pb-2">
         <ExportActions
@@ -1298,7 +1315,9 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
         </div>
       )}
 
-      {activeTab === "dashboard" ? (
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Office Inventory" />
+      ) : effectiveTab === "dashboard" ? (
         <InventoryDashboard
           data={dashboardData}
           isAdmin={isAdmin}

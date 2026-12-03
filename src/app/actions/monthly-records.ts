@@ -15,6 +15,10 @@ import {
   toLocalDateKey,
   type ProductProfitBreakdownRow,
 } from "@/lib/profit-accounting";
+import {
+  parseSavedOnlineBreakdown,
+  resolveDeliveryPayment,
+} from "@/lib/daily-closing-helpers";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -108,7 +112,7 @@ export interface VehicleExpenseRow {
 }
 
 export interface DigitalCollectionRow {
-  channel: "Paytm" | "SAP" | "PhonePe" | "Cheque/Bank" | "Other";
+  channel: "Paytm" | "SAP" | "PhonePe" | "Paybook" | "Cheque/Bank" | "Other";
   channelLabel: string;
   recordedAmount: number;   // रक्कम (Daily sheets reported)
   receivedAmount: number;   // आलेली (Bank settled)
@@ -779,63 +783,126 @@ export async function getMonthlyMasterSheet(
       })),
     };
 
-    // ── 7. Block 7: एकूण डिजिटल रक्कम (Digital Collection - Real Time) ──────
-    const digitalDeliveries = await prisma.deliveryRecord.findMany({
-      where: {
-        agencyId,
-        date: { gte: monthStart, lte: monthEnd },
-        paymentMode: { not: "CASH" },
-      },
-      select: {
-        cashCollected: true,
-        paymentMode: true,
-      },
-    });
+    // ── 7. Block 7: एकूण डिजिटल रक्कम (Digital Collection - Synced with Daily Closing) ──────
+    const [digitalDeliveries, monthDailyClosings] = await Promise.all([
+      prisma.deliveryRecord.findMany({
+        where: {
+          agencyId,
+          date: { gte: monthStart, lte: monthEnd },
+          paymentMode: { not: "CASH" },
+        },
+        select: {
+          date: true,
+          cashCollected: true,
+          creditAmount: true,
+          paymentMode: true,
+          partialCollectionMode: true,
+          notes: true,
+          customer: { select: { type: true } },
+        },
+      }),
+      prisma.dailyClosing.findMany({
+        where: {
+          agencyId,
+          date: { gte: monthStart, lte: monthEnd },
+        },
+        select: {
+          date: true,
+          onlineBreakdown: true,
+        },
+      }),
+    ]);
 
-    let mPaytm = 0;
-    let mSap = 0;
-    let mPhonePe = 0;
-    let mCheque = 0;
+    const classifyChannel = (rawMode: string): "Paytm" | "SAP" | "PhonePe" | "Paybook" | "Cheque/Bank" | "Other" => {
+      const mode = (rawMode || "").toUpperCase();
+      if (mode.includes("PAYTM")) return "Paytm";
+      if (mode.includes("SAP")) return "SAP";
+      if (mode.includes("PHONEPE") || mode.includes("GPAY") || mode.includes("GOOGLE")) return "PhonePe";
+      if (mode.includes("PAYBOOK")) return "Paybook";
+      if (mode.includes("CHEQUE") || mode.includes("BANK")) return "Cheque/Bank";
+      return "Other";
+    };
+
+    const recordedByChannel: Record<string, number> = {
+      Paytm: 0,
+      SAP: 0,
+      PhonePe: 0,
+      Paybook: 0,
+      "Cheque/Bank": 0,
+      Other: 0,
+    };
+    const recordedByDayAndChannel = new Map<string, Record<string, number>>();
 
     digitalDeliveries.forEach((d) => {
-      const mode = (d.paymentMode || "").toUpperCase();
-      const amt = d.cashCollected || 0;
-      if (mode.includes("PAYTM")) mPaytm += amt;
-      else if (mode.includes("SAP")) mSap += amt;
-      else if (mode.includes("PHONEPE") || mode.includes("GPAY")) mPhonePe += amt;
-      else if (mode.includes("CHEQUE") || mode.includes("BANK")) mCheque += amt;
+      const resolved = resolveDeliveryPayment(d);
+      if (!resolved.onlineMode || resolved.onlineVal <= 0) return;
+      const ch = classifyChannel(resolved.onlineMode.mode);
+      recordedByChannel[ch] += resolved.onlineVal;
+      const dKey = toLocalDateKey(d.date);
+      if (!recordedByDayAndChannel.has(dKey)) {
+        recordedByDayAndChannel.set(dKey, { Paytm: 0, SAP: 0, PhonePe: 0, Paybook: 0, "Cheque/Bank": 0, Other: 0 });
+      }
+      recordedByDayAndChannel.get(dKey)![ch] += resolved.onlineVal;
     });
 
+    const verifiedClosingByDay = new Map<string, Record<string, number>>();
+    monthDailyClosings.forEach((dc) => {
+      const saved = parseSavedOnlineBreakdown(dc.onlineBreakdown);
+      if (!saved || saved.length === 0) return;
+      const dKey = toLocalDateKey(dc.date);
+      const map: Record<string, number> = { Paytm: 0, SAP: 0, PhonePe: 0, Paybook: 0, "Cheque/Bank": 0, Other: 0 };
+      saved.forEach((item) => {
+        if ((item.amount || 0) <= 0) return;
+        const ch = classifyChannel(item.mode);
+        map[ch] += item.amount;
+      });
+      verifiedClosingByDay.set(dKey, map);
+    });
+
+    const receivedByChannel: Record<string, number> = {
+      Paytm: 0,
+      SAP: 0,
+      PhonePe: 0,
+      Paybook: 0,
+      "Cheque/Bank": 0,
+      Other: 0,
+    };
+    const allDigitalDays = new Set<string>([
+      ...Array.from(recordedByDayAndChannel.keys()),
+      ...Array.from(verifiedClosingByDay.keys()),
+    ]);
+    allDigitalDays.forEach((dKey) => {
+      const source = verifiedClosingByDay.get(dKey) || recordedByDayAndChannel.get(dKey);
+      if (!source) return;
+      for (const ch of Object.keys(receivedByChannel)) {
+        receivedByChannel[ch] += source[ch] || 0;
+      }
+    });
+
+    const makeDigitalRow = (channel: DigitalCollectionRow["channel"], channelLabel: string): DigitalCollectionRow => {
+      const rec = Math.round((recordedByChannel[channel] || 0) * 100) / 100;
+      const rcv = Math.round((receivedByChannel[channel] || 0) * 100) / 100;
+      return {
+        channel,
+        channelLabel,
+        recordedAmount: rec,
+        receivedAmount: rcv,
+        variance: Math.round((rcv - rec) * 100) / 100,
+      };
+    };
+
     const digitalCollections: DigitalCollectionRow[] = [
-      {
-        channel: "Paytm",
-        channelLabel: "पेटीएम (Paytm QR)",
-        recordedAmount: mPaytm,
-        receivedAmount: mPaytm,
-        variance: 0,
-      },
-      {
-        channel: "SAP",
-        channelLabel: "SAP / Company Portal",
-        recordedAmount: mSap,
-        receivedAmount: mSap,
-        variance: 0,
-      },
-      {
-        channel: "PhonePe",
-        channelLabel: "फोन पे (PhonePe)",
-        recordedAmount: mPhonePe,
-        receivedAmount: mPhonePe,
-        variance: 0,
-      },
-      {
-        channel: "Cheque/Bank",
-        channelLabel: "चेक / बँक (Cheques)",
-        recordedAmount: mCheque,
-        receivedAmount: mCheque,
-        variance: 0,
-      },
+      makeDigitalRow("Paytm", "पेटीएम (Paytm QR)"),
+      makeDigitalRow("SAP", "SAP / Company Portal"),
+      makeDigitalRow("PhonePe", "फोन पे / जी-पे (PhonePe / GPay)"),
+      makeDigitalRow("Cheque/Bank", "चेक / बँक (Cheques)"),
     ];
+    if ((recordedByChannel.Paybook || 0) > 0 || (receivedByChannel.Paybook || 0) > 0) {
+      digitalCollections.push(makeDigitalRow("Paybook", "पेबुक (Paybook)"));
+    }
+    if ((recordedByChannel.Other || 0) > 0 || (receivedByChannel.Other || 0) > 0) {
+      digitalCollections.push(makeDigitalRow("Other", "इतर ऑनलाइन (Other UPI / Apps)"));
+    }
 
     // ── 8. Block 8: बँक तपशील (Agency Bank Account Balances) ───────────────
     const personalAccounts = await prisma.personalAccount.findMany({

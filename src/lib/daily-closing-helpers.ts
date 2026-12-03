@@ -1,15 +1,31 @@
 import { prisma } from "@/lib/prisma";
+import {
+  STANDARD_ONLINE_METHODS,
+  normalizePaymentMethodName,
+  mergeWithStandardPaymentMethods,
+  parseSavedOnlineBreakdown,
+  aggregateOnlineBreakdowns,
+  type OnlinePaymentBreakdownItem,
+  type PendingDeliveryDetailItem,
+  type CylinderBreakdownItemData,
+} from "@/lib/daily-closing-types";
 
-export interface OnlinePaymentBreakdownItem {
-  mode: string;
-  count: number;
-  amount: number;
-}
+export {
+  STANDARD_ONLINE_METHODS,
+  normalizePaymentMethodName,
+  mergeWithStandardPaymentMethods,
+  parseSavedOnlineBreakdown,
+  aggregateOnlineBreakdowns,
+  type OnlinePaymentBreakdownItem,
+  type PendingDeliveryDetailItem,
+  type CylinderBreakdownItemData,
+};
 
 export interface ResolvedDeliveryPayment {
   cashVal: number;
   onlineVal: number;
   creditVal: number;
+  pendingVal: number;
   /** Grouping key combining payment type & app so Cash/Online/Partial/Credit never merge silently */
   modeKey: string;
   /** Clean human-readable payment mode label shown in breakdown tables */
@@ -26,20 +42,24 @@ export function extractPartialModeFromNotes(notes?: string | null): string | nul
 
 export function resolveDeliveryPayment(d: {
   paymentMode: string;
+  partialCollectionMode?: string | null;
   cashCollected: number;
   creditAmount: number | null;
+  pendingAmount?: number | null;
   customer?: { type: string } | null;
   notes?: string | null;
   partialModeHint?: string | null;
 }): ResolvedDeliveryPayment {
   const rawMode = (d.paymentMode || "CASH").trim();
   const upperMode = rawMode.toUpperCase();
+  const pendingVal = Number(d.pendingAmount) || 0;
 
   if (upperMode === "CASH") {
     return {
       cashVal: d.cashCollected || 0,
       onlineVal: 0,
       creditVal: 0,
+      pendingVal,
       modeKey: "CASH",
       modeLabel: "Cash",
       onlineMode: null,
@@ -52,6 +72,7 @@ export function resolveDeliveryPayment(d: {
       cashVal: 0,
       onlineVal: 0,
       creditVal,
+      pendingVal,
       modeKey: "CREDIT",
       modeLabel: "Credit / Udhari",
       onlineMode: null,
@@ -60,7 +81,12 @@ export function resolveDeliveryPayment(d: {
 
   if (upperMode === "PARTIAL") {
     const isDom = d.customer?.type === "DOMESTIC";
-    const viaMode = extractPartialModeFromNotes(d.notes) || d.partialModeHint || null;
+    const rawVia =
+      (d.partialCollectionMode && d.partialCollectionMode.trim()) ||
+      extractPartialModeFromNotes(d.notes) ||
+      d.partialModeHint ||
+      null;
+    const viaMode = rawVia ? normalizePaymentMethodName(rawVia) : null;
 
     if (isDom) {
       // Domestic partial splits cashCollected (Cash) + creditAmount (Online UPI)
@@ -71,6 +97,7 @@ export function resolveDeliveryPayment(d: {
         cashVal,
         onlineVal,
         creditVal: 0,
+        pendingVal,
         modeKey: onlineVal > 0 ? `PARTIAL_DOM_${onlineApp}` : "PARTIAL_DOM",
         modeLabel: `Partial (Cash + ${onlineApp})`,
         onlineMode: onlineVal > 0 ? { mode: onlineApp, amount: onlineVal } : null,
@@ -87,6 +114,7 @@ export function resolveDeliveryPayment(d: {
         cashVal: 0,
         onlineVal: paidNow,
         creditVal,
+        pendingVal,
         modeKey: `PARTIAL_COMM_${viaMode}`,
         modeLabel: `Partial (${viaMode} + Credit)`,
         onlineMode: paidNow > 0 ? { mode: viaMode, amount: paidNow } : null,
@@ -97,6 +125,7 @@ export function resolveDeliveryPayment(d: {
       cashVal: paidNow,
       onlineVal: 0,
       creditVal,
+      pendingVal,
       modeKey: "PARTIAL_COMM_CASH",
       modeLabel: "Partial (Cash + Credit)",
       onlineMode: null,
@@ -104,21 +133,25 @@ export function resolveDeliveryPayment(d: {
   }
 
   // Direct Online / UPI / App payments (PhonePe, GPay, Paytm, Paybook, custom app name)
+  const normalizedApp = normalizePaymentMethodName(rawMode);
   const onlineVal = d.cashCollected || 0;
   return {
     cashVal: 0,
     onlineVal,
     creditVal: 0,
-    modeKey: `ONLINE_${rawMode}`,
-    modeLabel: rawMode,
-    onlineMode: onlineVal > 0 ? { mode: rawMode, amount: onlineVal } : null,
+    pendingVal,
+    modeKey: `ONLINE_${normalizedApp}`,
+    modeLabel: normalizedApp,
+    onlineMode: onlineVal > 0 ? { mode: normalizedApp, amount: onlineVal } : null,
   };
 }
 
 export function extractOnlineFromDelivery(d: {
   paymentMode: string;
+  partialCollectionMode?: string | null;
   cashCollected: number;
   creditAmount: number | null;
+  pendingAmount?: number | null;
   customer?: { type: string } | null;
   notes?: string | null;
   partialModeHint?: string | null;
@@ -133,7 +166,7 @@ export function extractOnlineFromOfficeTx(t: {
   const mode = t.paymentMode || "CASH";
   if (mode === "CASH" || mode === "CREDIT") return null;
   if (t.amount > 0) {
-    return { mode, amount: t.amount };
+    return { mode: normalizePaymentMethodName(mode), amount: t.amount };
   }
   return null;
 }
@@ -143,7 +176,7 @@ export function accumulateOnlineMode(
   entry: { mode: string; amount: number } | null
 ) {
   if (!entry || entry.amount <= 0) return;
-  const key = entry.mode.trim() || "Online";
+  const key = normalizePaymentMethodName(entry.mode);
   const prev = map.get(key) || { count: 0, amount: 0 };
   map.set(key, { count: prev.count + 1, amount: prev.amount + entry.amount });
 }
@@ -152,7 +185,12 @@ export function mapToSortedBreakdown(
   map: Map<string, { count: number; amount: number }>
 ): OnlinePaymentBreakdownItem[] {
   return Array.from(map.entries())
-    .map(([mode, v]) => ({ mode, count: v.count, amount: v.amount }))
+    .map(([mode, v]) => ({
+      mode,
+      count: v.count,
+      amount: Math.round(v.amount * 100) / 100,
+      systemAmount: Math.round(v.amount * 100) / 100,
+    }))
     .sort((a, b) => b.amount - a.amount);
 }
 
@@ -175,21 +213,6 @@ function dayKey(d: Date | string): string {
   const month = String(dt.getMonth() + 1).padStart(2, "0");
   const day = String(dt.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-export interface CylinderBreakdownItemData {
-  productId: string;
-  productName: string;
-  soldQty: number;
-  baseRate: number;
-  kmRate: number;
-  kmExtra: number;
-  totalAmt: number;
-  paymentMode: string;
-  modeKey: string;
-  cashAmt: number;
-  onlineAmt: number;
-  creditAmt: number;
 }
 
 export async function buildPartialModeHintMap(
@@ -295,10 +318,12 @@ export function accumulateDeliveryToProductMap(
 export async function enrichClosingsWithOnlineBreakdown<
   T extends {
     date: string;
+    onlineBreakdown?: unknown;
     employeeClosings: Array<{
       deliveryBoy?: { id: string; name: string };
       deliveryBoyId?: string;
       isOfficeSale?: boolean;
+      onlineBreakdown?: unknown;
     }>;
   }
 >(agencyId: string, closings: T[]): Promise<T[]> {
@@ -322,8 +347,10 @@ export async function enrichClosingsWithOnlineBreakdown<
         deliveredById: true,
         date: true,
         paymentMode: true,
+        partialCollectionMode: true,
         cashCollected: true,
         creditAmount: true,
+        pendingAmount: true,
         notes: true,
         customer: { select: { type: true } },
       },
@@ -366,23 +393,37 @@ export async function enrichClosingsWithOnlineBreakdown<
 
   return closings.map((closing) => {
     const cDay = dayKey(closing.date);
-    const totalMap = new Map<string, { count: number; amount: number }>();
+    const employeeBreakdowns: OnlinePaymentBreakdownItem[][] = [];
 
     const enrichedEmployees = closing.employeeClosings.map((emp) => {
       const empId = emp.deliveryBoy?.id || emp.deliveryBoyId || "";
       const k = `${cDay}_${empId}_${emp.isOfficeSale ? "1" : "0"}`;
-      const breakdown = empMaps.has(k) ? mapToSortedBreakdown(empMaps.get(k)!) : [];
-      mergeBreakdownMaps(totalMap, breakdown);
+      const systemBreakdown = empMaps.has(k) ? mapToSortedBreakdown(empMaps.get(k)!) : [];
+      const savedBreakdown = parseSavedOnlineBreakdown(emp.onlineBreakdown);
+
+      const finalBreakdown = savedBreakdown
+        ? mergeWithStandardPaymentMethods(savedBreakdown, systemBreakdown).filter(
+            (i) => i.amount > 0 || (i.systemAmount || 0) > 0
+          )
+        : systemBreakdown;
+
+      employeeBreakdowns.push(finalBreakdown);
       return {
         ...emp,
-        onlineBreakdown: breakdown,
+        onlineBreakdown: finalBreakdown,
       };
     });
+
+    const savedClosingBreakdown = parseSavedOnlineBreakdown(closing.onlineBreakdown);
+    const aggregated = aggregateOnlineBreakdowns(employeeBreakdowns);
 
     return {
       ...closing,
       employeeClosings: enrichedEmployees,
-      onlineBreakdown: mapToSortedBreakdown(totalMap),
+      onlineBreakdown:
+        aggregated.length > 0
+          ? aggregated
+          : savedClosingBreakdown || [],
     };
   });
 }
@@ -391,6 +432,7 @@ export async function enrichSingleUserClosingsWithOnlineBreakdown<
   T extends {
     date: string;
     isOfficeSale?: boolean;
+    onlineBreakdown?: unknown;
   }
 >(agencyId: string, userId: string, rows: T[]): Promise<(T & { onlineBreakdown: OnlinePaymentBreakdownItem[] })[]> {
   if (rows.length === 0) return rows.map((r) => ({ ...r, onlineBreakdown: [] }));
@@ -412,8 +454,10 @@ export async function enrichSingleUserClosingsWithOnlineBreakdown<
       customerId: true,
       date: true,
       paymentMode: true,
+      partialCollectionMode: true,
       cashCollected: true,
       creditAmount: true,
+      pendingAmount: true,
       notes: true,
       customer: { select: { type: true } },
     },
@@ -432,9 +476,16 @@ export async function enrichSingleUserClosingsWithOnlineBreakdown<
 
   return rows.map((r) => {
     const k = dayKey(r.date);
+    const systemBreakdown = byDay.has(k) ? mapToSortedBreakdown(byDay.get(k)!) : [];
+    const saved = parseSavedOnlineBreakdown(r.onlineBreakdown);
+    const finalBreakdown = saved
+      ? mergeWithStandardPaymentMethods(saved, systemBreakdown).filter(
+          (i) => i.amount > 0 || (i.systemAmount || 0) > 0
+        )
+      : systemBreakdown;
     return {
       ...r,
-      onlineBreakdown: byDay.has(k) ? mapToSortedBreakdown(byDay.get(k)!) : [],
+      onlineBreakdown: finalBreakdown,
     };
   });
 }

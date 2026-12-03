@@ -39,6 +39,8 @@ export interface SerializedDeliveryCountRequest {
   fulfilledBy: string | null;
   fulfilledAt: string | null;
   godownNotes: string | null;
+  tripNumber?: number;
+  isDirectFill?: boolean;
   createdAt: string;
 }
 
@@ -245,7 +247,7 @@ export function DeliveryCountClient({
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-semibold text-sm rounded-xl transition shadow-sm self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          Request Today&apos;s Load
+          {hasTodayRequest ? "Request Next Trip / Extra Load" : "Request Today's Load"}
         </button>
       </div>
 
@@ -509,6 +511,14 @@ export function DeliveryCountClient({
                     <span className="font-semibold text-zinc-900 text-sm">
                       {format(new Date(req.date), "EEE, dd MMM yyyy")}
                     </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Trip #{req.tripNumber || 1}
+                    </span>
+                    {req.isDirectFill && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                        Direct Godown Fill
+                      </span>
+                    )}
                     {getStatusBadge(req.status)}
                     <span className="text-xs text-zinc-400">
                       Submitted at {format(new Date(req.createdAt), "hh:mm a")}

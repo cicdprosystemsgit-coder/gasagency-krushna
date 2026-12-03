@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   Clock,
   UserCheck,
@@ -140,6 +141,14 @@ export function AttendancePageClient({
 
   const resolvedParamTab = resolveTab(searchParams.get("tab"));
   const [activeTab, setActiveTab] = useState<AttendanceTab>(resolvedParamTab ?? "summary");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("attendance");
+  const ATT_TABS = ["summary", "map", "heatmap", "shifts", "reports"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, ATT_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [prevParamTab, setPrevParamTab] = useState<AttendanceTab | null>(resolvedParamTab);
 
   if (resolvedParamTab !== prevParamTab) {
@@ -565,58 +574,72 @@ export function AttendancePageClient({
       </div>
 
       {/* Tabs list */}
-      <div className="flex border-b border-zinc-200">
-        <button
-          onClick={() => setActiveTab("summary")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
-            activeTab === "summary"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <List className="w-4 h-4" /> Today's Summary
-        </button>
-        <button
-          onClick={() => setActiveTab("map")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
-            activeTab === "map"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <MapIcon className="w-4 h-4" /> Live Map View
-        </button>
-        <button
-          onClick={() => setActiveTab("heatmap")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
-            activeTab === "heatmap"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <Grid className="w-4 h-4" /> Calendar & Heatmap
-        </button>
-        <button
-          onClick={() => setActiveTab("shifts")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
-            activeTab === "shifts"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <Settings className="w-4 h-4" /> Shifts & Regularization
-        </button>
-        <button
-          onClick={() => setActiveTab("reports")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
-            activeTab === "reports"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <FileText className="w-4 h-4" /> Analytics & Reports
-        </button>
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Staff Attendance" />
+      ) : (
+      <div className="flex border-b border-zinc-200 overflow-x-auto">
+        {isTabAllowed("summary") && (
+          <button
+            onClick={() => setActiveTab("summary")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              effectiveTab === "summary"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <List className="w-4 h-4" /> Today&apos;s Summary
+          </button>
+        )}
+        {isTabAllowed("map") && (
+          <button
+            onClick={() => setActiveTab("map")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              effectiveTab === "map"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <MapIcon className="w-4 h-4" /> Live Map View
+          </button>
+        )}
+        {isTabAllowed("heatmap") && (
+          <button
+            onClick={() => setActiveTab("heatmap")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              effectiveTab === "heatmap"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Grid className="w-4 h-4" /> Calendar &amp; Heatmap
+          </button>
+        )}
+        {isTabAllowed("shifts") && (
+          <button
+            onClick={() => setActiveTab("shifts")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              effectiveTab === "shifts"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Settings className="w-4 h-4" /> Shifts &amp; Regularization
+          </button>
+        )}
+        {isTabAllowed("reports") && (
+          <button
+            onClick={() => setActiveTab("reports")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              effectiveTab === "reports"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <FileText className="w-4 h-4" /> Analytics &amp; Reports
+          </button>
+        )}
       </div>
+      )}
 
       {/* Message banners */}
       {msg && (
@@ -631,7 +654,7 @@ export function AttendancePageClient({
       )}
 
       {/* Tab: Summary */}
-      {activeTab === "summary" && (
+      {!noTabsPermitted && effectiveTab === "summary" && (
         <div className="space-y-6">
           {/* Stats count */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -898,7 +921,7 @@ export function AttendancePageClient({
       )}
 
       {/* Tab: Map View */}
-      {activeTab === "map" && (
+      {!noTabsPermitted && effectiveTab === "map" && (
         <div className="space-y-4">
           {/* Layer switcher */}
           <div className="flex items-center gap-3">
@@ -928,7 +951,7 @@ export function AttendancePageClient({
       )}
 
       {/* Tab: Calendar & Heatmap */}
-      {activeTab === "heatmap" && (
+      {!noTabsPermitted && effectiveTab === "heatmap" && (
         <div className="space-y-8">
           <TeamHeatmap
             employees={employees}
@@ -947,7 +970,7 @@ export function AttendancePageClient({
       )}
 
       {/* Tab: Shifts & Regularization */}
-      {activeTab === "shifts" && (
+      {!noTabsPermitted && effectiveTab === "shifts" && (
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Regularizations column */}
           <div className="space-y-4">
@@ -1154,7 +1177,7 @@ export function AttendancePageClient({
       )}
 
       {/* Tab: Reports */}
-      {activeTab === "reports" && (
+      {!noTabsPermitted && effectiveTab === "reports" && (
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Left panel: Report selection & Controls */}
           <div className="space-y-6 lg:col-span-1">

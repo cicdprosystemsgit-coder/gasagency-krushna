@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   Wallet, TrendingUp, Clock, AlertTriangle,
   ChevronDown, ChevronUp, Calendar, Gift, CreditCard, Info,
@@ -117,6 +118,15 @@ export function MySalaryClient({
   agencyGstin = ""
 }: MySalaryClientProps) {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const { filterStringTabs, resolveActive, noTabsPermitted } = useTabAccess("mySalary");
+  const MY_SAL_TABS = ["Overview", "Payslips", "Advances", "Bonuses", "My Requests"] as const;
+  const visibleTabs = filterStringTabs(MY_SAL_TABS);
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, MY_SAL_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [yearFilter, setYearFilter] = useState<number>(new Date().getFullYear());
 
   const now = new Date();
@@ -222,22 +232,28 @@ export function MySalaryClient({
       </div>
 
       {/* Tabs */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="My Salary" />
+      ) : (
+      <>
       <div className="flex gap-1 mb-5 bg-slate-100 p-1 rounded-xl w-fit">
-        {TABS.map((t) => (
+        {visibleTabs.map((t) => (
           <button key={t} onClick={() => setActiveTab(t)}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === t ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              effectiveTab === t ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
             }`}>
             {t}
           </button>
         ))}
       </div>
 
-      {activeTab === "Overview"  && <OverviewTab profile={profile} netPay={netPay} ytdSalary={ytdSalaryDrawings} ytdBonus={ytdBonus} drawings={drawings} advances={advances} currentYear={currentYear} />}
-      {activeTab === "Payslips"  && <PayslipsTab drawings={drawings} bonuses={bonuses} yearFilter={yearFilter} setYearFilter={setYearFilter} availableYears={availableYears} employeeName={employeeName} agencyName={agencyName} agencyAddress={agencyAddress} agencyPhone={agencyPhone} agencyGstin={agencyGstin} profile={profile} />}
-      {activeTab === "Advances"  && <AdvancesTab advances={advances} pendingBalance={pendingAdvanceBalance} />}
-      {activeTab === "Bonuses"   && <BonusesTab bonuses={bonuses} ytdBonus={ytdBonus} currentYear={currentYear} />}
-      {activeTab === "My Requests" && <MyRequestsTab initialRequests={requests} employeeId={employeeId} />}
+      {effectiveTab === "Overview"  && <OverviewTab profile={profile} netPay={netPay} ytdSalary={ytdSalaryDrawings} ytdBonus={ytdBonus} drawings={drawings} advances={advances} currentYear={currentYear} />}
+      {effectiveTab === "Payslips"  && <PayslipsTab drawings={drawings} bonuses={bonuses} yearFilter={yearFilter} setYearFilter={setYearFilter} availableYears={availableYears} employeeName={employeeName} agencyName={agencyName} agencyAddress={agencyAddress} agencyPhone={agencyPhone} agencyGstin={agencyGstin} profile={profile} />}
+      {effectiveTab === "Advances"  && <AdvancesTab advances={advances} pendingBalance={pendingAdvanceBalance} />}
+      {effectiveTab === "Bonuses"   && <BonusesTab bonuses={bonuses} ytdBonus={ytdBonus} currentYear={currentYear} />}
+      {effectiveTab === "My Requests" && <MyRequestsTab initialRequests={requests} employeeId={employeeId} />}
+      </>
+      )}
     </div>
   );
 }

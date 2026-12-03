@@ -53,6 +53,7 @@ export interface DeliveryRecord {
   cashCollected: number;
   paymentMode: string;
   creditAmount: number;
+  pendingAmount?: number;
   status: string;
   customer: { name: string; phone: string; address: string | null; type: string; customerCode: string | null };
   product: { name: string; saleRate: number };
@@ -936,6 +937,7 @@ interface DeliveryForm {
   extraCharges: string;            // Additional / delivery charges based on customer location
   cashCollected: string;
   creditAmount: string;
+  pendingAmount: string;           // Unpaid / pending balance when delivery or payment is pending
   paymentMode: string;
   partialCollectionMode: string;   // How the cash part of PARTIAL was collected
   partialCollectionOther: string;  // Custom app name if partialCollectionMode === "Others"
@@ -1587,6 +1589,24 @@ function Step2DeliveryDetails({
                     </p>
                   )}
                 </div>
+
+                {/* Pending / Unpaid Balance if partial cash+online is less than total */}
+                {(Number(form.pendingQty) > 0 || (totalValue > 0 && (Number(form.cashCollected || 0) + Number(form.creditAmount || 0)) < totalValue) || Number(form.pendingAmount || 0) > 0) && (
+                  <div>
+                    <label className={labelCls} style={labelSty}>Pending Payment Due Later (₹) (Optional)</label>
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                      <input
+                        type="number" min="0" step="0.01"
+                        value={form.pendingAmount}
+                        onChange={(e) => onChange({ pendingAmount: e.target.value })}
+                        placeholder={totalValue > 0 ? `Remaining: ₹${Math.max(0, totalValue - Number(form.cashCollected || 0) - Number(form.creditAmount || 0)).toFixed(0)}` : "0"}
+                        className={inputCls}
+                        style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#FDE68A", background: "#FFFBEB" }}
+                      />
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -1679,6 +1699,23 @@ function Step2DeliveryDetails({
                   )}
                 </div>
               </>
+            )}
+            {/* ── Pending payment field when delivery has pending cylinders or shortfall ── */}
+            {(Number(form.pendingQty) > 0 || Number(form.pendingAmount) > 0) && form.paymentMode !== "PARTIAL" && (
+              <div>
+                <label className={labelCls} style={labelSty}>Pending Payment Due Later (₹) (Optional)</label>
+                <div className="relative">
+                  <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                  <input
+                    type="number" min="0" step="0.01"
+                    value={form.pendingAmount}
+                    onChange={(e) => onChange({ pendingAmount: e.target.value })}
+                    placeholder="Pending customer balance if not yet collected"
+                    className={inputCls}
+                    style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#FDE68A", background: "#FFFBEB" }}
+                  />
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -1966,7 +2003,10 @@ function Step3Review({
   const paymentLabel =
     form.paymentMode === "CASH" ? "Cash"
       : form.paymentMode === "CREDIT" ? "Credit / Udhari (Full)"
-        : form.paymentMode === "PARTIAL" ? `Partial (via ${collectionLabel} + Udhari)`
+        : form.paymentMode === "PARTIAL"
+          ? isDomestic
+            ? `Partial (Cash + ${collectionLabel})`
+            : `Partial (via ${collectionLabel} + Udhari)`
           : form.paymentMode === "Paybook" ? "Paybook (Already Paid)"
             : form.paymentMode === "Others" ? (form.otherPaymentApp || "Others")
               : form.paymentMode;
@@ -2016,10 +2056,20 @@ function Step3Review({
         },
     form.paymentMode === "PARTIAL" && perCustomerCredit > 0
       ? {
-          label: "Udhari (Credit)",
+          label: isDomestic ? `Online (${collectionLabel})` : "Udhari (Credit)",
           value: isMulti
             ? `₹${perCustomerCredit.toFixed(2)} each (Total: ₹${(perCustomerCredit * customers.length).toFixed(2)})`
             : `₹${perCustomerCredit.toFixed(2)}`,
+          warn: !isDomestic,
+          highlight: isDomestic,
+        }
+      : null,
+    Number(form.pendingAmount || 0) > 0
+      ? {
+          label: "Pending Payment Due",
+          value: isMulti
+            ? `₹${Number(form.pendingAmount).toFixed(2)} each`
+            : `₹${Number(form.pendingAmount).toFixed(2)}`,
           warn: true,
         }
       : null,
@@ -2291,6 +2341,7 @@ export function MyDeliveriesClient({
     extraCharges: "",
     cashCollected: initialAutoPay.cashCollected || "",
     creditAmount: initialAutoPay.creditAmount || "",
+    pendingAmount: "",
     paymentMode: "CASH",
     partialCollectionMode: "CASH",
     partialCollectionOther: "",
@@ -2435,6 +2486,7 @@ export function MyDeliveriesClient({
       extraCharges: "",
       cashCollected: autoPay.cashCollected || "",
       creditAmount: autoPay.creditAmount || "",
+      pendingAmount: "",
       paymentMode: "CASH",
       partialCollectionMode: "CASH",
       partialCollectionOther: "",
@@ -2471,12 +2523,17 @@ export function MyDeliveriesClient({
       return;
     }
     if (form.paymentMode === "PARTIAL") {
-      if (!Number(form.cashCollected) && !Number(form.creditAmount)) {
-        setFormError("For partial payment, enter cash collected and/or credit amount.");
+      if (!Number(form.cashCollected) && !Number(form.creditAmount) && !Number(form.pendingAmount)) {
+        setFormError("For partial payment, enter cash collected and/or online/credit amount.");
+        return;
+      }
+      const isDomesticSelection = selectedCustomers.every((c) => c.type === "DOMESTIC");
+      if (isDomesticSelection && (!form.partialCollectionMode || form.partialCollectionMode === "CASH")) {
+        setFormError("Please select which online payment method (PhonePe, GPay, Paytm, or Others) was used.");
         return;
       }
       if (form.partialCollectionMode === "Others" && !form.partialCollectionOther.trim()) {
-        setFormError("Please specify the app name for cash collection method.");
+        setFormError("Please specify the app name for partial payment method.");
         return;
       }
     }
@@ -2500,7 +2557,8 @@ export function MyDeliveriesClient({
     fd.append("returnedQty", form.returnedQty);
     fd.append("pendingQty", form.pendingQty);
     fd.append("cashCollected", form.cashCollected || "0");
-    fd.append("creditAmount", form.creditAmount || "0");
+    fd.append("creditAmount", form.creditAmount);
+    if (form.pendingAmount) fd.append("pendingAmount", form.pendingAmount);
     if (form.extraCharges) fd.append("extraCharges", form.extraCharges);
     fd.append("paymentMode", form.paymentMode === "Others" ? (form.otherPaymentApp || "Others").trim() : form.paymentMode);
     fd.append("partialCollectionMode", form.partialCollectionMode === "Others" ? (form.partialCollectionOther || "Others").trim() : (form.partialCollectionMode || "CASH"));

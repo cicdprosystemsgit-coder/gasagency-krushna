@@ -6,7 +6,7 @@ import { formatCurrency } from "@/lib/utils";
 import { CashDenominationCounter, CashDenominationItem } from "./CashDenominationCounter";
 import { OnlinePaymentBreakdownCard } from "./OnlinePaymentBreakdownCard";
 import { PaymentModeBadge } from "./PaymentModeBadge";
-import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
+import type { OnlinePaymentBreakdownItem, PendingDeliveryDetailItem } from "@/lib/daily-closing-helpers";
 
 export interface CylinderBreakdownItem {
   productId: string;
@@ -29,6 +29,8 @@ export interface EmployeeClosingData {
   cylinderBreakdown: CylinderBreakdownItem[];
   totalDelivered: number;
   pendingQty: number;
+  pendingAmount?: number;
+  pendingDetails?: PendingDeliveryDetailItem[] | null;
   returnedQty: number;
   udhariAmount: number;
   cashCollected: number;
@@ -44,6 +46,28 @@ export interface EmployeeClosingData {
   managerVerifiedAt?: string | null;
   adminConfirmedAt?: string | null;
   shortageAddedToUdhari?: boolean;
+  tripsSummary?: {
+    tripCount: number;
+    totalLoaded: number;
+    totalUnsoldReturned: number;
+    totalEmptyReturned: number;
+    totalDamaged: number;
+    allTripsReturned: boolean;
+    verifiedClosingCount: number;
+    totalClosingCount: number;
+    trips: Array<{
+      id: string;
+      tripNumber: number;
+      tripStatus: string;
+      vehicleNo: string;
+      loaded: number;
+      unsoldReturned: number;
+      emptyReturned: number;
+      damaged: number;
+      closingStatus: string;
+      closingId: string | null;
+    }>;
+  };
 }
 
 interface DailyClosingEmployeePanelProps {
@@ -120,6 +144,26 @@ export function DailyClosingEmployeePanel({
   };
 
   const handleFieldChange = (field: keyof EmployeeClosingData, val: any) => {
+    if (field === "onlineAmount") {
+      const nextOnline = Number(val) || 0;
+      const nextCash = Math.max(0, employee.expectedTotal - nextOnline - employee.udhariAmount);
+      onChange({
+        ...employee,
+        onlineAmount: nextOnline,
+        cashCollected: nextCash,
+      });
+      return;
+    }
+    if (field === "udhariAmount") {
+      const nextUdhari = Number(val) || 0;
+      const nextCash = Math.max(0, employee.expectedTotal - employee.onlineAmount - nextUdhari);
+      onChange({
+        ...employee,
+        udhariAmount: nextUdhari,
+        cashCollected: nextCash,
+      });
+      return;
+    }
     onChange({
       ...employee,
       [field]: val,
@@ -365,10 +409,10 @@ export function DailyClosingEmployeePanel({
           </div>
 
           {/* Reconciliation fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Cash Collected (System)
+                Cash Collected (Expected)
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-xs">₹</span>
@@ -385,7 +429,7 @@ export function DailyClosingEmployeePanel({
 
             <div>
               <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                Online Payment (UPI/Cards)
+                Online Payment (Total)
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-xs">₹</span>
@@ -418,6 +462,23 @@ export function DailyClosingEmployeePanel({
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-amber-600 uppercase tracking-wider mb-1.5">
+                Pending Payment Due
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-500 font-semibold text-xs">₹</span>
+                <input
+                  type="number"
+                  min="0"
+                  disabled={readOnly}
+                  value={employee.pendingAmount ?? 0}
+                  onChange={(e) => handleFieldChange("pendingAmount", parseFloat(e.target.value) || 0)}
+                  className="w-full pl-7 pr-3 py-2 border border-amber-200 bg-amber-50/20 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 font-bold text-amber-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 text-blue-700">
                 Actual Physical Cash Received
               </label>
@@ -436,7 +497,7 @@ export function DailyClosingEmployeePanel({
             </div>
 
             {isShortage && (
-              <div className="md:col-span-3 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5">
+              <div className="md:col-span-5 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-xs text-amber-900">
                   <span className="font-bold">Cash Shortage of {formatCurrency(Math.abs(discrepancy))}:</span>
@@ -448,13 +509,70 @@ export function DailyClosingEmployeePanel({
             )}
           </div>
 
-          {/* Online Payment Types Breakdown */}
-          {(employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
+          {/* Editable Payment Methods Breakdown (PhonePe, GPay, Paytm, Paybook, Custom Apps) */}
+          {(!readOnly || employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
             <OnlinePaymentBreakdownCard
               items={employee.onlineBreakdown}
               totalOnlineAmount={employee.onlineAmount}
-              title="Online Payment Types Breakdown"
+              title="Payment Methods Counter (Online / UPI / Paybook)"
+              editable={!readOnly}
+              defaultExpanded={!readOnly || (employee.onlineBreakdown?.some((i) => i.amount > 0) ?? false)}
+              onChange={(updatedItems, newTotalOnline) => {
+                const nextCashCollected = Math.max(
+                  0,
+                  employee.expectedTotal - newTotalOnline - employee.udhariAmount
+                );
+                onChange({
+                  ...employee,
+                  onlineBreakdown: updatedItems,
+                  onlineAmount: newTotalOnline,
+                  cashCollected: nextCashCollected,
+                });
+              }}
             />
+          )}
+
+          {/* Pending Cylinders & Pending Payments Summary */}
+          {(employee.pendingQty > 0 ||
+            (employee.pendingAmount || 0) > 0 ||
+            (employee.pendingDetails && employee.pendingDetails.length > 0)) && (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-amber-900">
+                  Pending Deliveries &amp; Pending Payments
+                </span>
+                <div className="flex items-center gap-3 font-semibold text-amber-800">
+                  <span>Pending Cylinders: <b>{employee.pendingQty}</b></span>
+                  {(employee.pendingAmount || 0) > 0 && (
+                    <span>Pending Payment: <b>{formatCurrency(employee.pendingAmount || 0)}</b></span>
+                  )}
+                </div>
+              </div>
+              {employee.pendingDetails && employee.pendingDetails.length > 0 && (
+                <div className="divide-y divide-amber-200/50 bg-white/80 rounded-lg border border-amber-100">
+                  {employee.pendingDetails.map((pd) => (
+                    <div key={pd.deliveryId} className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-800">{pd.customerName}</span>
+                        <span className="text-slate-500 ml-1.5">· {pd.productName} ({pd.paymentMode})</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 font-semibold">
+                        {pd.pendingQty > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            {pd.pendingQty} cyl pending
+                          </span>
+                        )}
+                        {pd.pendingAmount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">
+                            Due: {formatCurrency(pd.pendingAmount)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {/* Cash Denominations (Notes & Coins Count) */}
@@ -472,6 +590,60 @@ export function DailyClosingEmployeePanel({
               }}
             />
           </div>
+
+          {/* Multi-Trip & Cylinder Return Summary Banner */}
+          {employee.tripsSummary && employee.tripsSummary.tripCount > 0 && (
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-indigo-900 flex items-center gap-1.5">
+                  <span>Vehicle Trips Today ({employee.tripsSummary.tripCount})</span>
+                  {employee.tripsSummary.tripCount > 1 && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
+                      Multi-Trip
+                    </span>
+                  )}
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                  <span className="text-slate-700">Loaded: <b>{employee.tripsSummary.totalLoaded}</b></span>
+                  <span className="text-emerald-700">Filled Ret: <b>{employee.tripsSummary.totalUnsoldReturned}</b></span>
+                  <span className="text-purple-700">Empty Ret: <b>{employee.tripsSummary.totalEmptyReturned}</b></span>
+                  <span className="text-slate-600">
+                    Closing: <b>{employee.tripsSummary.verifiedClosingCount}/{employee.tripsSummary.totalClosingCount}</b> verified
+                  </span>
+                </div>
+              </div>
+              {employee.tripsSummary.trips.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {employee.tripsSummary.trips.map((tr) => (
+                    <span
+                      key={tr.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-indigo-200/80 text-[11px] text-slate-700"
+                    >
+                      <strong className="text-indigo-700">Trip #{tr.tripNumber}</strong>
+                      <span>Loaded: <b>{tr.loaded}</b></span>
+                      <span>· Filled Ret: <b className="text-emerald-700">{tr.unsoldReturned}</b></span>
+                      <span>· Empty Ret: <b className="text-purple-700">{tr.emptyReturned}</b></span>
+                      <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                        tr.closingStatus === "CONFIRMED"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : tr.closingStatus === "VERIFIED_BY_GODOWN"
+                          ? "bg-purple-100 text-purple-700"
+                          : "bg-slate-100 text-slate-600"
+                      }`}>
+                        {tr.closingStatus === "CONFIRMED"
+                          ? "Confirmed"
+                          : tr.closingStatus === "VERIFIED_BY_GODOWN"
+                          ? "Verified"
+                          : tr.closingStatus === "SUBMITTED_TO_GODOWN"
+                          ? "Submitted"
+                          : tr.tripStatus}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Delivery Boy details and notes */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">

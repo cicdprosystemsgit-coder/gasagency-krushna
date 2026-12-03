@@ -358,7 +358,7 @@ export function getRoleDashboard(role: Role): string {
     ADMIN:         "/admin",
     MANAGER:       "/manager",
     GODOWN_KEEPER: "/godown-keeper",
-    CASHIER:       "/staff",
+    CASHIER:       "/cashier",
     STAFF:         "/staff",
     DELIVERY_BOY:  "/delivery-boy",
   };

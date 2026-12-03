@@ -34,6 +34,7 @@ export default async function DeliveryBoyCylinderClosingPage({ searchParams }: P
         selectedDate={data.dateKey!}
         baseline={data.baseline!}
         existingClosing={data.existingClosing ?? null}
+        existingClosings={data.existingClosings ?? []}
         pastClosings={data.pastClosings ?? []}
         products={data.products ?? []}
       />

@@ -53,7 +53,7 @@ export function ExportActions({
   }
 
   return (
-    <div className={`inline-flex items-center gap-2 print:hidden ${className}`}>
+    <div className={`inline-flex flex-wrap items-center gap-2 print:hidden ${className}`}>
       {onExportPDF && (
         <button
           type="button"

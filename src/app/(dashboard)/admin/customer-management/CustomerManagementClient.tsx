@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, useCallback } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   createCustomer,
   updateCustomer,
@@ -112,6 +113,14 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
   const confirm = useConfirm();
   const [customers, setCustomers] = useState<Customer[]>(initialCustomers);
   const [activeTab, setActiveTab] = useState<"DOMESTIC" | "COMMERCIAL" | "DELETED">("DOMESTIC");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("customers");
+  const CUST_TABS = ["DOMESTIC", "COMMERCIAL", "DELETED"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, CUST_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
@@ -483,57 +492,64 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
       </div>
 
       {/* Tabs */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Customer Management" />
+      ) : (
       <div className="flex gap-2 mb-4 p-1 rounded-xl bg-zinc-100 w-fit">
-        <button
-          onClick={() => setActiveTab("DOMESTIC")}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
-          style={
-            activeTab === "DOMESTIC"
-              ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-              : { color: "#71717A" }
-          }
-        >
-          <User className="w-3.5 h-3.5" />
-          Regular Customers
-          <span
-            className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-            style={{
-              background: activeTab === "DOMESTIC" ? "#EFF6FF" : "#E4E4E7",
-              color: activeTab === "DOMESTIC" ? "#2563EB" : "#71717A",
-            }}
+        {isTabAllowed("DOMESTIC") && (
+          <button
+            onClick={() => setActiveTab("DOMESTIC")}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
+            style={
+              effectiveTab === "DOMESTIC"
+                ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
+                : { color: "#71717A" }
+            }
           >
-            {counts.domestic.toLocaleString()}
-          </span>
-        </button>
+            <User className="w-3.5 h-3.5" />
+            Regular Customers
+            <span
+              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{
+                background: effectiveTab === "DOMESTIC" ? "#EFF6FF" : "#E4E4E7",
+                color: effectiveTab === "DOMESTIC" ? "#2563EB" : "#71717A",
+              }}
+            >
+              {counts.domestic.toLocaleString()}
+            </span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("COMMERCIAL")}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
-          style={
-            activeTab === "COMMERCIAL"
-              ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-              : { color: "#71717A" }
-          }
-        >
-          <Building2 className="w-3.5 h-3.5" />
-          Commercial Customers
-          <span
-            className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-            style={{
-              background: activeTab === "COMMERCIAL" ? "#F5F3FF" : "#E4E4E7",
-              color: activeTab === "COMMERCIAL" ? "#7C3AED" : "#71717A",
-            }}
+        {isTabAllowed("COMMERCIAL") && (
+          <button
+            onClick={() => setActiveTab("COMMERCIAL")}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
+            style={
+              effectiveTab === "COMMERCIAL"
+                ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
+                : { color: "#71717A" }
+            }
           >
-            {counts.commercial.toLocaleString()}
-          </span>
-        </button>
+            <Building2 className="w-3.5 h-3.5" />
+            Commercial Customers
+            <span
+              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{
+                background: effectiveTab === "COMMERCIAL" ? "#F5F3FF" : "#E4E4E7",
+                color: effectiveTab === "COMMERCIAL" ? "#7C3AED" : "#71717A",
+              }}
+            >
+              {counts.commercial.toLocaleString()}
+            </span>
+          </button>
+        )}
 
-        {canDelete && (
+        {canDelete && isTabAllowed("DELETED") && (
           <button
             onClick={() => setActiveTab("DELETED")}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
             style={
-              activeTab === "DELETED"
+              effectiveTab === "DELETED"
                 ? { background: "#FFFFFF", color: "#DC2626", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
                 : { color: "#71717A" }
             }
@@ -543,8 +559,8 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
             <span
               className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
               style={{
-                background: activeTab === "DELETED" ? "#FEE2E2" : "#E4E4E7",
-                color: activeTab === "DELETED" ? "#DC2626" : "#71717A",
+                background: effectiveTab === "DELETED" ? "#FEE2E2" : "#E4E4E7",
+                color: effectiveTab === "DELETED" ? "#DC2626" : "#71717A",
               }}
             >
               {counts.deleted.toLocaleString()}
@@ -552,6 +568,7 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
           </button>
         )}
       </div>
+      )}
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3 mb-4">

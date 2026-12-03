@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition, useMemo, useCallback, Fragment } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   FileSpreadsheet,
   Save,
@@ -61,6 +62,14 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
   const [activeTab, setActiveTab] = useState<
     "summary" | "salary" | "credit" | "distribution" | "stock" | "fleetDigital"
   >("summary");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("monthlyRecords");
+  const MM_TABS = ["summary", "salary", "credit", "distribution", "stock", "fleetDigital"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, MM_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [isPending, startTransition] = useTransition();
 
   // Keep state updated whenever initialData changes via URL navigation
@@ -437,82 +446,98 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       </div>
 
       {/* ── 6 TABS SELECTOR ─────────────────────────────────────────────────── */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Monthly Master Executive Ledger" />
+      ) : (
       <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 overflow-x-auto print:hidden">
-        <button
-          onClick={() => setActiveTab("summary")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "summary"
-              ? "bg-white text-blue-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <Receipt className="w-4 h-4" />
-          <span>1. संपूर्ण हिशोब व नफा (P&amp;L)</span>
-        </button>
+        {isTabAllowed("summary") && (
+          <button
+            onClick={() => setActiveTab("summary")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "summary"
+                ? "bg-white text-blue-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <Receipt className="w-4 h-4" />
+            <span>1. संपूर्ण हिशोब व नफा (P&amp;L)</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("salary")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "salary"
-              ? "bg-white text-emerald-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>2. उचल / पगार ({salaryAdvances.length})</span>
-        </button>
+        {isTabAllowed("salary") && (
+          <button
+            onClick={() => setActiveTab("salary")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "salary"
+                ? "bg-white text-emerald-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>2. उचल / पगार ({salaryAdvances.length})</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("credit")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "credit"
-              ? "bg-white text-amber-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <CreditCard className="w-4 h-4" />
-          <span>3. उधारी खाते ({creditLedgers.length})</span>
-        </button>
+        {isTabAllowed("credit") && (
+          <button
+            onClick={() => setActiveTab("credit")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "credit"
+                ? "bg-white text-amber-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <CreditCard className="w-4 h-4" />
+            <span>3. उधारी खाते ({creditLedgers.length})</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("distribution")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "distribution"
-              ? "bg-white text-indigo-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <Truck className="w-4 h-4" />
-          <span>4. एकूण वाटप (Distribution)</span>
-        </button>
+        {isTabAllowed("distribution") && (
+          <button
+            onClick={() => setActiveTab("distribution")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "distribution"
+                ? "bg-white text-indigo-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <Truck className="w-4 h-4" />
+            <span>4. एकूण वाटप (Distribution)</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("stock")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "stock"
-              ? "bg-white text-purple-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <Package className="w-4 h-4" />
-          <span>5. स्टॉक तपशील ({stockDetails.length})</span>
-        </button>
+        {isTabAllowed("stock") && (
+          <button
+            onClick={() => setActiveTab("stock")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "stock"
+                ? "bg-white text-purple-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>5. स्टॉक तपशील ({stockDetails.length})</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab("fleetDigital")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
-            activeTab === "fleetDigital"
-              ? "bg-white text-teal-700 shadow-xs border border-slate-200/60"
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
-        >
-          <Landmark className="w-4 h-4" />
-          <span>6. गाड्या, डिजिटल व बँक</span>
-        </button>
+        {isTabAllowed("fleetDigital") && (
+          <button
+            onClick={() => setActiveTab("fleetDigital")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-bold transition-all shrink-0 ${
+              effectiveTab === "fleetDigital"
+                ? "bg-white text-teal-700 shadow-xs border border-slate-200/60"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+            }`}
+          >
+            <Landmark className="w-4 h-4" />
+            <span>6. गाड्या, डिजिटल व बँक</span>
+          </button>
+        )}
       </div>
+      )}
 
       {/* ── TAB 1: संपूर्ण हिशोब व दैनिक नफा (GRAND CASH P&L) ───────────────── */}
-      {activeTab === "summary" && (
+      {!noTabsPermitted && effectiveTab === "summary" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: 14-point Grand Cash Statement */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
@@ -955,7 +980,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       )}
 
       {/* ── TAB 2: उचल / पगार (STAFF ADVANCES & SALARIES) ───────────────────── */}
-      {activeTab === "salary" && (
+      {!noTabsPermitted && activeTab === "salary" && (
         <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
@@ -1054,7 +1079,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       )}
 
       {/* ── TAB 3: उधारी (CUSTOMER & COMMERCIAL CREDIT LEDGER) ───────────────── */}
-      {activeTab === "credit" && (
+      {!noTabsPermitted && activeTab === "credit" && (
         <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
@@ -1144,7 +1169,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       )}
 
       {/* ── TAB 4: एकूण वाटप (MONTHLY CYLINDER DISTRIBUTION) ─────────────────── */}
-      {activeTab === "distribution" && (
+      {!noTabsPermitted && activeTab === "distribution" && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
@@ -1248,7 +1273,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       )}
 
       {/* ── TAB 5: स्टॉक तपशील (MONTHLY STOCK DETAILS & VALUATION) ───────────── */}
-      {activeTab === "stock" && (
+      {!noTabsPermitted && activeTab === "stock" && (
         <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
@@ -1348,7 +1373,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
       )}
 
       {/* ── TAB 6: गाड्या, डिजिटल व बँक (FLEET, DIGITAL, BANKS & COUNTER) ─────── */}
-      {activeTab === "fleetDigital" && (
+      {!noTabsPermitted && activeTab === "fleetDigital" && (
         <div className="space-y-6">
           {/* Row 1: Vehicle Maintenance & Diesel */}
           <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">

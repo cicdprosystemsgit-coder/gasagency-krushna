@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo } from "react";
+import { useState, useEffect, useTransition, useMemo, Fragment } from "react";
 import {
   ShieldAlert, Save, RefreshCw, Check, AlertCircle, Trash2, Eye,
   Search, CheckCircle2, Filter, Lock,
@@ -8,12 +8,15 @@ import {
   ShieldCheck, FileText, Wallet, BarChart3, CalendarDays, BookOpen,
   TrendingUp, FileDown, FolderOpen, MessageSquarePlus, Building2,
   KeyRound, Car, PieChart, Clock, LayoutDashboard, X, Sparkles,
-  Calculator, FileSpreadsheet, Banknote, BadgeDollarSign, Palette, UserCheck, Globe, Settings
+  Calculator, FileSpreadsheet, Banknote, BadgeDollarSign, Palette, UserCheck, Globe, Settings,
+  ChevronDown, ChevronRight, Layers, UserCog
 } from "lucide-react";
-import { getRolePermissions, savePermissionsBatch } from "@/app/actions/rbac";
+import { getRolePermissions, savePermissionsBatch, clearUserPermissionOverrides } from "@/app/actions/rbac";
 import { deleteCustomRole } from "@/app/actions/staff";
+import { PAGE_TAB_REGISTRY, getPageTabConfig, tabActionKey } from "@/lib/rbac-tabs";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 
 export type ModuleCategory =
   | "Operations"
@@ -22,8 +25,7 @@ export type ModuleCategory =
   | "People"
   | "Intelligence"
   | "Customer Portal"
-  | "Enterprise"
-  | "SuperAdmin";
+  | "Enterprise";
 
 export interface ResourceItem {
   key: string;
@@ -48,12 +50,16 @@ export const RESOURCES: ResourceItem[] = [
   { key: "stock", label: "Daily Stock Register & Tally", category: "Operations", description: "Daily cylinder opening, arrivals, vehicle dispatches & closing tallies", icon: BookOpen },
   { key: "inventory", label: "Office Cylinder Stock", category: "Operations", description: "Direct office cylinder counts and physical floor inventory logs", icon: Boxes },
   { key: "godown", label: "Godown & Yard Management", category: "Operations", description: "Godown tanker/truck arrival, bulk receipt and empty cylinder movements", icon: Warehouse },
+  { key: "godownDayEnd", label: "Godown Day-End Stock Closing", category: "Operations", description: "End-of-day physical cylinder stock declaration across godown, vehicles, and other locations", icon: ShieldCheck },
   { key: "cylinderClosings", label: "Cylinder Closing & Returns", category: "Operations", description: "Delivery boy cylinder return form, godown product verification & Admin/Manager final confirmation", icon: BookOpen },
   { key: "deliveryRequests", label: "Vehicle Loading Requests", category: "Operations", description: "Delivery boy cylinder requests, godown acceptance & vehicle loading", icon: Truck },
+  { key: "deliveryCount", label: "Delivery Count Requests (Driver)", category: "Operations", description: "Delivery boy daily cylinder count requests submitted before vehicle loading", icon: Calculator },
   { key: "vehicles", label: "Delivery Fleet Management", category: "Operations", description: "Internal trucks, three-wheelers, odometer & fuel tracking records", icon: Car },
   { key: "deliveries", label: "Cylinder Delivery Records", category: "Operations", description: "Daily customer delivery execution, SV/TV dispatches & cylinder handovers", icon: Truck },
+  { key: "myDeliveries", label: "My Deliveries Execution (Driver)", category: "Operations", description: "Assigned delivery runs, customer doorstep collection, and delivery proof capture", icon: Truck },
   { key: "deliveryPlan", label: "Delivery Route Planning", category: "Operations", description: "Route assignments, trip planning and delivery schedules", icon: Truck },
   { key: "deliveryLedger", label: "Delivery Boy Ledger", category: "Operations", description: "Per-delivery boy cylinder dispatch log, cash collection and payment ledger", icon: BookOpen },
+  { key: "monthlyReport", label: "Delivery Boy Monthly Report", category: "Operations", description: "Monthly delivery boy performance, delivered cylinders, and cash summary", icon: BarChart3 },
 
   // Accounts & Sales
   { key: "customers", label: "Customer Account Profiles", category: "Accounts", description: "Customer master records, addresses, connection numbers & KYC", icon: Users },
@@ -65,7 +71,12 @@ export const RESOURCES: ResourceItem[] = [
   { key: "products", label: "Product & Pricing Catalog", category: "Accounts", description: "Cylinder variants, retail pricing, deposits and product definitions", icon: Boxes },
 
   // Finance & Banking
-  { key: "accounts", label: "Finance & Bank Accounts", category: "Finance", description: "Agency bank accounts, personal ledgers, fund transfers & tax summary", icon: LayoutDashboard },
+  { key: "accounts", label: "Finance Dashboard & Overview", category: "Finance", description: "Agency bank accounts, personal finance KPIs and consolidated cash overview", icon: LayoutDashboard },
+  { key: "personalAccounts", label: "Personal Accounts & Ledgers", category: "Finance", description: "Personal cash/bank wallets, udhaari ledgers, cheques, FD & loan records", icon: Wallet },
+  { key: "agencyAccount", label: "Agency Bank Account & Drawings", category: "Finance", description: "Agency primary bank statements, transaction sync ledger and owner drawings", icon: Building2 },
+  { key: "fundTransfer", label: "Internal Fund Transfers", category: "Finance", description: "Transfer funds between personal accounts and agency cash/bank accounts", icon: Banknote },
+  { key: "taxSummary", label: "Tax & ITR Financial Summary", category: "Finance", description: "Annual income tax, GST reconciliation and ITR summary reports", icon: FileSpreadsheet },
+  { key: "cashierVerification", label: "Cashier Cash & Payment Verification", category: "Finance", description: "Verify Manager-approved cash denominations & digital apps (PhonePe, GPay, Paytm, Paybook), edit mismatches & submit reports", icon: UserCheck },
   { key: "salaries", label: "Employee Salary & Drawings", category: "Finance", description: "Monthly payroll profiles, salary slips, advances and partner drawings", icon: Wallet },
   { key: "mySalary", label: "My Salary & Pay Slips", category: "Finance", description: "Personal salary view, pay slips, advances and drawing history", icon: Banknote },
   { key: "expenses", label: "Expenses & Vehicle Fuel Costs", category: "Finance", description: "Office petty cash, vehicle maintenance, fuel bills and operational expenses", icon: BarChart3 },
@@ -98,15 +109,8 @@ export const RESOURCES: ResourceItem[] = [
   { key: "branding", label: "Branding & Theme Configuration", category: "Enterprise", description: "Agency logo, color scheme, receipt branding and UI customization", icon: Palette },
   { key: "accessManagement", label: "Access & Role Management", category: "Enterprise", description: "RBAC permission matrix, custom roles and staff access control", icon: UserCheck },
   { key: "apiKeys", label: "External Developer API Gateway", category: "Enterprise", description: "API keys, webhook configurations and third-party ERP integrations", icon: KeyRound },
+  { key: "apiDocs", label: "API Documentation Explorer", category: "Enterprise", description: "Interactive developer API endpoints, schemas and webhook payload reference", icon: FileText },
   { key: "security", label: "2FA & Security Audits", category: "Enterprise", description: "Two-factor authentication, login session audit logs and access alerts", icon: ShieldCheck },
-
-  // SuperAdmin Platform Controls
-  { key: "agency", label: "Platform Agencies", category: "SuperAdmin", description: "Create, configure and manage tenant gas agencies on the platform", icon: Building2 },
-  { key: "user", label: "Platform All Users", category: "SuperAdmin", description: "Manage all platform-wide user accounts across agencies", icon: Users },
-  { key: "subscription", label: "Platform Subscriptions", category: "SuperAdmin", description: "Manage agency subscription plans, renewals and feature tiers", icon: BadgeDollarSign },
-  { key: "demoRequests", label: "Platform Demo Requests", category: "SuperAdmin", description: "View and follow up on incoming agency demo requests", icon: MessageSquarePlus },
-  { key: "systemSettings", label: "Platform System Settings", category: "SuperAdmin", description: "Global platform configuration and maintenance controls", icon: Settings },
-  { key: "impersonation", label: "Agency Impersonation", category: "SuperAdmin", description: "Switch into an agency workspace for support and diagnostics", icon: ShieldAlert },
 ];
 
 const CATEGORIES: { key: "ALL" | ModuleCategory; label: string }[] = [
@@ -118,7 +122,6 @@ const CATEGORIES: { key: "ALL" | ModuleCategory; label: string }[] = [
   { key: "Intelligence", label: "Intelligence & Reports" },
   { key: "Customer Portal", label: "Customer Portal" },
   { key: "Enterprise", label: "Enterprise & Security" },
-  { key: "SuperAdmin", label: "SuperAdmin" },
 ];
 
 const ACTIONS = [
@@ -156,7 +159,9 @@ const DEFAULT_PERMISSIONS_STATIC: Record<string, Record<string, string[]>> = {
     companyPayments: ["create", "read", "update"],
     assets: ["create", "read", "update"],
     dailyClosings: ["create", "read", "update"],
+    cashierVerification: ["read", "update"],
     cylinderClosings: ["create", "read", "update"],
+    godownDayEnd: ["read", "update"],
     staff: ["read"],
     attendance: ["create", "read", "update"],
     myAttendance: ["create", "read"],
@@ -177,6 +182,7 @@ const DEFAULT_PERMISSIONS_STATIC: Record<string, Record<string, string[]>> = {
     dailySheet: ["create", "read", "update"],
     monthlyRecords: ["create", "read", "update"],
     godown: ["create", "read", "update"],
+    godownDayEnd: ["create", "read", "update"],
     cylinderClosings: ["create", "read", "update"],
     stock: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
@@ -203,6 +209,7 @@ const DEFAULT_PERMISSIONS_STATIC: Record<string, Record<string, string[]>> = {
     inventory: ["read"],
     stock: ["read"],
     dailyClosings: ["create", "read"],
+    cashierVerification: ["create", "read", "update"],
     expenses: ["create", "read"],
     myExpenses: ["create", "read"],
     salaries: ["read"],
@@ -235,10 +242,13 @@ const DEFAULT_PERMISSIONS_STATIC: Record<string, Record<string, string[]>> = {
   },
   DELIVERY_BOY: {
     deliveries: ["read", "update"],
+    myDeliveries: ["read", "update"],
     cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read"],
+    deliveryCount: ["create", "read"],
     deliveryPlan: ["read"],
     deliveryLedger: ["create", "read", "update"],
+    monthlyReport: ["read"],
     attendance: ["create", "read"],
     myAttendance: ["create", "read"],
     myExpenses: ["create", "read"],
@@ -248,15 +258,48 @@ const DEFAULT_PERMISSIONS_STATIC: Record<string, Record<string, string[]>> = {
   },
 };
 
+interface StaffUserOption {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  customRole: string | null;
+  customRoleId: string | null;
+}
+
+interface UserOverrideEntry {
+  userId: string;
+  resource: string;
+  action: string;
+  isAllowed: boolean;
+}
+
+function getAllActionsForResource(resKey: string): string[] {
+  const base = ACTIONS.map((a) => a.key);
+  const tabCfg = getPageTabConfig(resKey);
+  if (!tabCfg) return base;
+  return [...base, ...tabCfg.tabs.map((t) => tabActionKey(t.key))];
+}
+
 export function RolePermissionsClient() {
   const confirm = useConfirm();
   const [allRoles, setAllRoles] = useState<{ key: string; label: string; baseRole?: string }[]>(ROLES);
   const [activeRole, setActiveRole] = useState<string>("MANAGER");
+  const [targetScope, setTargetScope] = useState<"ROLE" | "USER">("ROLE");
+  const [staffUsers, setStaffUsers] = useState<StaffUserOption[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [dbOverrides, setDbOverrides] = useState<{ role: string; resource: string; action: string; isAllowed: boolean }[]>([]);
+  const [dbUserOverrides, setDbUserOverrides] = useState<UserOverrideEntry[]>([]);
   const [matrixState, setMatrixState] = useState<Record<string, Record<string, Record<string, boolean>>>>({});
+  const [userMatrixState, setUserMatrixState] = useState<Record<string, Record<string, Record<string, boolean>>>>({});
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Management View Mode: Module CRUD Matrix vs Page Tab Management
+  const [managementSection, setManagementSection] = useState<"modules" | "tabs">("modules");
+  const [selectedTabPage, setSelectedTabPage] = useState<string>(PAGE_TAB_REGISTRY[0]?.resource ?? "approvals");
+  const [expandedTabRows, setExpandedTabRows] = useState<Record<string, boolean>>({});
 
   // Filters & Search
   const [selectedCategory, setSelectedCategory] = useState<"ALL" | ModuleCategory>("ALL");
@@ -265,6 +308,24 @@ export function RolePermissionsClient() {
 
   // Preview Mode State
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
+
+  const getRoleBaselineAction = (
+    roleKey: string,
+    baseRole: string | undefined,
+    resKey: string,
+    actKey: string,
+    overridesList: { role: string; resource: string; action: string; isAllowed: boolean }[]
+  ): boolean => {
+    const dbOverride = overridesList.find(
+      (o) => o.role === roleKey && o.resource === resKey && o.action === actKey
+    );
+    if (dbOverride !== undefined) return dbOverride.isAllowed;
+    if (actKey.startsWith("tab:")) return true;
+    const baseTemplate = baseRole || roleKey;
+    const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
+    const allowedActions = defaults[resKey] || [];
+    return allowedActions.includes(actKey);
+  };
 
   const loadPermissions = async () => {
     setIsLoading(true);
@@ -278,6 +339,15 @@ export function RolePermissionsClient() {
     const overrides = result.overrides || [];
     setDbOverrides(overrides);
 
+    const userOvs = (result.userOverrides || []) as UserOverrideEntry[];
+    setDbUserOverrides(userOvs);
+
+    const users = (result.staffUsers || []) as StaffUserOption[];
+    setStaffUsers(users);
+    if (users.length > 0 && !selectedUserId) {
+      setSelectedUserId(users[0].id);
+    }
+
     const customRoles = result.customRoles || [];
     const mappedCustom = customRoles.map((cr: { id: string; name: string; baseRole: string }) => ({
       key: cr.id,
@@ -287,33 +357,48 @@ export function RolePermissionsClient() {
     const updatedRoles = [...ROLES, ...mappedCustom];
     setAllRoles(updatedRoles);
 
-    // Build the grid state: Role -> Resource -> Action -> boolean
+    // Build Role Matrix: Role -> Resource -> Action (CRUD + tab:*) -> boolean
     const initialMatrix: Record<string, Record<string, Record<string, boolean>>> = {};
-
     updatedRoles.forEach((r) => {
       initialMatrix[r.key] = {};
       RESOURCES.forEach((res) => {
         initialMatrix[r.key][res.key] = {};
-        ACTIONS.forEach((act) => {
-          // Check database override first
-          const dbOverride = overrides.find(
-            (o) => o.role === r.key && o.resource === res.key && o.action === act.key
+        getAllActionsForResource(res.key).forEach((actKey) => {
+          initialMatrix[r.key][res.key][actKey] = getRoleBaselineAction(
+            r.key,
+            r.baseRole,
+            res.key,
+            actKey,
+            overrides
           );
+        });
+      });
+    });
 
-          if (dbOverride !== undefined) {
-            initialMatrix[r.key][res.key][act.key] = dbOverride.isAllowed;
+    // Build Per-User Matrix: UserId -> Resource -> Action (CRUD + tab:*) -> boolean
+    const initialUserMatrix: Record<string, Record<string, Record<string, boolean>>> = {};
+    users.forEach((u) => {
+      initialUserMatrix[u.id] = {};
+      const userEffectiveRoleKey = u.customRoleId || u.role;
+      RESOURCES.forEach((res) => {
+        initialUserMatrix[u.id][res.key] = {};
+        getAllActionsForResource(res.key).forEach((actKey) => {
+          const explicitUserOv = userOvs.find(
+            (uo) => uo.userId === u.id && uo.resource === res.key && uo.action === actKey
+          );
+          if (explicitUserOv !== undefined) {
+            initialUserMatrix[u.id][res.key][actKey] = explicitUserOv.isAllowed;
           } else {
-            // Fall back to static defaults based on baseRole
-            const baseTemplate = r.baseRole || r.key;
-            const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
-            const allowedActions = defaults[res.key] || [];
-            initialMatrix[r.key][res.key][act.key] = allowedActions.includes(act.key);
+            initialUserMatrix[u.id][res.key][actKey] =
+              initialMatrix[userEffectiveRoleKey]?.[res.key]?.[actKey] ??
+              getRoleBaselineAction(u.role, undefined, res.key, actKey, overrides);
           }
         });
       });
     });
 
     setMatrixState(initialMatrix);
+    setUserMatrixState(initialUserMatrix);
     setIsLoading(false);
   };
 
@@ -323,17 +408,80 @@ export function RolePermissionsClient() {
     loadPermissions();
   }, []);
 
-  const handleToggle = (role: string, resource: string, action: string) => {
+  const currentScopeMatrix = targetScope === "USER" ? userMatrixState[selectedUserId] || {} : matrixState[activeRole] || {};
+
+  const handleToggle = (_role: string, resource: string, action: string) => {
+    if (targetScope === "USER") {
+      if (!selectedUserId) return;
+      setUserMatrixState((prev) => {
+        const current = prev[selectedUserId]?.[resource]?.[action];
+        return {
+          ...prev,
+          [selectedUserId]: {
+            ...prev[selectedUserId],
+            [resource]: {
+              ...prev[selectedUserId]?.[resource],
+              [action]: !current,
+            },
+          },
+        };
+      });
+      return;
+    }
+
     setMatrixState((prev) => {
-      const current = prev[role]?.[resource]?.[action];
+      const current = prev[activeRole]?.[resource]?.[action];
       return {
         ...prev,
-        [role]: {
-          ...prev[role],
+        [activeRole]: {
+          ...prev[activeRole],
           [resource]: {
-            ...prev[role]?.[resource],
+            ...prev[activeRole]?.[resource],
             [action]: !current,
           },
+        },
+      };
+    });
+  };
+
+  const handleSetMultipleTabs = (resource: string, allowed: boolean, resetToDefault = false) => {
+    const tabCfg = getPageTabConfig(resource);
+    if (!tabCfg) return;
+
+    if (targetScope === "USER") {
+      if (!selectedUserId) return;
+      const u = staffUsers.find((s) => s.id === selectedUserId);
+      const userEffectiveRoleKey = u ? (u.customRoleId || u.role) : "STAFF";
+      setUserMatrixState((prev) => {
+        const nextRes = { ...(prev[selectedUserId]?.[resource] || {}) };
+        for (const t of tabCfg.tabs) {
+          const actKey = tabActionKey(t.key);
+          nextRes[actKey] = resetToDefault
+            ? (matrixState[userEffectiveRoleKey]?.[resource]?.[actKey] ?? true)
+            : allowed;
+        }
+        return {
+          ...prev,
+          [selectedUserId]: {
+            ...prev[selectedUserId],
+            [resource]: nextRes,
+          },
+        };
+      });
+      return;
+    }
+
+    setMatrixState((prev) => {
+      const nextRes = { ...(prev[activeRole]?.[resource] || {}) };
+      for (const t of tabCfg.tabs) {
+        const actKey = tabActionKey(t.key);
+        nextRes[actKey] = resetToDefault ? true : allowed;
+      }
+      return {
+        ...prev,
+        [activeRole]: {
+          ...prev[activeRole],
+          [resource]: nextRes,
         },
       };
     });
@@ -349,22 +497,52 @@ export function RolePermissionsClient() {
       (r) => selectedCategory === "ALL" || r.category === selectedCategory
     );
 
+    if (targetScope === "USER") {
+      if (!selectedUserId) return;
+      const u = staffUsers.find((s) => s.id === selectedUserId);
+      const effRole = u ? (u.customRoleId || u.role) : "STAFF";
+      setUserMatrixState((prev) => {
+        const updatedUser = { ...(prev[selectedUserId] || {}) };
+        targetResources.forEach((res) => {
+          const row = { ...(updatedUser[res.key] || {}) };
+          getAllActionsForResource(res.key).forEach((actKey) => {
+            if (actionType === "GRANT_READ") {
+              if (actKey === "read") row[actKey] = true;
+            } else if (actionType === "GRANT_ALL") {
+              row[actKey] = true;
+            } else if (actionType === "REVOKE_ALL") {
+              row[actKey] = false;
+            } else if (actionType === "RESET_DEFAULTS") {
+              row[actKey] = matrixState[effRole]?.[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+            }
+          });
+          updatedUser[res.key] = row;
+        });
+        return { ...prev, [selectedUserId]: updatedUser };
+      });
+      return;
+    }
+
     setMatrixState((prev) => {
       const updatedRoleMatrix = { ...(prev[activeRole] || {}) };
 
       targetResources.forEach((res) => {
         const row = { ...(updatedRoleMatrix[res.key] || {}) };
 
-        ACTIONS.forEach((act) => {
+        getAllActionsForResource(res.key).forEach((actKey) => {
           if (actionType === "GRANT_READ") {
-            if (act.key === "read") row[act.key] = true;
+            if (actKey === "read") row[actKey] = true;
           } else if (actionType === "GRANT_ALL") {
-            row[act.key] = true;
+            row[actKey] = true;
           } else if (actionType === "REVOKE_ALL") {
-            row[act.key] = false;
+            row[actKey] = false;
           } else if (actionType === "RESET_DEFAULTS") {
-            const allowedInDefaults = defaults[res.key] || [];
-            row[act.key] = allowedInDefaults.includes(act.key);
+            if (actKey.startsWith("tab:")) {
+              row[actKey] = true;
+            } else {
+              const allowedInDefaults = defaults[res.key] || [];
+              row[actKey] = allowedInDefaults.includes(actKey);
+            }
           }
         });
 
@@ -378,20 +556,21 @@ export function RolePermissionsClient() {
     });
   };
 
-  // Calculate customized overrides count
+  // Calculate customized overrides count (both role + user overrides)
   const unsavedDiffsCount = useMemo(() => {
     let diffs = 0;
     allRoles.forEach((r) => {
       RESOURCES.forEach((res) => {
-        ACTIONS.forEach((act) => {
-          const val = matrixState[r.key]?.[res.key]?.[act.key];
+        getAllActionsForResource(res.key).forEach((actKey) => {
+          const val = matrixState[r.key]?.[res.key]?.[actKey];
           const baseTemplate = r.baseRole || r.key;
           const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
-          const allowedActions = defaults[res.key] || [];
-          const wasAllowedByDefault = allowedActions.includes(act.key);
+          const wasAllowedByDefault = actKey.startsWith("tab:")
+            ? true
+            : (defaults[res.key] || []).includes(actKey);
 
           const existingOverride = dbOverrides.find(
-            (o) => o.role === r.key && o.resource === res.key && o.action === act.key
+            (o) => o.role === r.key && o.resource === res.key && o.action === actKey
           );
 
           if (existingOverride !== undefined) {
@@ -402,32 +581,53 @@ export function RolePermissionsClient() {
         });
       });
     });
+
+    staffUsers.forEach((u) => {
+      const effRoleKey = u.customRoleId || u.role;
+      RESOURCES.forEach((res) => {
+        getAllActionsForResource(res.key).forEach((actKey) => {
+          const val = userMatrixState[u.id]?.[res.key]?.[actKey];
+          const roleVal = matrixState[effRoleKey]?.[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+          const existingUserOv = dbUserOverrides.find(
+            (uo) => uo.userId === u.id && uo.resource === res.key && uo.action === actKey
+          );
+          if (existingUserOv !== undefined) {
+            if (val !== existingUserOv.isAllowed) diffs++;
+          } else {
+            if (val !== roleVal) diffs++;
+          }
+        });
+      });
+    });
+
     return diffs;
-  }, [allRoles, matrixState, dbOverrides]);
+  }, [allRoles, matrixState, dbOverrides, staffUsers, userMatrixState, dbUserOverrides]);
 
   const handleSave = () => {
     setMessage(null);
     startTransition(async () => {
       const updates: { role: string; resource: string; action: string; isAllowed: boolean }[] = [];
+      const userUpdates: { userId: string; resource: string; action: string; isAllowed: boolean }[] = [];
 
       allRoles.forEach((r) => {
         RESOURCES.forEach((res) => {
-          ACTIONS.forEach((act) => {
-            const val = matrixState[r.key]?.[res.key]?.[act.key];
+          getAllActionsForResource(res.key).forEach((actKey) => {
+            const val = matrixState[r.key]?.[res.key]?.[actKey];
             const baseTemplate = r.baseRole || r.key;
             const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
-            const allowedActions = defaults[res.key] || [];
-            const wasAllowedByDefault = allowedActions.includes(act.key);
+            const wasAllowedByDefault = actKey.startsWith("tab:")
+              ? true
+              : (defaults[res.key] || []).includes(actKey);
 
             const existingOverride = dbOverrides.find(
-              (o) => o.role === r.key && o.resource === res.key && o.action === act.key
+              (o) => o.role === r.key && o.resource === res.key && o.action === actKey
             );
 
             if (val !== wasAllowedByDefault || existingOverride !== undefined) {
               updates.push({
                 role: r.key,
                 resource: res.key,
-                action: act.key,
+                action: actKey,
                 isAllowed: val ?? false,
               });
             }
@@ -435,16 +635,63 @@ export function RolePermissionsClient() {
         });
       });
 
-      if (updates.length === 0) {
+      staffUsers.forEach((u) => {
+        const effRoleKey = u.customRoleId || u.role;
+        RESOURCES.forEach((res) => {
+          getAllActionsForResource(res.key).forEach((actKey) => {
+            const val = userMatrixState[u.id]?.[res.key]?.[actKey];
+            const roleVal = matrixState[effRoleKey]?.[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+            const existingUserOv = dbUserOverrides.find(
+              (uo) => uo.userId === u.id && uo.resource === res.key && uo.action === actKey
+            );
+            if (val !== roleVal || existingUserOv !== undefined) {
+              userUpdates.push({
+                userId: u.id,
+                resource: res.key,
+                action: actKey,
+                isAllowed: val ?? false,
+              });
+            }
+          });
+        });
+      });
+
+      if (updates.length === 0 && userUpdates.length === 0) {
         setMessage({ type: "success", text: "No custom overrides to save (all match defaults)." });
         return;
       }
 
-      const res = await savePermissionsBatch(updates);
+      const res = await savePermissionsBatch(updates, userUpdates);
       if (res.error) {
         setMessage({ type: "error", text: res.error });
       } else {
-        setMessage({ type: "success", text: `Successfully saved ${updates.length} custom permission settings!` });
+        setMessage({
+          type: "success",
+          text: `Saved ${updates.length} role rules & ${userUpdates.length} staff overrides (including tab permissions)!`,
+        });
+        loadPermissions();
+      }
+    });
+  };
+
+  const handleResetPersonOverrides = async () => {
+    if (!selectedUserId) return;
+    const person = staffUsers.find((s) => s.id === selectedUserId);
+    const ok = await confirm({
+      title: `Reset ${person?.name ?? "Staff"} Overrides?`,
+      message: `Clear all per-person CRUD and tab overrides for ${person?.name ?? "this user"} so they inherit cleanly from their role?`,
+      confirmText: "Reset Overrides",
+      cancelText: "Cancel",
+      variant: "danger",
+    });
+    if (!ok) return;
+
+    startTransition(async () => {
+      const res = await clearUserPermissionOverrides(selectedUserId);
+      if (res.error) {
+        setMessage({ type: "error", text: res.error });
+      } else {
+        setMessage({ type: "success", text: `Cleared person overrides for ${person?.name ?? "staff"}!` });
         loadPermissions();
       }
     });
@@ -474,55 +721,59 @@ export function RolePermissionsClient() {
     }
   };
 
+  const activePersonObj = staffUsers.find((u) => u.id === selectedUserId);
+  const activeRoleObj = allRoles.find((r) => r.key === activeRole);
+
   // Filtered resources for the active view
   const filteredResources = useMemo(() => {
-    const activeRoleObj = allRoles.find((r) => r.key === activeRole);
-    const baseTemplate = activeRoleObj?.baseRole || activeRole;
+    const effRole = targetScope === "USER" ? (activePersonObj?.customRoleId || activePersonObj?.role || "STAFF") : activeRole;
+    const roleMeta = allRoles.find((r) => r.key === effRole);
+    const baseTemplate = roleMeta?.baseRole || effRole;
     const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
 
     return RESOURCES.filter((res) => {
-      // Category match
       if (selectedCategory !== "ALL" && res.category !== selectedCategory) return false;
 
-      // Search match
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
+        const tabCfg = getPageTabConfig(res.key);
+        const matchesTab = tabCfg?.tabs.some((t) => t.label.toLowerCase().includes(q));
         const matchesName = res.label.toLowerCase().includes(q) || res.key.toLowerCase().includes(q);
         const matchesDesc = res.description.toLowerCase().includes(q);
-        if (!matchesName && !matchesDesc) return false;
+        if (!matchesName && !matchesDesc && !matchesTab) return false;
       }
 
-      // Custom override filter
       if (filterCustomOnly) {
-        const hasCustomAction = ACTIONS.some((act) => {
-          const isChecked = matrixState[activeRole]?.[res.key]?.[act.key] || false;
-          const allowedActions = defaults[res.key] || [];
-          const wasAllowedByDefault = allowedActions.includes(act.key);
-          return isChecked !== wasAllowedByDefault;
+        const hasCustomAction = getAllActionsForResource(res.key).some((actKey) => {
+          const isChecked = currentScopeMatrix[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+          const defAllowed = actKey.startsWith("tab:") ? true : (defaults[res.key] || []).includes(actKey);
+          return isChecked !== defAllowed;
         });
         if (!hasCustomAction) return false;
       }
 
       return true;
     });
-  }, [selectedCategory, searchQuery, filterCustomOnly, activeRole, allRoles, matrixState]);
+  }, [selectedCategory, searchQuery, filterCustomOnly, targetScope, activePersonObj, activeRole, allRoles, currentScopeMatrix]);
 
-  // Telemetry for active role
+  // Telemetry for active target (role or specific user)
   const activeRoleStats = useMemo(() => {
     let readableCount = 0;
     let fullAccessCount = 0;
     let restrictedCount = 0;
     let totalCustomizedCount = 0;
 
-    const activeRoleObj = allRoles.find((r) => r.key === activeRole);
-    const baseTemplate = activeRoleObj?.baseRole || activeRole;
+    const effRole = targetScope === "USER" ? (activePersonObj?.customRoleId || activePersonObj?.role || "STAFF") : activeRole;
+    const roleMeta = allRoles.find((r) => r.key === effRole);
+    const baseTemplate = roleMeta?.baseRole || effRole;
     const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
+    const activeMat = targetScope === "USER" ? (userMatrixState[selectedUserId] || {}) : (matrixState[activeRole] || {});
 
     RESOURCES.forEach((res) => {
-      const readGranted = matrixState[activeRole]?.[res.key]?.["read"] || false;
-      const createGranted = matrixState[activeRole]?.[res.key]?.["create"] || false;
-      const updateGranted = matrixState[activeRole]?.[res.key]?.["update"] || false;
-      const deleteGranted = matrixState[activeRole]?.[res.key]?.["delete"] || false;
+      const readGranted = activeMat[res.key]?.["read"] || false;
+      const createGranted = activeMat[res.key]?.["create"] || false;
+      const updateGranted = activeMat[res.key]?.["update"] || false;
+      const deleteGranted = activeMat[res.key]?.["delete"] || false;
 
       if (readGranted && createGranted && updateGranted && deleteGranted) {
         fullAccessCount++;
@@ -532,10 +783,10 @@ export function RolePermissionsClient() {
         restrictedCount++;
       }
 
-      const hasCustom = ACTIONS.some((act) => {
-        const isChecked = matrixState[activeRole]?.[res.key]?.[act.key] || false;
-        const allowedActions = defaults[res.key] || [];
-        return isChecked !== allowedActions.includes(act.key);
+      const hasCustom = getAllActionsForResource(res.key).some((actKey) => {
+        const isChecked = activeMat[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+        const defAllowed = actKey.startsWith("tab:") ? true : (defaults[res.key] || []).includes(actKey);
+        return isChecked !== defAllowed;
       });
       if (hasCustom) totalCustomizedCount++;
     });
@@ -547,9 +798,7 @@ export function RolePermissionsClient() {
       totalCustomizedCount,
       totalModules: RESOURCES.length,
     };
-  }, [activeRole, matrixState, allRoles]);
-
-  const activeRoleObj = allRoles.find((r) => r.key === activeRole);
+  }, [targetScope, activePersonObj, selectedUserId, userMatrixState, activeRole, matrixState, allRoles]);
 
   if (isLoading) {
     return (
@@ -605,7 +854,9 @@ export function RolePermissionsClient() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
           <div className="bg-white/5 rounded-xl p-3 border border-white/10">
             <span className="text-[11px] text-slate-400 uppercase font-semibold block">Configured For</span>
-            <p className="text-base font-bold text-white mt-0.5 truncate">{activeRoleObj?.label}</p>
+            <p className="text-base font-bold text-white mt-0.5 truncate">
+              {targetScope === "USER" ? (activePersonObj?.name ?? "Specific Staff") : activeRoleObj?.label}
+            </p>
           </div>
           <div className="bg-white/5 rounded-xl p-3 border border-white/10">
             <span className="text-[11px] text-emerald-400 uppercase font-semibold block">Full Access Modules</span>
@@ -626,64 +877,336 @@ export function RolePermissionsClient() {
         </div>
       </div>
 
-      {/* ── Role Selector Tabs ── */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-2 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider px-3 mr-1">
-            Target Role:
-          </span>
-          {allRoles.map((role) => {
-            const isActive = activeRole === role.key;
-            return (
-              <div key={role.key} className="inline-flex items-center">
-                <button
-                  onClick={() => setActiveRole(role.key)}
-                  className={`px-4 py-2 text-xs font-bold rounded-xl transition flex items-center gap-2 cursor-pointer ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
-                  }`}
-                >
-                  <span>{role.label}</span>
-                  {role.baseRole && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded font-normal ${isActive ? "bg-blue-700 text-blue-100" : "bg-zinc-200 text-zinc-500"}`}>
-                      Custom
-                    </span>
-                  )}
-                </button>
-                {role.baseRole && (
+      {/* ── Role & Specific Staff Selector + Mode Switcher ── */}
+      <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1">
+            {/* Target Role / Custom Role Dropdown */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+                Target Role / Custom Role
+              </label>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1">
+                  <CustomSelect
+                    size="sm"
+                    searchable={true}
+                    placeholder="Select Role..."
+                    value={activeRole}
+                    onChange={(val) => {
+                      setTargetScope("ROLE");
+                      setActiveRole(val);
+                    }}
+                    options={allRoles.map((role) => ({
+                      value: role.key,
+                      label: role.label,
+                      subtitle: role.baseRole ? `Based on ${role.baseRole}` : "System Default Role",
+                      badge: role.baseRole ? "Custom" : "System",
+                      badgeTone: role.baseRole ? "indigo" : "blue",
+                    }))}
+                  />
+                </div>
+                {targetScope === "ROLE" && activeRoleObj?.baseRole && (
                   <button
-                    onClick={() => handleDeleteRole(role.key, role.label)}
-                    title={`Delete custom role "${role.label}"`}
-                    className="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition ml-1 cursor-pointer"
+                    type="button"
+                    onClick={() => handleDeleteRole(activeRoleObj.key, activeRoleObj.label)}
+                    title={`Delete custom role "${activeRoleObj.label}"`}
+                    className="p-2 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 border border-zinc-200 rounded-xl transition cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-            );
-          })}
+            </div>
+
+            {/* Specific Staff Person Override Dropdown */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                <UserCog className="w-3.5 h-3.5 text-indigo-600" />
+                Specific Person Override (Optional)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1">
+                  <CustomSelect
+                    size="sm"
+                    searchable={true}
+                    placeholder={`Role Level (${activeRoleObj?.label ?? activeRole})`}
+                    value={targetScope === "USER" ? selectedUserId : ""}
+                    onChange={(val) => {
+                      if (!val) {
+                        setTargetScope("ROLE");
+                      } else {
+                        setSelectedUserId(val);
+                        setTargetScope("USER");
+                      }
+                    }}
+                    options={[
+                      {
+                        value: "",
+                        label: `Role Level (${activeRoleObj?.label ?? activeRole})`,
+                        subtitle: "Apply settings to everyone in this role",
+                        badge: "Role",
+                        badgeTone: "zinc",
+                      },
+                      ...staffUsers.map((u) => ({
+                        value: u.id,
+                        label: u.name,
+                        subtitle: u.email,
+                        badge: u.customRole || u.role,
+                        badgeTone: "indigo" as const,
+                      })),
+                    ]}
+                  />
+                </div>
+                {targetScope === "USER" && selectedUserId && (
+                  <button
+                    type="button"
+                    onClick={handleResetPersonOverrides}
+                    disabled={isPending}
+                    title="Clear per-person overrides"
+                    className="px-2.5 py-2 rounded-xl text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer shrink-0"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sub-View Switch: Module Matrix vs Tab Management */}
+          <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-xl border border-zinc-200 self-start xl:self-end shrink-0">
+            <button
+              type="button"
+              onClick={() => setManagementSection("modules")}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                managementSection === "modules"
+                  ? "bg-white text-zinc-900 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              Module Permissions
+            </button>
+            <button
+              type="button"
+              onClick={() => setManagementSection("tabs")}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                managementSection === "tabs"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Tab Management
+            </button>
+          </div>
         </div>
+
+        {targetScope === "USER" && activePersonObj && (
+          <div className="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between text-xs text-indigo-900">
+            <span>
+              Customizing individual modules &amp; page tabs for <strong>{activePersonObj.name}</strong> ({activePersonObj.customRole || activePersonObj.role})
+            </span>
+            <button
+              type="button"
+              onClick={() => setTargetScope("ROLE")}
+              className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+            >
+              Switch back to Role
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* ── Action Toolbar: Categories, Search & Batch Actions ── */}
+      {/* ── DEDICATED PAGE TAB MANAGEMENT VIEW ── */}
+      {managementSection === "tabs" && (
+        <div className="bg-white rounded-2xl border border-zinc-200 shadow-xs">
+          <div className="p-5 rounded-t-2xl border-b border-zinc-100 bg-gradient-to-r from-indigo-50/70 to-blue-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-600" />
+                Page Tab Visibility Manager —{" "}
+                <span className="text-indigo-700">
+                  {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}
+                </span>
+              </h3>
+              <p className="text-xs text-zinc-600 mt-0.5">
+                Select any multi-tab page from the dropdown to view all its internal tabs and show or hide individual tabs for this role or staff member.
+              </p>
+            </div>
+
+            {/* Page Selector Dropdown */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="text-xs font-bold text-zinc-600 shrink-0">Select Page:</label>
+              <div className="w-full sm:w-88">
+                <CustomSelect
+                  searchable={true}
+                  placeholder="Choose a multi-tab page..."
+                  value={selectedTabPage}
+                  onChange={setSelectedTabPage}
+                  options={PAGE_TAB_REGISTRY.map((pg) => {
+                    const enabledCount = pg.tabs.filter(
+                      (t) => currentScopeMatrix[pg.resource]?.[tabActionKey(t.key)] !== false
+                    ).length;
+                    const allVisible = enabledCount === pg.tabs.length;
+                    return {
+                      value: pg.resource,
+                      label: pg.pageTitle,
+                      subtitle: pg.tabs.map((t) => t.label).join(" · "),
+                      badge: `${enabledCount}/${pg.tabs.length}`,
+                      badgeTone: enabledCount === 0 ? "rose" : allVisible ? "emerald" : "amber",
+                    };
+                  })}
+                />
+              </div>
+            </div>
+          </div>
+
+          {(() => {
+            const pageCfg = getPageTabConfig(selectedTabPage) ?? PAGE_TAB_REGISTRY[0];
+            const readAllowed = Boolean(currentScopeMatrix[pageCfg.resource]?.["read"]);
+            const enabledCount = pageCfg.tabs.filter(
+              (t) => currentScopeMatrix[pageCfg.resource]?.[tabActionKey(t.key)] !== false
+            ).length;
+
+            return (
+              <div className="p-5 space-y-4">
+                {!readAllowed && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        <strong>Module View Blocked:</strong>{" "}
+                        {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label} currently does not have{" "}
+                        <strong>Read / View</strong> permission on <strong>{pageCfg.pageTitle}</strong>. Grant Read access so they can open this page.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(activeRole, pageCfg.resource, "read")}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                    >
+                      Enable Module View
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs font-bold text-zinc-700">
+                    Showing all {pageCfg.tabs.length} tabs in <span className="text-indigo-700">{pageCfg.pageTitle}</span> ({enabledCount} visible)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSetMultipleTabs(pageCfg.resource, true)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 text-xs font-bold cursor-pointer"
+                    >
+                      Show All Tabs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetMultipleTabs(pageCfg.resource, false)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                    >
+                      Hide All Tabs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetMultipleTabs(pageCfg.resource, true, true)}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-700 hover:bg-zinc-200 text-xs font-bold cursor-pointer"
+                    >
+                      Reset Default
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {pageCfg.tabs.map((tab) => {
+                    const actKey = tabActionKey(tab.key);
+                    const isVisible = currentScopeMatrix[pageCfg.resource]?.[actKey] !== false;
+                    return (
+                      <label
+                        key={tab.key}
+                        className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 cursor-pointer transition-all ${
+                          isVisible
+                            ? "bg-emerald-50/40 border-emerald-200 hover:border-emerald-300"
+                            : "bg-zinc-50 border-zinc-200 opacity-75 hover:opacity-100"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-zinc-900">{tab.label}</div>
+                          {tab.description && (
+                            <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">{tab.description}</p>
+                          )}
+                          <span
+                            className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              isVisible ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-700"
+                            }`}
+                          >
+                            {isVisible ? "Visible Tab" : "Hidden Tab"}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={isVisible}
+                          onChange={() => handleToggle(activeRole, pageCfg.resource, actKey)}
+                          className="w-4 h-4 mt-0.5 accent-emerald-600 cursor-pointer shrink-0"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="p-4 rounded-b-2xl bg-zinc-50 border-t border-zinc-200 flex items-center justify-between gap-3">
+            <span className="text-xs text-zinc-500">
+              Tip: Save changes below to apply tab visibility immediately across all portals.
+            </span>
+            <button
+              onClick={handleSave}
+              disabled={isPending || unsavedDiffsCount === 0}
+              className={`px-5 py-2 text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1.5 ${
+                unsavedDiffsCount > 0
+                  ? "bg-blue-600 hover:bg-blue-700 text-white"
+                  : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+              }`}
+            >
+              {isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              Save Tab &amp; Role Changes ({unsavedDiffsCount} unsaved)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {managementSection === "modules" && (
+      <>
+      {/* ── Action Toolbar: Category Dropdown, Search & Batch Actions ── */}
       <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-4">
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.key}
-                onClick={() => setSelectedCategory(cat.key)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer ${
-                  selectedCategory === cat.key
-                    ? "bg-zinc-900 text-white shadow-xs"
-                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-zinc-100 pb-3">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-bold text-zinc-500 shrink-0">Module Category:</span>
+            <div className="w-64">
+              <CustomSelect
+                size="sm"
+                searchable={false}
+                value={selectedCategory}
+                onChange={(val) => setSelectedCategory(val as "ALL" | ModuleCategory)}
+                options={CATEGORIES.map((cat) => {
+                  const count =
+                    cat.key === "ALL"
+                      ? RESOURCES.length
+                      : RESOURCES.filter((r) => r.category === cat.key).length;
+                  return {
+                    value: cat.key,
+                    label: cat.label,
+                    badge: String(count),
+                    badgeTone: selectedCategory === cat.key ? "blue" : "zinc",
+                  };
+                })}
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -770,22 +1293,52 @@ export function RolePermissionsClient() {
             </div>
           ) : filteredResources.map((res) => {
             const Icon = res.icon || Boxes;
+            const tabCfg = getPageTabConfig(res.key);
+            const isTabDrawerOpen = Boolean(expandedTabRows[res.key]);
+            const enabledTabCount = tabCfg
+              ? tabCfg.tabs.filter((t) => currentScopeMatrix[res.key]?.[tabActionKey(t.key)] !== false).length
+              : 0;
             return (
-              <div key={`mob-rp-${res.key}`} className="p-3.5 space-y-2.5 text-xs">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 text-zinc-700">
-                    <Icon className="w-4 h-4" />
+              <div
+                key={`mob-rp-${res.key}`}
+                onClick={() => tabCfg && setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }))}
+                className={`p-3.5 space-y-2.5 text-xs transition-colors ${
+                  tabCfg ? "cursor-pointer hover:bg-zinc-50/80" : ""
+                } ${isTabDrawerOpen ? "bg-indigo-50/30" : ""}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 text-zinc-700">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-zinc-900 dark:text-zinc-100">{res.label}</p>
+                      <p className="text-[11px] text-zinc-500">{res.description}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-bold text-zinc-900 dark:text-zinc-100">{res.label}</p>
-                    <p className="text-[11px] text-zinc-500">{res.description}</p>
-                  </div>
+                  {tabCfg && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+                    >
+                      Tabs ({enabledTabCount}/{tabCfg.tabs.length})
+                      {isTabDrawerOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                    </button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   {ACTIONS.map((act) => {
-                    const isChecked = matrixState[activeRole]?.[res.key]?.[act.key] || false;
+                    const isChecked = currentScopeMatrix[res.key]?.[act.key] || false;
                     return (
-                      <label key={act.key} className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                      <label
+                        key={act.key}
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 cursor-pointer bg-white"
+                      >
                         <span className="font-medium text-zinc-700 dark:text-zinc-300">{act.label}</span>
                         <input
                           type="checkbox"
@@ -797,6 +1350,31 @@ export function RolePermissionsClient() {
                     );
                   })}
                 </div>
+                {tabCfg && isTabDrawerOpen && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-2 cursor-default"
+                  >
+                    <div className="text-[11px] font-bold text-indigo-900">Manage Page Tabs:</div>
+                    <div className="space-y-1.5">
+                      {tabCfg.tabs.map((tab) => {
+                        const actKey = tabActionKey(tab.key);
+                        const isVisible = currentScopeMatrix[res.key]?.[actKey] !== false;
+                        return (
+                          <label key={tab.key} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100 cursor-pointer">
+                            <span className="font-medium text-zinc-800">{tab.label}</span>
+                            <input
+                              type="checkbox"
+                              checked={isVisible}
+                              onChange={() => handleToggle(activeRole, res.key, actKey)}
+                              className="w-4 h-4 accent-indigo-600"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -829,20 +1407,35 @@ export function RolePermissionsClient() {
               ) : (
                 filteredResources.map((res) => {
                   const Icon = res.icon || Boxes;
-                  const baseTemplate = activeRoleObj?.baseRole || activeRole;
+                  const effRole = targetScope === "USER" ? (activePersonObj?.customRoleId || activePersonObj?.role || "STAFF") : activeRole;
+                  const roleMeta = allRoles.find((r) => r.key === effRole);
+                  const baseTemplate = roleMeta?.baseRole || effRole;
                   const defaults = DEFAULT_PERMISSIONS_STATIC[baseTemplate] || {};
                   const allowedByDefault = defaults[res.key] || [];
+                  const tabCfg = getPageTabConfig(res.key);
+                  const isTabDrawerOpen = Boolean(expandedTabRows[res.key]);
+                  const enabledTabCount = tabCfg
+                    ? tabCfg.tabs.filter((t) => currentScopeMatrix[res.key]?.[tabActionKey(t.key)] !== false).length
+                    : 0;
 
-                  const hasRowOverride = ACTIONS.some((act) => {
-                    const isChecked = matrixState[activeRole]?.[res.key]?.[act.key] || false;
-                    return isChecked !== allowedByDefault.includes(act.key);
+                  const hasRowOverride = getAllActionsForResource(res.key).some((actKey) => {
+                    const isChecked = currentScopeMatrix[res.key]?.[actKey] ?? (actKey.startsWith("tab:") ? true : false);
+                    const defAllowed = actKey.startsWith("tab:") ? true : allowedByDefault.includes(actKey);
+                    return isChecked !== defAllowed;
                   });
 
                   return (
+                    <Fragment key={res.key}>
                     <tr
-                      key={res.key}
-                      className={`hover:bg-zinc-50/80 transition-colors ${
-                        hasRowOverride ? "bg-amber-50/30" : ""
+                      onClick={() => tabCfg && setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }))}
+                      className={`transition-colors ${
+                        tabCfg ? "cursor-pointer" : ""
+                      } ${
+                        isTabDrawerOpen
+                          ? "bg-indigo-50/40"
+                          : hasRowOverride
+                          ? "bg-amber-50/30 hover:bg-zinc-50/80"
+                          : "hover:bg-zinc-50/80"
                       }`}
                     >
                       {/* Module Info */}
@@ -852,7 +1445,7 @@ export function RolePermissionsClient() {
                             <Icon className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-bold text-zinc-900">{res.label}</span>
                               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200">
                                 {res.category}
@@ -861,6 +1454,30 @@ export function RolePermissionsClient() {
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
                                   <Sparkles className="w-2.5 h-2.5" /> Customized
                                 </span>
+                              )}
+                              {tabCfg && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }));
+                                  }}
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border transition cursor-pointer ${
+                                    isTabDrawerOpen
+                                      ? "bg-indigo-600 text-white border-indigo-700"
+                                      : enabledTabCount < tabCfg.tabs.length
+                                      ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                                      : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                                  }`}
+                                >
+                                  <Layers className="w-3 h-3" />
+                                  Tabs ({enabledTabCount}/{tabCfg.tabs.length})
+                                  {isTabDrawerOpen ? (
+                                    <ChevronDown className="w-3 h-3" />
+                                  ) : (
+                                    <ChevronRight className="w-3 h-3" />
+                                  )}
+                                </button>
                               )}
                             </div>
                             <p className="text-[11px] text-zinc-500 mt-0.5 max-w-xl">
@@ -872,13 +1489,16 @@ export function RolePermissionsClient() {
 
                       {/* 4 Action Switches */}
                       {ACTIONS.map((act) => {
-                        const isChecked = matrixState[activeRole]?.[res.key]?.[act.key] || false;
+                        const isChecked = currentScopeMatrix[res.key]?.[act.key] || false;
                         const wasAllowedByDefault = allowedByDefault.includes(act.key);
                         const isActionCustomized = isChecked !== wasAllowedByDefault;
 
                         return (
                           <td key={act.key} className="py-3 px-3 text-center align-middle">
-                            <label className="inline-flex flex-col items-center justify-center cursor-pointer select-none group">
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex flex-col items-center justify-center cursor-pointer select-none group"
+                            >
                               <input
                                 type="checkbox"
                                 className="sr-only"
@@ -916,6 +1536,64 @@ export function RolePermissionsClient() {
                         );
                       })}
                     </tr>
+
+                    {/* Expandable Inline Page Tab Management Drawer */}
+                    {tabCfg && isTabDrawerOpen && (
+                      <tr className="bg-indigo-50/40">
+                        <td colSpan={5} className="px-6 py-4 border-t border-indigo-100">
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                                <Layers className="w-4 h-4 text-indigo-600" />
+                                Internal Tabs in &ldquo;{res.label}&rdquo; ({enabledTabCount}/{tabCfg.tabs.length} visible)
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMultipleTabs(res.key, true)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold cursor-pointer"
+                                >
+                                  Allow All Tabs
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMultipleTabs(res.key, false)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
+                                >
+                                  Hide All Tabs
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                              {tabCfg.tabs.map((tab) => {
+                                const actKey = tabActionKey(tab.key);
+                                const isVisible = currentScopeMatrix[res.key]?.[actKey] !== false;
+                                return (
+                                  <label
+                                    key={tab.key}
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${
+                                      isVisible
+                                        ? "bg-white border-emerald-200 text-zinc-900 shadow-2xs"
+                                        : "bg-zinc-100/70 border-zinc-200 text-zinc-500"
+                                    }`}
+                                  >
+                                    <span className="text-[11px] font-semibold truncate">{tab.label}</span>
+                                    <input
+                                      type="checkbox"
+                                      checked={isVisible}
+                                      onChange={() => handleToggle(activeRole, res.key, actKey)}
+                                      className="w-3.5 h-3.5 accent-emerald-600 shrink-0 cursor-pointer"
+                                    />
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })
               )}
@@ -959,6 +1637,8 @@ export function RolePermissionsClient() {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* ── Status Notification Alert ── */}
       {message && (
@@ -983,7 +1663,7 @@ export function RolePermissionsClient() {
         <Modal
           isOpen={true}
           onClose={() => setPreviewModalOpen(false)}
-          title={`Live Access Preview — ${activeRoleObj?.label}`}
+          title={`Live Access Preview — ${targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}`}
         >
           <div className="space-y-6 text-sm max-h-[80vh] overflow-y-auto pr-1">
             {/* Header info */}
@@ -991,11 +1671,11 @@ export function RolePermissionsClient() {
               <div className="flex items-center gap-2">
                 <Eye className="w-5 h-5 text-blue-700" />
                 <h3 className="font-bold text-zinc-900 text-sm">
-                  Staff Role Experience Simulator
+                  Staff Experience Simulator (Modules + Internal Tabs)
                 </h3>
               </div>
               <p className="text-xs text-zinc-600 mt-1">
-                This preview accurately mirrors what a user assigned to <strong>{activeRoleObj?.label}</strong> will see in their dashboard and navigation bar based on your active configuration.
+                This preview mirrors what <strong>{targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}</strong> will see across navigation and internal page tabs.
               </p>
             </div>
 
@@ -1025,7 +1705,7 @@ export function RolePermissionsClient() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                  Simulated Sidebar Navigation
+                  Simulated Sidebar &amp; Internal Page Tabs
                 </span>
                 <span className="text-[11px] text-zinc-400">
                   Matches `RESOURCE_TO_NAV`
@@ -1040,7 +1720,9 @@ export function RolePermissionsClient() {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-white">GasAgency Portal</p>
-                    <p className="text-[10px] text-zinc-400">Viewing as {activeRoleObj?.label}</p>
+                    <p className="text-[10px] text-zinc-400">
+                      Viewing as {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}
+                    </p>
                   </div>
                 </div>
 
@@ -1052,7 +1734,7 @@ export function RolePermissionsClient() {
 
                     // Find which ones have read permission
                     const allowedInCat = catResources.filter(
-                      (r) => matrixState[activeRole]?.[r.key]?.["read"]
+                      (r) => currentScopeMatrix[r.key]?.["read"]
                     );
 
                     if (allowedInCat.length === 0) return null;
@@ -1062,39 +1744,61 @@ export function RolePermissionsClient() {
                         <span className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider px-2">
                           {cat.label}
                         </span>
-                        <div className="space-y-0.5">
+                        <div className="space-y-1">
                           {allowedInCat.map((res) => {
                             const Icon = res.icon || Boxes;
-                            const canCreate = matrixState[activeRole]?.[res.key]?.["create"];
-                            const canUpdate = matrixState[activeRole]?.[res.key]?.["update"];
-                            const canDelete = matrixState[activeRole]?.[res.key]?.["delete"];
+                            const canCreate = currentScopeMatrix[res.key]?.["create"];
+                            const canUpdate = currentScopeMatrix[res.key]?.["update"];
+                            const canDelete = currentScopeMatrix[res.key]?.["delete"];
+                            const tabCfg = getPageTabConfig(res.key);
 
                             return (
                               <div
                                 key={res.key}
-                                className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs transition"
+                                className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs transition space-y-1"
                               >
-                                <div className="flex items-center gap-2">
-                                  <Icon className="w-3.5 h-3.5 text-zinc-400" />
-                                  <span className="font-medium text-zinc-200">{res.label}</span>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <Icon className="w-3.5 h-3.5 text-zinc-400" />
+                                    <span className="font-medium text-zinc-200">{res.label}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {canCreate && (
+                                      <span className="text-[9px] px-1 rounded bg-blue-500/20 text-blue-300 font-mono">
+                                        +New
+                                      </span>
+                                    )}
+                                    {canUpdate && (
+                                      <span className="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300 font-mono">
+                                        Edit
+                                      </span>
+                                    )}
+                                    {canDelete && (
+                                      <span className="text-[9px] px-1 rounded bg-rose-500/20 text-rose-300 font-mono">
+                                        Del
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-1">
-                                  {canCreate && (
-                                    <span className="text-[9px] px-1 rounded bg-blue-500/20 text-blue-300 font-mono">
-                                      +New
-                                    </span>
-                                  )}
-                                  {canUpdate && (
-                                    <span className="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-300 font-mono">
-                                      Edit
-                                    </span>
-                                  )}
-                                  {canDelete && (
-                                    <span className="text-[9px] px-1 rounded bg-rose-500/20 text-rose-300 font-mono">
-                                      Del
-                                    </span>
-                                  )}
-                                </div>
+                                {tabCfg && (
+                                  <div className="flex flex-wrap gap-1 pl-5">
+                                    {tabCfg.tabs.map((t) => {
+                                      const on = currentScopeMatrix[res.key]?.[tabActionKey(t.key)] !== false;
+                                      return (
+                                        <span
+                                          key={t.key}
+                                          className={`text-[9px] px-1.5 py-0.5 rounded ${
+                                            on
+                                              ? "bg-emerald-500/20 text-emerald-300"
+                                              : "bg-rose-500/20 text-rose-300 line-through"
+                                          }`}
+                                        >
+                                          {t.label}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -1113,7 +1817,7 @@ export function RolePermissionsClient() {
                   Hidden / Restricted Modules ({activeRoleStats.restrictedCount})
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {RESOURCES.filter((r) => !matrixState[activeRole]?.[r.key]?.["read"]).map((r) => (
+                  {RESOURCES.filter((r) => !currentScopeMatrix[r.key]?.["read"]).map((r) => (
                     <span
                       key={r.key}
                       className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200"

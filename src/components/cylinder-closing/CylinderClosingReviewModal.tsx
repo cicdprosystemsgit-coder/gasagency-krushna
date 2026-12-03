@@ -110,6 +110,8 @@ export function CylinderClosingReviewModal({
       deliveryBoyId: sourceClosing.deliveryBoyId,
       deliveryBoyName: sourceClosing.deliveryBoy.name,
       vehicleId: sourceClosing.vehicleId,
+      tripNumber: sourceClosing.tripNumber || 1,
+      tripLogId: sourceClosing.tripLogId ?? null,
       tripLogIds: sourceClosing.tripLogIds || [],
       godownNotes: sourceClosing.godownNotes,
       items: sourceClosing.items.map((it) => ({

@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { DeliveryRequestStatus } from "@/generated/prisma";
 import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
-import { getUnifiedProductStockMap } from "@/lib/stock-accounting";
+import { getLocalDayBounds, getUnifiedProductStockMap } from "@/lib/stock-accounting";
 
 export interface DeliveryCountItemInput {
   productId: string;
@@ -45,14 +45,28 @@ export async function submitDeliveryCountRequest(data: {
   const totalRequested = validItems.reduce((sum, item) => sum + Number(item.requestedQty), 0);
 
   const parsedDate = new Date(data.date || new Date().toISOString());
+  const { dayStart, dayEnd } = getLocalDayBounds(parsedDate);
 
   try {
+    const existingForDay = await prisma.deliveryCountRequest.findMany({
+      where: {
+        agencyId: session.agencyId,
+        requestedById: session.userId,
+        date: { gte: dayStart, lte: dayEnd },
+        status: { not: DeliveryRequestStatus.REJECTED },
+      },
+      select: { tripNumber: true },
+    });
+    const nextTripNumber =
+      existingForDay.reduce((max, r) => Math.max(max, r.tripNumber || 1), 0) + 1;
+
     const request = await prisma.deliveryCountRequest.create({
       data: {
         date: parsedDate,
         requestedById: session.userId,
         items: validItems as any,
         totalRequested,
+        tripNumber: nextTripNumber,
         notes: data.notes?.trim() || null,
         status: DeliveryRequestStatus.PENDING,
         agencyId: session.agencyId,
@@ -152,10 +166,31 @@ export async function reviewDeliveryCountRequest(
   }
 
   try {
-    const updated = await prisma.deliveryCountRequest.update({
+    const existingReq = await prisma.deliveryCountRequest.findFirst({
       where: { id, agencyId: session.agencyId },
+      select: {
+        id: true,
+        tripLogId: true,
+        isDirectFill: true,
+        totalLoaded: true,
+        fulfilledAt: true,
+      },
+    });
+    if (!existingReq) {
+      return { error: "Delivery count request not found" };
+    }
+
+    const alreadyLoadedOnVehicle =
+      !!existingReq.tripLogId || !!existingReq.isDirectFill || (existingReq.totalLoaded ?? 0) > 0;
+    const nextStatus: DeliveryRequestStatus =
+      action === "APPROVED" && alreadyLoadedOnVehicle
+        ? DeliveryRequestStatus.FULFILLED
+        : (action as DeliveryRequestStatus);
+
+    const updated = await prisma.deliveryCountRequest.update({
+      where: { id },
       data: {
-        status: action as DeliveryRequestStatus,
+        status: nextStatus,
         reviewedById: session.userId,
         reviewNote: reviewNote?.trim() || null,
         reviewedAt: new Date(),
@@ -170,6 +205,8 @@ export async function reviewDeliveryCountRequest(
     revalidatePath("/manager/approvals");
     revalidatePath("/admin/delivery-requests");
     revalidatePath("/manager/delivery-requests");
+    revalidatePath("/admin/daily-closing");
+    revalidatePath("/manager/daily-closing");
     revalidatePath("/admin/godown");
     revalidatePath("/manager/godown");
     revalidatePath("/godown-keeper/delivery-requests");
@@ -215,24 +252,67 @@ export async function bulkReviewDeliveryCountRequests(
         status: DeliveryRequestStatus.PENDING,
       },
       select: {
+        id: true,
+        tripLogId: true,
+        isDirectFill: true,
+        totalLoaded: true,
         totalRequested: true,
         requestedBy: { select: { id: true, role: true } },
       },
     });
 
-    await prisma.deliveryCountRequest.updateMany({
-      where: {
-        id: { in: ids },
-        agencyId: session.agencyId,
-        status: DeliveryRequestStatus.PENDING,
-      },
-      data: {
-        status: action as DeliveryRequestStatus,
-        reviewedById: session.userId,
-        reviewNote: reviewNote?.trim() || null,
-        reviewedAt: new Date(),
-      },
-    });
+    const now = new Date();
+    if (action === "APPROVED") {
+      const directIds = targets
+        .filter((t) => !!t.tripLogId || !!t.isDirectFill || (t.totalLoaded ?? 0) > 0)
+        .map((t) => t.id);
+      const normalIds = targets
+        .filter((t) => !directIds.includes(t.id))
+        .map((t) => t.id);
+
+      await prisma.$transaction([
+        ...(directIds.length > 0
+          ? [
+              prisma.deliveryCountRequest.updateMany({
+                where: { id: { in: directIds }, agencyId: session.agencyId, status: DeliveryRequestStatus.PENDING },
+                data: {
+                  status: DeliveryRequestStatus.FULFILLED,
+                  reviewedById: session.userId,
+                  reviewNote: reviewNote?.trim() || null,
+                  reviewedAt: now,
+                },
+              }),
+            ]
+          : []),
+        ...(normalIds.length > 0
+          ? [
+              prisma.deliveryCountRequest.updateMany({
+                where: { id: { in: normalIds }, agencyId: session.agencyId, status: DeliveryRequestStatus.PENDING },
+                data: {
+                  status: DeliveryRequestStatus.APPROVED,
+                  reviewedById: session.userId,
+                  reviewNote: reviewNote?.trim() || null,
+                  reviewedAt: now,
+                },
+              }),
+            ]
+          : []),
+      ]);
+    } else {
+      await prisma.deliveryCountRequest.updateMany({
+        where: {
+          id: { in: ids },
+          agencyId: session.agencyId,
+          status: DeliveryRequestStatus.PENDING,
+        },
+        data: {
+          status: DeliveryRequestStatus.REJECTED,
+          reviewedById: session.userId,
+          reviewNote: reviewNote?.trim() || null,
+          reviewedAt: now,
+        },
+      });
+    }
 
     revalidatePath("/admin/approvals");
     revalidatePath("/manager/approvals");
@@ -332,7 +412,76 @@ export async function fulfillDeliveryCountRequest(
     }));
 
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Update the delivery count request to FULFILLED (and mark reviewed if previously PENDING)
+      // 1. Find delivery boy's assigned vehicle
+      const vehicle = await tx.deliveryVehicle.findUnique({
+        where: { assignedToId: existing.requestedById },
+      });
+
+      let linkedTripId = existing.tripLogId || null;
+      let resolvedTripNumber = existing.tripNumber || 1;
+
+      if (vehicle) {
+        const { dayStart, dayEnd } = getLocalDayBounds(existing.date);
+
+        if (linkedTripId) {
+          // Only update the exact linked trip if one was already tied to this request
+          const existingLinkedTrip = await tx.vehicleTripLog.findFirst({
+            where: { id: linkedTripId, agencyId: session.agencyId!, isDeleted: false },
+            select: { id: true, tripNumber: true, departureTime: true, notes: true },
+          });
+          if (existingLinkedTrip) {
+            resolvedTripNumber = existingLinkedTrip.tripNumber || 1;
+            await tx.vehicleTripLog.update({
+              where: { id: existingLinkedTrip.id },
+              data: {
+                cylindersLoaded: totalLoaded,
+                items: tripItems as any,
+                departureTime: existingLinkedTrip.departureTime || new Date(),
+                tripStatus: "OUT_FOR_DELIVERY",
+                notes: data.godownNotes || existingLinkedTrip.notes,
+              },
+            });
+          } else {
+            linkedTripId = null;
+          }
+        }
+
+        if (!linkedTripId) {
+          // Multi-trip safe: ALWAYS create a new VehicleTripLog (Trip #1, #2, #3...) instead of overwriting earlier trips
+          const dayTrips = await tx.vehicleTripLog.findMany({
+            where: {
+              agencyId: session.agencyId!,
+              vehicleId: vehicle.id,
+              isDeleted: false,
+              date: { gte: dayStart, lte: dayEnd },
+            },
+            select: { tripNumber: true },
+          });
+          resolvedTripNumber =
+            dayTrips.reduce((max, t) => Math.max(max, t.tripNumber || 1), 0) + 1;
+
+          const createdTrip = await tx.vehicleTripLog.create({
+            data: {
+              vehicleId: vehicle.id,
+              date: existing.date,
+              tripNumber: resolvedTripNumber,
+              deliveryRequestId: existing.id,
+              cylindersLoaded: totalLoaded,
+              cylindersReturned: 0,
+              cylindersDelivered: 0,
+              items: tripItems as any,
+              departureTime: new Date(),
+              tripStatus: "OUT_FOR_DELIVERY",
+              notes: data.godownNotes || `Loaded via daily delivery count request (Trip #${resolvedTripNumber})`,
+              recordedById: session.userId,
+              agencyId: session.agencyId!,
+            },
+          });
+          linkedTripId = createdTrip.id;
+        }
+      }
+
+      // 2. Update the delivery count request to FULFILLED & link to the exact VehicleTripLog
       const updated = await tx.deliveryCountRequest.update({
         where: { id },
         data: {
@@ -343,6 +492,8 @@ export async function fulfillDeliveryCountRequest(
           reviewNote: existing.reviewNote || (existing.status === DeliveryRequestStatus.PENDING ? "Accepted & dispatched directly at godown" : null),
           fulfilledItems: (data.fulfilledItems as any) || [],
           totalLoaded,
+          tripNumber: resolvedTripNumber,
+          tripLogId: linkedTripId,
           fuelLitres: data.fuelLitres != null && !isNaN(Number(data.fuelLitres)) ? Number(data.fuelLitres) : null,
           fuelAmount: data.fuelAmount != null && !isNaN(Number(data.fuelAmount)) ? Number(data.fuelAmount) : null,
           fuelType: data.fuelType?.trim() || null,
@@ -354,56 +505,6 @@ export async function fulfillDeliveryCountRequest(
           fulfilledBy: { select: { id: true, name: true } },
         },
       });
-
-      // 2. Synchronize with Old Flow: Find delivery boy's assigned vehicle
-      const vehicle = await tx.deliveryVehicle.findUnique({
-        where: { assignedToId: existing.requestedById },
-      });
-
-      if (vehicle) {
-        // Range for today's date of this request
-        const todayStart = new Date(existing.date);
-        todayStart.setHours(0, 0, 0, 0);
-        const todayEnd = new Date(existing.date);
-        todayEnd.setHours(23, 59, 59, 999);
-
-        // Check if there is an existing VehicleTripLog for this vehicle today
-        const existingTrip = await tx.vehicleTripLog.findFirst({
-          where: {
-            vehicleId: vehicle.id,
-            date: { gte: todayStart, lte: todayEnd },
-          },
-        });
-
-        if (existingTrip) {
-          await tx.vehicleTripLog.update({
-            where: { id: existingTrip.id },
-            data: {
-              cylindersLoaded: totalLoaded,
-              items: tripItems as any,
-              departureTime: existingTrip.departureTime || new Date(),
-              tripStatus: "OUT_FOR_DELIVERY",
-              notes: data.godownNotes || existingTrip.notes,
-            },
-          });
-        } else {
-          await tx.vehicleTripLog.create({
-            data: {
-              vehicleId: vehicle.id,
-              date: existing.date,
-              cylindersLoaded: totalLoaded,
-              cylindersReturned: 0,
-              cylindersDelivered: 0,
-              items: tripItems as any,
-              departureTime: new Date(),
-              tripStatus: "OUT_FOR_DELIVERY",
-              notes: data.godownNotes || "Loaded via daily delivery count request",
-              recordedById: session.userId,
-              agencyId: session.agencyId!,
-            },
-          });
-        }
-      }
 
       // 3. Synchronize with Old Flow: Automatically record Fuel Expense if fuelAmount > 0
       if (data.fuelAmount && Number(data.fuelAmount) > 0) {

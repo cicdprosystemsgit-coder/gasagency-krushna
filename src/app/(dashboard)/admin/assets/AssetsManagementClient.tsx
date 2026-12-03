@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
@@ -166,6 +167,14 @@ export function AssetsManagementClient({
 
   // Tabs state
   const [activeTab, setActiveTab] = useState<"overview" | "payments" | "expenses" | "physical" | "stock">("overview");
+  const { filterTabs, resolveActive, noTabsPermitted } = useTabAccess("assets");
+  const ASSET_TABS = ["overview", "payments", "expenses", "physical", "stock"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, ASSET_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
 
   // Date Range state
   const [from, setFrom] = useState(defaultFrom);
@@ -501,19 +510,22 @@ export function AssetsManagementClient({
       </div>
 
       {/* Tabs list */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Agency Assets Management" />
+      ) : (
       <div className="flex gap-1 p-1 bg-slate-100 rounded-xl">
-        {[
+        {filterTabs([
           { id: "overview", label: "P&L Overview", icon: <FileText className="w-3.5 h-3.5" /> },
           { id: "payments", label: "Company Payments", icon: <DollarSign className="w-3.5 h-3.5" /> },
           { id: "expenses", label: "Expenses & OpEx", icon: <Wallet className="w-3.5 h-3.5" /> },
           { id: "physical", label: "Physical Assets", icon: <Car className="w-3.5 h-3.5" /> },
           { id: "stock", label: "Stock & Payroll", icon: <Package className="w-3.5 h-3.5" /> },
-        ].map((t) => (
+        ]).map((t) => (
           <button
             key={t.id}
             onClick={() => setActiveTab(t.id as any)}
             className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-              activeTab === t.id
+              effectiveTab === t.id
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
             }`}
@@ -523,9 +535,10 @@ export function AssetsManagementClient({
           </button>
         ))}
       </div>
+      )}
 
       {/* Tab contents */}
-      {activeTab === "overview" && (
+      {!noTabsPermitted && activeTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* P&L Statement Card */}
           <div className="card lg:col-span-1 p-5 flex flex-col justify-between">
@@ -636,7 +649,7 @@ export function AssetsManagementClient({
         </div>
       )}
 
-      {activeTab === "payments" && (() => {
+      {!noTabsPermitted && effectiveTab === "payments" && (() => {
         const now = new Date();
         const msThisMonth = payments.filter((p) => new Date(p.date) >= new Date(now.getFullYear(), now.getMonth(), 1));
         const msLastMonth = payments.filter((p) => {
@@ -767,7 +780,7 @@ export function AssetsManagementClient({
         );
       })()}
 
-      {activeTab === "expenses" && (
+      {!noTabsPermitted && effectiveTab === "expenses" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Expenses Donut Chart */}
           <div className="card p-5 lg:col-span-1 flex flex-col justify-between">
@@ -848,7 +861,7 @@ export function AssetsManagementClient({
         </div>
       )}
 
-      {activeTab === "physical" && (
+      {!noTabsPermitted && effectiveTab === "physical" && (
         <div className="card p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-slate-900">Physical Asset Registry & Renewal Alarms</h4>
@@ -965,7 +978,7 @@ export function AssetsManagementClient({
         </div>
       )}
 
-      {activeTab === "stock" && (
+      {!noTabsPermitted && effectiveTab === "stock" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Inventory Valuation List */}
           <div className="card p-5 lg:col-span-2 space-y-4">

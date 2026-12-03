@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession, verifySession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyRolesWithLink } from "@/app/actions/notifications";
+import {
+  accumulateOnlineMode,
+  buildPartialModeHintMap,
+  mapToSortedBreakdown,
+  resolveDeliveryPayment,
+} from "@/lib/daily-closing-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +57,7 @@ export async function GET(req: NextRequest) {
     prisma.deliveryRecord.findMany({
       where,
       include: {
-        customer: { select: { name: true, phone: true } },
+        customer: { select: { name: true, phone: true, type: true } },
         product: { select: { name: true } },
       },
     }),
@@ -65,25 +71,27 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  const partialHintsGet = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
   let totalDelivered = 0;
   let totalReturned = 0;
   let totalPending = 0;
+  let totalPendingAmount = 0;
   let totalCash = 0;
   let totalOnline = 0;
   let totalCredit = 0;
+  const onlineMapGet = new Map<string, { count: number; amount: number }>();
 
   for (const d of deliveries) {
     totalDelivered += d.deliveredQty || 0;
     totalReturned += d.returnedQty || 0;
     totalPending += d.pendingQty || 0;
 
-    if (d.paymentMode === "CREDIT") {
-      totalCredit += d.creditAmount || d.cashCollected || 0;
-    } else if (["GPay", "PhonePe", "Paytm", "ONLINE", "UPI"].includes(d.paymentMode)) {
-      totalOnline += d.cashCollected || 0;
-    } else {
-      totalCash += d.cashCollected || 0;
-    }
+    const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHintsGet.get(d.id) });
+    totalCash += resolved.cashVal;
+    totalOnline += resolved.onlineVal;
+    totalCredit += resolved.creditVal;
+    totalPendingAmount += resolved.pendingVal;
+    accumulateOnlineMode(onlineMapGet, resolved.onlineMode);
   }
 
   return NextResponse.json({
@@ -92,8 +100,10 @@ export async function GET(req: NextRequest) {
     totalDelivered,
     totalReturned,
     totalPending,
+    totalPendingAmount,
     totalCash,
     totalOnline,
+    onlineBreakdown: mapToSortedBreakdown(onlineMapGet),
     totalCredit,
     grandTotalValue: totalCash + totalOnline + totalCredit,
     submittedSummary,
@@ -129,24 +139,29 @@ export async function POST(req: NextRequest) {
       deliveredById: session.userId,
       date: { gte: start, lte: end },
     },
+    include: {
+      customer: { select: { type: true } },
+    },
   });
 
+  const partialHintsPost = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
   let totalDelivered = 0;
   let totalReturned = 0;
+  let totalPendingAmount = 0;
   let totalCash = 0;
   let totalOnline = 0;
   let totalCredit = 0;
+  const onlineMapPost = new Map<string, { count: number; amount: number }>();
 
   for (const d of deliveries) {
     totalDelivered += d.deliveredQty || 0;
     totalReturned += d.returnedQty || 0;
-    if (d.paymentMode === "CREDIT") {
-      totalCredit += d.creditAmount || d.cashCollected || 0;
-    } else if (["GPay", "PhonePe", "Paytm", "ONLINE", "UPI"].includes(d.paymentMode)) {
-      totalOnline += d.cashCollected || 0;
-    } else {
-      totalCash += d.cashCollected || 0;
-    }
+    const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHintsPost.get(d.id) });
+    totalCash += resolved.cashVal;
+    totalOnline += resolved.onlineVal;
+    totalCredit += resolved.creditVal;
+    totalPendingAmount += resolved.pendingVal;
+    accumulateOnlineMode(onlineMapPost, resolved.onlineMode);
   }
 
   const summary = await prisma.dailySummary.create({
@@ -161,7 +176,9 @@ export async function POST(req: NextRequest) {
         totalReturned,
         totalCash,
         totalOnline,
+        onlineBreakdown: mapToSortedBreakdown(onlineMapPost) as any,
         totalCredit,
+        totalPendingAmount,
         physicalCashHandover: Number(physicalCashHandover) || totalCash,
         notes: notes || "",
         submittedAt: new Date().toISOString(),

@@ -11,6 +11,14 @@ import {
   Wallet, ShieldCheck, Clock, Send, CalendarDays, AlertTriangle,
 } from "lucide-react";
 import { approveOrRejectSummary } from "@/app/actions/approvals";
+import { reviewGodownDayEndReport } from "@/app/actions/godown-day-end";
+import type { GodownDayEndReportDTO } from "@/lib/godown-day-end-types";
+import { exportGodownDayEndPDF, exportGodownDayEndExcel } from "@/lib/exports/godown-day-end-export";
+import { reviewCashierVerificationReport } from "@/app/actions/cashier-verification";
+import type { CashierVerificationReportDTO } from "@/lib/cashier-verification-types";
+import { exportCashierReportPDF, exportCashierReportExcel } from "@/lib/exports/cashier-verification-export";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
+import { ExportActions } from "@/components/ui/ExportActions";
 import { approveSalaryRequest, rejectSalaryRequest, managerApproveSalaryRequest, managerRejectSalaryRequest } from "@/app/actions/salary-requests";
 import { reviewLeave } from "@/app/actions/leave";
 import { adminReviewEmployeeExpense, managerReviewEmployeeExpense } from "@/app/actions/expenses";
@@ -41,6 +49,9 @@ export interface DeliveryCountRequestItem {
   fuelType: string | null;
   fulfilledAt: Date | string | null;
   godownNotes: string | null;
+  tripNumber?: number;
+  isDirectFill?: boolean;
+  tripLogId?: string | null;
   createdAt: Date | string;
 }
 
@@ -150,6 +161,8 @@ export function ApprovalsClient({
   initialLeaveRequests,
   initialEmployeeExpenses = [],
   initialDeliveryRequests = [],
+  initialGodownDayEnds = [],
+  initialCashierReports = [],
   role,
   userId,
 }: {
@@ -158,11 +171,13 @@ export function ApprovalsClient({
   initialLeaveRequests: LeaveRequest[];
   initialEmployeeExpenses?: EmployeeExpenseItem[];
   initialDeliveryRequests?: DeliveryCountRequestItem[];
+  initialGodownDayEnds?: GodownDayEndReportDTO[];
+  initialCashierReports?: CashierVerificationReportDTO[];
   role: string;
   userId: string;
 }) {
   const searchParams = useSearchParams();
-  const validTabs = ["daily", "salary", "leave", "expense", "delivery"] as const;
+  const validTabs = ["daily", "delivery", "godown-day-end", "cashier-reports", "salary", "leave", "expense"] as const;
   type ApprovalTab = (typeof validTabs)[number];
   const paramTab = searchParams.get("tab") as ApprovalTab | null;
   const resolvedParamTab: ApprovalTab | null =
@@ -183,6 +198,15 @@ export function ApprovalsClient({
   const [leaveRequests, setLeaveRequests]   = useState(initialLeaveRequests);
   const [employeeExpenses, setEmployeeExpenses] = useState(initialEmployeeExpenses);
   const [deliveryRequests, setDeliveryRequests] = useState(initialDeliveryRequests || []);
+  const [godownDayEnds, setGodownDayEnds] = useState<GodownDayEndReportDTO[]>(
+    initialGodownDayEnds || []
+  );
+  const [cashierReports, setCashierReports] = useState<CashierVerificationReportDTO[]>(
+    initialCashierReports || []
+  );
+
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("approvals");
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, validTabs);
 
   const pendingSummaries = summaries.filter((s) => s.status === "PENDING").length;
   const pendingSalary    = salaryRequests.filter((r) => r.status === "PENDING").length;
@@ -191,44 +215,80 @@ export function ApprovalsClient({
     role === "ADMIN" ? e.status === "MANAGER_APPROVED" || e.status === "PENDING" : e.status === "PENDING"
   ).length;
   const pendingDelivery  = deliveryRequests.filter((d) => d.status === "PENDING").length;
+  const pendingGodownDayEnd = godownDayEnds.filter((g) =>
+    role === "ADMIN" ? g.status === "PENDING" || g.status === "MANAGER_VERIFIED" : g.status === "PENDING"
+  ).length;
+  const pendingCashierReports = cashierReports.filter((r) =>
+    role === "ADMIN" ? r.status === "SUBMITTED" || r.status === "MANAGER_ACKNOWLEDGED" : r.status === "SUBMITTED"
+  ).length;
 
   return (
     <>
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Approvals Hub" />
+      ) : (
+      <>
       {/* Tab bar */}
       <div className="flex gap-1 mb-5 bg-slate-100 dark:bg-zinc-900 p-1 rounded-xl w-full sm:w-fit flex-wrap">
-        <TabBtn
-          label="Daily Summaries"
-          badge={pendingSummaries}
-          active={activeTab === "daily"}
-          onClick={() => setActiveTab("daily")}
-        />
-        <TabBtn
-          label="Delivery Loads"
-          badge={pendingDelivery}
-          active={activeTab === "delivery"}
-          onClick={() => setActiveTab("delivery")}
-        />
-        <TabBtn
-          label="Salary Requests"
-          badge={pendingSalary}
-          active={activeTab === "salary"}
-          onClick={() => setActiveTab("salary")}
-        />
-        <TabBtn
-          label="Leave Requests"
-          badge={pendingLeave}
-          active={activeTab === "leave"}
-          onClick={() => setActiveTab("leave")}
-        />
-        <TabBtn
-          label="Expense Requests"
-          badge={pendingExpense}
-          active={activeTab === "expense"}
-          onClick={() => setActiveTab("expense")}
-        />
+        {isTabAllowed("daily") && (
+          <TabBtn
+            label="Daily Summaries"
+            badge={pendingSummaries}
+            active={effectiveTab === "daily"}
+            onClick={() => setActiveTab("daily")}
+          />
+        )}
+        {isTabAllowed("delivery") && (
+          <TabBtn
+            label="Delivery Loads"
+            badge={pendingDelivery}
+            active={effectiveTab === "delivery"}
+            onClick={() => setActiveTab("delivery")}
+          />
+        )}
+        {isTabAllowed("godown-day-end") && (
+          <TabBtn
+            label="Godown Day End"
+            badge={pendingGodownDayEnd}
+            active={effectiveTab === "godown-day-end"}
+            onClick={() => setActiveTab("godown-day-end")}
+          />
+        )}
+        {isTabAllowed("cashier-reports") && (
+          <TabBtn
+            label="Cashier Reports"
+            badge={pendingCashierReports}
+            active={effectiveTab === "cashier-reports"}
+            onClick={() => setActiveTab("cashier-reports")}
+          />
+        )}
+        {isTabAllowed("salary") && (
+          <TabBtn
+            label="Salary Requests"
+            badge={pendingSalary}
+            active={effectiveTab === "salary"}
+            onClick={() => setActiveTab("salary")}
+          />
+        )}
+        {isTabAllowed("leave") && (
+          <TabBtn
+            label="Leave Requests"
+            badge={pendingLeave}
+            active={effectiveTab === "leave"}
+            onClick={() => setActiveTab("leave")}
+          />
+        )}
+        {isTabAllowed("expense") && (
+          <TabBtn
+            label="Expense Requests"
+            badge={pendingExpense}
+            active={effectiveTab === "expense"}
+            onClick={() => setActiveTab("expense")}
+          />
+        )}
       </div>
 
-      {activeTab === "daily" && (
+      {effectiveTab === "daily" && (
         <DailySummariesSection
           summaries={summaries}
           role={role}
@@ -239,7 +299,7 @@ export function ApprovalsClient({
         />
       )}
 
-      {activeTab === "delivery" && (
+      {effectiveTab === "delivery" && (
         <DeliveryCountRequestsSection
           requests={deliveryRequests}
           role={role}
@@ -251,7 +311,7 @@ export function ApprovalsClient({
         />
       )}
 
-      {activeTab === "salary" && (
+      {effectiveTab === "salary" && (
         <SalaryRequestsSection
           requests={salaryRequests}
           role={role}
@@ -261,7 +321,7 @@ export function ApprovalsClient({
         />
       )}
 
-      {activeTab === "leave" && (
+      {effectiveTab === "leave" && (
         <LeaveRequestsSection
           requests={leaveRequests}
           role={role}
@@ -271,7 +331,7 @@ export function ApprovalsClient({
         />
       )}
 
-      {activeTab === "expense" && (
+      {effectiveTab === "expense" && (
         <EmployeeExpensesSection
           expenses={employeeExpenses}
           role={role}
@@ -279,6 +339,28 @@ export function ApprovalsClient({
             setEmployeeExpenses((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
           }
         />
+      )}
+
+      {effectiveTab === "godown-day-end" && (
+        <GodownDayEndSection
+          reports={godownDayEnds}
+          role={role}
+          onUpdate={(updated) =>
+            setGodownDayEnds((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+          }
+        />
+      )}
+
+      {effectiveTab === "cashier-reports" && (
+        <CashierReportsSection
+          reports={cashierReports}
+          role={role}
+          onUpdate={(updated) =>
+            setCashierReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+          }
+        />
+      )}
+      </>
       )}
     </>
   );
@@ -1776,7 +1858,13 @@ function DeliveryCountRequestsSection({
       }
       if (result.request) {
         onUpdate(result.request as unknown as DeliveryCountRequestItem);
-        toast.success("Delivery count request approved! Sent to Godown Keeper for vehicle loading.");
+        const wasDirect =
+          (result.request as any).isDirectFill || !!(result.request as any).tripLogId;
+        toast.success(
+          wasDirect
+            ? "Direct vehicle load approved & marked Fulfilled!"
+            : "Delivery count request approved! Sent to Godown Keeper for vehicle loading."
+        );
         if (viewModal?.id === id) setViewModal(null);
       }
     });
@@ -1880,7 +1968,17 @@ function DeliveryCountRequestsSection({
                 <div key={`mob-del-${r.id}`} className="p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">{r.requestedBy.name}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">{r.requestedBy.name}</p>
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          Trip #{r.tripNumber || 1}
+                        </span>
+                        {r.isDirectFill && (
+                          <span className="px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                            Direct Fill
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
                         {formatDate(new Date(r.date))} · {r.totalRequested} cyl
                       </p>
@@ -1976,7 +2074,17 @@ function DeliveryCountRequestsSection({
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-semibold text-zinc-900">{r.requestedBy.name}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-semibold text-zinc-900">{r.requestedBy.name}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{r.tripNumber || 1}
+                          </span>
+                          {r.isDirectFill && (
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                              Direct Fill
+                            </span>
+                          )}
+                        </div>
                         {r.requestedBy.phone && (
                           <p className="text-[11px] text-zinc-400">{r.requestedBy.phone}</p>
                         )}
@@ -2038,6 +2146,13 @@ function DeliveryCountRequestsSection({
                                 Fuel: {r.fuelLitres}L (₹{r.fuelAmount || 0})
                               </div>
                             )}
+                          </div>
+                        ) : r.isDirectFill || r.tripLogId ? (
+                          <div className="space-y-0.5">
+                            <div className="font-semibold text-purple-700">
+                              Direct Loaded: {r.totalLoaded ?? r.totalRequested} cyl by {r.fulfilledBy?.name || "Godown"}
+                            </div>
+                            <div className="text-[10px] text-zinc-500">Already loaded on vehicle — awaiting approval</div>
                           </div>
                         ) : r.reviewedBy ? (
                           <div>
@@ -2231,6 +2346,542 @@ function DeliveryCountRequestsSection({
                   className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition"
                 >
                   Approve Request
+                </button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ─── Godown Day End Approvals Section ─────────────────────────────────────────
+
+function GodownDayEndSection({
+  reports,
+  role,
+  onUpdate,
+}: {
+  reports: GodownDayEndReportDTO[];
+  role: string;
+  onUpdate: (r: GodownDayEndReportDTO) => void;
+}) {
+  const [filter, setFilter] = useState<string>("ALL");
+  const [viewReport, setViewReport] = useState<GodownDayEndReportDTO | null>(null);
+  const [noteInput, setNoteInput] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  const filtered = reports.filter((r) => (filter === "ALL" ? true : r.status === filter));
+
+  const handleAction = (
+    reportId: string,
+    action: "MANAGER_VERIFY" | "ADMIN_APPROVE" | "CORRECTION_NEEDED"
+  ) => {
+    startTransition(async () => {
+      const res = await reviewGodownDayEndReport({ reportId, action, note: noteInput });
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      if (res.report) {
+        onUpdate(res.report);
+        if (viewReport?.id === res.report.id) {
+          setViewReport(res.report);
+        }
+        setNoteInput("");
+        toast.success("Godown Day End updated cleanly!");
+      }
+    });
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-1.5 mb-4">
+        {["ALL", "PENDING", "MANAGER_VERIFIED", "APPROVED", "CORRECTION_NEEDED"].map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setFilter(f)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              filter === f
+                ? "bg-slate-800 text-white"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {f === "ALL" ? "All" : f.replace(/_/g, " ")}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Submitted By</th>
+                <th className="px-4 py-3 text-right">Godown (F/E)</th>
+                <th className="px-4 py-3 text-right">Vehicles (F/E)</th>
+                <th className="px-4 py-3 text-right">Other (F/E)</th>
+                <th className="px-4 py-3 text-right">Total (F/E)</th>
+                <th className="px-4 py-3 text-right">Variance</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    No Godown Day End reports match this filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 font-bold text-slate-800">{formatDate(r.dateKey)}</td>
+                    <td className="px-4 py-3 text-slate-600">{r.submittedBy.name}</td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {r.godownFilledTotal} / {r.godownEmptyTotal}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-indigo-700">
+                      {r.vehicleFilledTotal} / {r.vehicleEmptyTotal}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-purple-700">
+                      {r.otherFilledTotal} / {r.otherEmptyTotal}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
+                      {r.totalDeclaredFilled} / {r.totalDeclaredEmpty}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold">
+                      {r.filledVariance === 0 && r.emptyVariance === 0 ? (
+                        <span className="text-emerald-700">Matched</span>
+                      ) : (
+                        <span className="text-rose-700">
+                          {r.filledVariance >= 0 ? `+${r.filledVariance}` : r.filledVariance}F,{" "}
+                          {r.emptyVariance >= 0 ? `+${r.emptyVariance}` : r.emptyVariance}E
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <StatusBadge status={r.status} />
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewReport(r);
+                          setNoteInput("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {viewReport && (
+        <Modal
+          open={!!viewReport}
+          onClose={() => setViewReport(null)}
+          title={`Godown Day End — ${formatDate(viewReport.dateKey)}`}
+          size="xl"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div>
+                <p className="font-bold text-slate-800">
+                  Submitted by {viewReport.submittedBy.name} · {formatDateTime(viewReport.submittedAt)}
+                </p>
+                {viewReport.keeperNotes && (
+                  <p className="text-slate-600 mt-1">Notes: {viewReport.keeperNotes}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={viewReport.status} />
+                <ExportActions
+                  onExportPDF={() => exportGodownDayEndPDF(viewReport)}
+                  onExportExcel={() => exportGodownDayEndExcel(viewReport)}
+                  pdfLabel="PDF"
+                  excelLabel="Excel"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                    <th className="px-3.5 py-2.5">Type</th>
+                    <th className="px-3.5 py-2.5">Location</th>
+                    <th className="px-3.5 py-2.5">Cylinder</th>
+                    <th className="px-3.5 py-2.5 text-right">Full</th>
+                    <th className="px-3.5 py-2.5 text-right">Empty</th>
+                    <th className="px-3.5 py-2.5 text-right">Damaged</th>
+                    <th className="px-3.5 py-2.5">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {viewReport.entries.map((e) => (
+                    <tr key={e.id}>
+                      <td className="px-3.5 py-2 font-bold">{e.locationType}</td>
+                      <td className="px-3.5 py-2 font-semibold text-slate-800">{e.locationLabel}</td>
+                      <td className="px-3.5 py-2">{e.productName}</td>
+                      <td className="px-3.5 py-2 text-right font-mono font-bold text-emerald-700">{e.filledQty}</td>
+                      <td className="px-3.5 py-2 text-right font-mono font-bold text-amber-700">{e.emptyQty}</td>
+                      <td className="px-3.5 py-2 text-right font-mono text-rose-700">{e.damagedQty}</td>
+                      <td className="px-3.5 py-2 text-slate-500">{e.notes || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {viewReport.status !== "APPROVED" && (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Optional verification / correction note..."
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                {role === "MANAGER" && viewReport.status === "PENDING" && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleAction(viewReport.id, "MANAGER_VERIFY")}
+                    className="px-4 py-2 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800"
+                  >
+                    Verify (Manager)
+                  </button>
+                )}
+                {role === "ADMIN" && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleAction(viewReport.id, "ADMIN_APPROVE")}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                  >
+                    Final Approve (Admin)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handleAction(viewReport.id, "CORRECTION_NEEDED")}
+                  className="px-4 py-2 rounded-xl bg-orange-600 text-white font-bold hover:bg-orange-700"
+                >
+                  Correction Needed
+                </button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ─── Cashier Verification Reports Section ─────────────────────────────────────
+
+function CashierReportsSection({
+  reports,
+  role,
+  onUpdate,
+}: {
+  reports: CashierVerificationReportDTO[];
+  role: string;
+  onUpdate: (updated: CashierVerificationReportDTO) => void;
+}) {
+  const [filter, setFilter] = useState<string>("ALL");
+  const [viewReport, setViewReport] = useState<CashierVerificationReportDTO | null>(null);
+  const [noteInput, setNoteInput] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  const filtered = reports.filter((r) => {
+    if (filter === "ALL") return true;
+    if (filter === "EDITED") return r.hadEdits;
+    return r.status === filter;
+  });
+
+  const handleAction = (
+    reportId: string,
+    action: "MANAGER_ACKNOWLEDGE" | "ADMIN_APPROVE" | "CORRECTION_NEEDED"
+  ) => {
+    startTransition(async () => {
+      const res = await reviewCashierVerificationReport({
+        reportId,
+        action,
+        note: noteInput.trim() || undefined,
+      });
+      if ("error" in res && res.error) {
+        toast.error(res.error);
+        return;
+      }
+
+      if (viewReport && viewReport.id === reportId) {
+        const nextStatus =
+          action === "ADMIN_APPROVE"
+            ? "ADMIN_APPROVED"
+            : action === "MANAGER_ACKNOWLEDGE"
+            ? "MANAGER_ACKNOWLEDGED"
+            : "CORRECTION_NEEDED";
+        const updated: CashierVerificationReportDTO = {
+          ...viewReport,
+          status: nextStatus,
+          ...(role === "MANAGER" ? { managerNote: noteInput.trim() || null } : { adminNote: noteInput.trim() || null }),
+        };
+        onUpdate(updated);
+        setViewReport(null);
+      }
+      setNoteInput("");
+      toast.success("Cashier report updated cleanly!");
+    });
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-1.5 mb-4">
+        {["ALL", "SUBMITTED", "EDITED", "MANAGER_ACKNOWLEDGED", "ADMIN_APPROVED", "CORRECTION_NEEDED"].map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setFilter(f)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              filter === f
+                ? "bg-slate-800 text-white"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {f === "ALL" ? "All" : f === "EDITED" ? "With Edits" : f.replace(/_/g, " ")}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Cashier</th>
+                <th className="px-4 py-3 text-right">Cash Verified</th>
+                <th className="px-4 py-3 text-right">Digital / UPI</th>
+                <th className="px-4 py-3 text-right">Udhari</th>
+                <th className="px-4 py-3 text-right">Grand Total</th>
+                <th className="px-4 py-3 text-center">Edits</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    No Cashier verification reports match this filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 font-bold text-slate-800">{formatDate(r.dateKey)}</td>
+                    <td className="px-4 py-3 text-slate-600">{r.submittedBy.name}</td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">
+                      {formatCurrency(r.verifiedCashOnHand)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-indigo-700">
+                      {formatCurrency(r.verifiedOnlineTotal)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {formatCurrency(r.verifiedUdhariTotal)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
+                      {formatCurrency(r.grandVerifiedTotal)}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {r.hadEdits ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                          Edited
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                          Exact Match
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <StatusBadge status={r.status} />
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewReport(r);
+                          setNoteInput("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Inspect
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {viewReport && (
+        <Modal
+          open={!!viewReport}
+          onClose={() => setViewReport(null)}
+          title={`Cashier Payment Verification — ${formatDate(viewReport.dateKey)}`}
+          size="xl"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div>
+                <p className="font-bold text-slate-800">
+                  Verified by {viewReport.submittedBy.name} · {formatDateTime(viewReport.submittedAt)}
+                </p>
+                {viewReport.hadEdits && (
+                  <p className="text-amber-800 font-semibold mt-1">
+                    Discrepancy Edit Reason: {viewReport.editReason || "Numbers adjusted from Manager baseline"}
+                  </p>
+                )}
+                {viewReport.cashierNotes && (
+                  <p className="text-slate-600 mt-0.5">Cashier Notes: {viewReport.cashierNotes}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={viewReport.status} />
+                <ExportActions
+                  onExportPDF={() => exportCashierReportPDF(viewReport)}
+                  onExportExcel={() => exportCashierReportExcel(viewReport)}
+                  pdfLabel="PDF"
+                  excelLabel="Excel"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="text-[10px] font-bold text-emerald-700 uppercase">Verified Cash</div>
+                <div className="text-sm font-black text-emerald-950">{formatCurrency(viewReport.verifiedCashOnHand)}</div>
+                {viewReport.managerSnapshot && viewReport.managerSnapshot.cashOnHand !== viewReport.verifiedCashOnHand && (
+                  <div className="text-[10px] text-amber-700">Mgr: {formatCurrency(viewReport.managerSnapshot.cashOnHand)}</div>
+                )}
+              </div>
+              <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                <div className="text-[10px] font-bold text-indigo-700 uppercase">Digital / UPI</div>
+                <div className="text-sm font-black text-indigo-950">{formatCurrency(viewReport.verifiedOnlineTotal)}</div>
+                {viewReport.managerSnapshot && viewReport.managerSnapshot.totalOnlinePayment !== viewReport.verifiedOnlineTotal && (
+                  <div className="text-[10px] text-amber-700">Mgr: {formatCurrency(viewReport.managerSnapshot.totalOnlinePayment)}</div>
+                )}
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <div className="text-[10px] font-bold text-amber-700 uppercase">Udhari / Pending</div>
+                <div className="text-sm font-black text-amber-950">
+                  {formatCurrency(viewReport.verifiedUdhariTotal)} / {formatCurrency(viewReport.verifiedPendingTotal)}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-900 text-white">
+                <div className="text-[10px] font-bold text-slate-300 uppercase">Grand Verified</div>
+                <div className="text-sm font-black text-emerald-300">{formatCurrency(viewReport.grandVerifiedTotal)}</div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                    <th className="px-3.5 py-2.5">Method</th>
+                    <th className="px-3.5 py-2.5 text-right">Manager Approved</th>
+                    <th className="px-3.5 py-2.5 text-right">Cashier Verified</th>
+                    <th className="px-3.5 py-2.5 text-center">Checkmark</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="px-3.5 py-2 font-bold">Physical Cash</td>
+                    <td className="px-3.5 py-2 text-right font-mono">
+                      {viewReport.managerSnapshot ? formatCurrency(viewReport.managerSnapshot.cashOnHand) : "—"}
+                    </td>
+                    <td className="px-3.5 py-2 text-right font-mono font-bold">
+                      {formatCurrency(viewReport.verifiedCashOnHand)}
+                    </td>
+                    <td className="px-3.5 py-2 text-center font-bold text-emerald-700">
+                      {viewReport.paymentMethodChecks?.cash ? "✓ Verified" : "Pending"}
+                    </td>
+                  </tr>
+                  {(viewReport.onlineBreakdown ?? []).map((item) => {
+                    const prev = viewReport.managerSnapshot?.onlineBreakdown?.find(
+                      (b) => b.mode.toLowerCase() === item.mode.toLowerCase()
+                    )?.amount;
+                    return (
+                      <tr key={item.mode}>
+                        <td className="px-3.5 py-2 font-bold">{item.mode}</td>
+                        <td className="px-3.5 py-2 text-right font-mono">
+                          {prev !== undefined ? formatCurrency(prev) : "—"}
+                        </td>
+                        <td className="px-3.5 py-2 text-right font-mono font-bold text-indigo-700">
+                          {formatCurrency(item.amount)}
+                        </td>
+                        <td className="px-3.5 py-2 text-center font-bold text-emerald-700">
+                          {viewReport.paymentMethodChecks?.[item.mode] ? "✓ Verified" : "Pending"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {viewReport.status !== "ADMIN_APPROVED" && (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Optional acknowledgement / approval / correction note..."
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                {role === "MANAGER" && viewReport.status === "SUBMITTED" && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleAction(viewReport.id, "MANAGER_ACKNOWLEDGE")}
+                    className="px-4 py-2 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800"
+                  >
+                    Acknowledge (Manager)
+                  </button>
+                )}
+                {role === "ADMIN" && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleAction(viewReport.id, "ADMIN_APPROVE")}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                  >
+                    Final Approve (Admin)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handleAction(viewReport.id, "CORRECTION_NEEDED")}
+                  className="px-4 py-2 rounded-xl bg-orange-600 text-white font-bold hover:bg-orange-700"
+                >
+                  Correction Needed
                 </button>
               </div>
             )}

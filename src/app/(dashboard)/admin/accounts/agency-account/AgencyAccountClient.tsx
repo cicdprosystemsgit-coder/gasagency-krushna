@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   Building2,
@@ -72,6 +73,14 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
   const [typeFilter, setTypeFilter] = useState<"ALL" | PersonalTxnType>("ALL");
   const [syncFilter, setSyncFilter] = useState<"ALL" | "SYNCED" | "MANUAL">("ALL");
   const [activeTab, setActiveTab] = useState<"statement" | "drawings">("statement");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("accounts");
+  const ACC_TABS = ["statement", "drawings"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, ACC_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
 
   const selectedAccount = selectedAccountId === "ALL" 
     ? null 
@@ -497,37 +506,45 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
       </div>
 
-      {/* â”€â”€ Tab Switcher â”€â”€ */}
+      {/* Tab Switcher */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Agency Account & Statement" />
+      ) : (
       <div className="flex gap-2 border-b border-slate-200 mb-4 mt-2">
-        <button
-          onClick={() => setActiveTab("statement")}
-          className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition cursor-pointer ${
-            activeTab === "statement"
-              ? "border-indigo-500 text-indigo-700"
-              : "border-transparent text-slate-500 hover:text-slate-700"
-          }`}
-        >
-          Statement & Sync Ledger ({filteredTransactions.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("drawings")}
-          className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-            activeTab === "drawings"
-              ? "border-indigo-500 text-indigo-700"
-              : "border-transparent text-slate-500 hover:text-slate-700"
-          }`}
-        >
-          <PiggyBank className="w-3.5 h-3.5" /> Owner Drawings
-          {ownerDrawings.length > 0 && (
-            <span className="bg-indigo-100 text-indigo-700 text-[9px] font-black px-1.5 py-0.5 rounded-full ml-0.5">
-              {ownerDrawings.length}
-            </span>
-          )}
-        </button>
+        {isTabAllowed("statement") && (
+          <button
+            onClick={() => setActiveTab("statement")}
+            className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition cursor-pointer ${
+              effectiveTab === "statement"
+                ? "border-indigo-500 text-indigo-700"
+                : "border-transparent text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            Statement & Sync Ledger ({filteredTransactions.length})
+          </button>
+        )}
+        {isTabAllowed("drawings") && (
+          <button
+            onClick={() => setActiveTab("drawings")}
+            className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
+              effectiveTab === "drawings"
+                ? "border-indigo-500 text-indigo-700"
+                : "border-transparent text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <PiggyBank className="w-3.5 h-3.5" /> Owner Drawings
+            {ownerDrawings.length > 0 && (
+              <span className="bg-indigo-100 text-indigo-700 text-[9px] font-black px-1.5 py-0.5 rounded-full ml-0.5">
+                {ownerDrawings.length}
+              </span>
+            )}
+          </button>
+        )}
       </div>
+      )}
 
-      {/* â”€â”€ STATEMENT TAB â”€â”€ */}
-      {activeTab === "statement" && (
+      {/* STATEMENT TAB */}
+      {!noTabsPermitted && activeTab === "statement" && (
         <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">
@@ -713,7 +730,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
       )}
 
       {/* â”€â”€ OWNER DRAWINGS TAB â”€â”€ */}
-      {activeTab === "drawings" && (() => {
+      {!noTabsPermitted && effectiveTab === "drawings" && (() => {
         const ytdStart = new Date();
         ytdStart.setMonth(3); // April
         ytdStart.setDate(1);

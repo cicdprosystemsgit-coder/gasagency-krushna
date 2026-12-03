@@ -6,6 +6,7 @@ import { Warehouse } from "lucide-react";
 import { GodownTabsContainer } from "./GodownTabsContainer";
 import { getAgencyLiveStockSummary, getLocalDayBounds, getUnifiedProductStockMap, sortCatalogProducts } from "@/lib/stock-accounting";
 import { getPendingReturnClosingsForGodown } from "@/app/actions/cylinder-closing";
+import { getGodownDayEndContext } from "@/app/actions/godown-day-end";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function GodownPage({ searchParams }: PageProps) {
     deletedTripLogs,
     liveStockSummary,
     pendingReturnClosings,
+    godownDayEndRes,
   ] = await Promise.all([
     prisma.godownRecord.findMany({
       where: {
@@ -132,6 +134,7 @@ export default async function GodownPage({ searchParams }: PageProps) {
     // Unified live godown filled & empty stock (as of selectedDate end)
     getAgencyLiveStockSummary(session.agencyId!, dateEnd),
     getPendingReturnClosingsForGodown(session.agencyId!, selectedDate),
+    getGodownDayEndContext(selectedDate),
   ]);
 
   const cylinderTypes = sortCatalogProducts(rawCylinderTypes);
@@ -167,6 +170,9 @@ export default async function GodownPage({ searchParams }: PageProps) {
     fulfilledBy: r.fulfilledBy?.name || null,
     fulfilledAt: r.fulfilledAt ? r.fulfilledAt.toISOString() : null,
     godownNotes: r.godownNotes,
+    tripNumber: r.tripNumber ?? 1,
+    isDirectFill: !!r.isDirectFill,
+    tripLogId: r.tripLogId ?? null,
     createdAt: r.createdAt.toISOString(),
     deliveryBoy: {
       id: r.requestedBy.id,
@@ -206,6 +212,7 @@ export default async function GodownPage({ searchParams }: PageProps) {
         stockMap={stockMap}
         liveGodownStocks={liveGodownStocks}
         pendingReturnClosings={pendingReturnClosings}
+        godownDayEndContext={godownDayEndRes.data ?? null}
       />
     </div>
   );

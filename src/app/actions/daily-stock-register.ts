@@ -8,6 +8,7 @@ import {
   getLocalDayBounds,
   sortCatalogProducts,
 } from "@/lib/stock-accounting";
+import { reconcileStaffDay } from "@/lib/cylinder-reconciliation";
 
 export interface StockRegisterFilterDate {
   date: string;
@@ -33,6 +34,11 @@ export interface CylinderCategorySummary {
   minStock?: number;   // Minimum stock limit set by agency owner
   maxStock?: number;   // Maximum stock limit set by agency owner
   stockStatus?: "LOW" | "NORMAL" | "OVERSTOCK";
+  vehicleLoadedToday?: number;
+  vehicleUnsoldReturnedToday?: number;
+  customerPendingToday?: number;
+  damagedToday?: number;
+  shortCylindersToday?: number;
 }
 
 export interface StaffStockBalance {
@@ -41,9 +47,25 @@ export interface StaffStockBalance {
   openingEmptyBalance: number;
   cylindersIssuedToday: number;
   cylindersDeliveredToday: number;
+  fullReturnedToday: number;
   emptiesReturnedToday: number;
+  customerPendingToday: number;
+  damagedToday: number;
+  shortCylindersToday: number;
   pendingWithStaff: number;
-  breakdownByProduct: Record<string, { issued: number; delivered: number; returned: number }>;
+  closingStatus?: string | null;
+  breakdownByProduct: Record<
+    string,
+    {
+      issued: number;
+      delivered: number;
+      fullReturned: number;
+      returned: number;
+      customerPending: number;
+      damaged: number;
+      short: number;
+    }
+  >;
 }
 
 export interface ProductMovementLog {
@@ -135,6 +157,7 @@ export async function getDailyStockRegisterData(dateStr: string) {
     tripLogsToday,
     countRequestsToday,
     deliveryRecordsToday,
+    closingsToday,
     agencyUsers,
     dailyExpensesToday,
     employeeClosingsToday,
@@ -183,6 +206,11 @@ export async function getDailyStockRegisterData(dateStr: string) {
         deliveredBy: { select: { id: true, name: true } },
         customer: { select: { id: true, name: true, type: true } },
       },
+    }),
+    prisma.cylinderClosing.findMany({
+      where: { agencyId, dateKey: normalizedDate },
+      include: { items: { orderBy: { createdAt: "asc" } } },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
     }),
     prisma.user.findMany({
       where: { agencyId, isActive: true },
@@ -284,111 +312,95 @@ export async function getDailyStockRegisterData(dateStr: string) {
     productMap.set(p.id, cat);
   }
 
-  // 5. Calculate Staff Empty Cylinder Tally (खाली जमा-बाकी) from real trips and deliveries
+  // 5. Calculate Staff Empty & Short Cylinder Tally (खाली जमा-बाकी व शॉर्ट सिलेंडर)
+  const productNameById = new Map(products.map((p) => [p.id, p.name]));
+  const fallbackProduct = products.find((p) => p.isCylinder) || products[0] || null;
+  const prodStatsMap = new Map<
+    string,
+    {
+      vehicleLoaded: number;
+      vehicleUnsoldReturned: number;
+      customerPending: number;
+      damaged: number;
+      short: number;
+    }
+  >();
+
   const staffBalances: StaffStockBalance[] = agencyUsers
     .filter((u) => ["DELIVERY_BOY", "STAFF", "MANAGER"].includes(u.role))
     .map((staff) => {
-      let totalIssued = 0;
-      let unsoldReturned = 0;
-      let tripEmptyReturned = 0;
-      let isAnyTripReturned = false;
-      const prodBreakdown: Record<string, { issued: number; delivered: number; returned: number }> = {};
-
       const staffTrips = tripLogsToday.filter(
         (t) => t.vehicle?.assignedToId === staff.id || t.recordedById === staff.id
       );
+      const staffReqs =
+        staffTrips.length === 0
+          ? countRequestsToday.filter((r) => r.requestedById === staff.id)
+          : [];
+      const staffDeliveries = deliveryRecordsToday.filter((d) => d.deliveredById === staff.id);
+      const staffClosings = closingsToday.filter((c) => c.deliveryBoyId === staff.id);
 
-      staffTrips.forEach((t) => {
-        totalIssued += Number(t.cylindersLoaded || 0);
-        if (t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN") {
-          isAnyTripReturned = true;
-          unsoldReturned += Number(t.cylindersReturned || 0);
-          tripEmptyReturned += Number(t.cylindersDelivered || 0);
-        }
-
-        let tItems: any = t.items;
-        if (typeof tItems === "string") {
-          try {
-            tItems = JSON.parse(tItems);
-          } catch {}
-        }
-        if (Array.isArray(tItems)) {
-          tItems.forEach((it: any) => {
-            const pName = it.productName || "Cylinder";
-            if (!prodBreakdown[pName]) {
-              prodBreakdown[pName] = { issued: 0, delivered: 0, returned: 0 };
-            }
-            prodBreakdown[pName].issued += Number(it.loaded || 0);
-            if (t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN") {
-              prodBreakdown[pName].returned += Number(it.emptyReturned || 0);
-            }
-          });
-        }
+      const reconciled = reconcileStaffDay({
+        staffId: staff.id,
+        trips: staffTrips,
+        countRequests: staffReqs,
+        deliveries: staffDeliveries,
+        closings: staffClosings,
+        fallbackProduct,
+        productNameById,
       });
 
-      if (totalIssued === 0) {
-        const staffReqs = countRequestsToday.filter((r) => r.requestedById === staff.id);
-        staffReqs.forEach((r) => {
-          totalIssued += Number(r.totalLoaded || r.totalRequested || 0);
-          let fItems: any = r.fulfilledItems;
-          if (typeof fItems === "string") {
-            try {
-              fItems = JSON.parse(fItems);
-            } catch {}
-          }
-          if (Array.isArray(fItems)) {
-            fItems.forEach((it: any) => {
-              const pName = it.productName || "Cylinder";
-              if (!prodBreakdown[pName]) {
-                prodBreakdown[pName] = { issued: 0, delivered: 0, returned: 0 };
-              }
-              prodBreakdown[pName].issued += Number(it.loadedQty || 0);
-            });
-          }
-        });
+      const hasVehicleLoad = reconciled.loadedQty > 0;
+      const effectiveIssued = hasVehicleLoad ? reconciled.loadedQty : reconciled.deliveredQty;
+      const effectiveShort = hasVehicleLoad && reconciled.hasReturnedTripOrClosing ? reconciled.shortQty : 0;
+
+      const prodBreakdown: StaffStockBalance["breakdownByProduct"] = {};
+      for (const p of reconciled.products) {
+        const effPAllocated = hasVehicleLoad ? p.loadedQty : p.deliveredQty;
+        const effPShort = hasVehicleLoad && reconciled.hasReturnedTripOrClosing ? p.shortQty : 0;
+        prodBreakdown[p.productName] = {
+          issued: effPAllocated,
+          delivered: p.deliveredQty,
+          fullReturned: p.unsoldReturnedQty,
+          returned: p.emptyReturnedQty,
+          customerPending: p.customerEmptyPendingQty,
+          damaged: p.damagedQty,
+          short: effPShort,
+        };
+
+        if (hasVehicleLoad || p.customerEmptyPendingQty > 0 || p.damagedQty > 0) {
+          const cur = prodStatsMap.get(p.productId) || {
+            vehicleLoaded: 0,
+            vehicleUnsoldReturned: 0,
+            customerPending: 0,
+            damaged: 0,
+            short: 0,
+          };
+          cur.vehicleLoaded += p.loadedQty;
+          cur.vehicleUnsoldReturned += p.unsoldReturnedQty;
+          cur.customerPending += p.customerEmptyPendingQty;
+          cur.damaged += p.damagedQty;
+          cur.short += effPShort;
+          prodStatsMap.set(p.productId, cur);
+        }
       }
 
-      let delivered = 0;
-      let deliveryEmpties = 0;
-
-      deliveryRecordsToday
-        .filter((d) => d.deliveredById === staff.id)
-        .forEach((d) => {
-          const pName = d.product?.name || "Cylinder";
-          if (!prodBreakdown[pName]) {
-            prodBreakdown[pName] = { issued: 0, delivered: 0, returned: 0 };
-          }
-          delivered += d.deliveredQty;
-          deliveryEmpties += d.returnedQty;
-          prodBreakdown[pName].delivered += d.deliveredQty;
-          if (!isAnyTripReturned) {
-            prodBreakdown[pName].returned += d.returnedQty;
-          }
-        });
-
-      if (totalIssued === 0 && delivered > 0) {
-        totalIssued = delivered;
-        Object.keys(prodBreakdown).forEach((pName) => {
-          if (prodBreakdown[pName].issued === 0) {
-            prodBreakdown[pName].issued = prodBreakdown[pName].delivered;
-          }
-        });
-      }
-
-      const effectiveEmptiesReturned = tripEmptyReturned > 0 ? tripEmptyReturned : deliveryEmpties;
-
-      const pendingWithStaff = isAnyTripReturned
-        ? Math.max(0, totalIssued - (delivered + unsoldReturned))
-        : Math.max(0, totalIssued - delivered);
+      const pendingWithStaff = hasVehicleLoad
+        ? Math.max(0, effectiveShort > 0 ? effectiveShort : 0)
+        : 0;
 
       return {
         staffId: staff.id,
         staffName: staff.name,
         openingEmptyBalance: 0,
-        cylindersIssuedToday: totalIssued,
-        cylindersDeliveredToday: delivered,
-        emptiesReturnedToday: effectiveEmptiesReturned,
+        cylindersIssuedToday: effectiveIssued,
+        cylindersDeliveredToday: reconciled.deliveredQty,
+        fullReturnedToday: reconciled.unsoldReturnedQty,
+        emptiesReturnedToday: reconciled.emptyReturnedQty,
+        customerPendingToday: reconciled.customerEmptyPendingQty,
+        damagedToday: reconciled.damagedQty,
+        shortCylindersToday: effectiveShort,
         pendingWithStaff,
+        closingStatus: reconciled.closingStatus,
         breakdownByProduct: prodBreakdown,
       };
     })
@@ -396,9 +408,24 @@ export async function getDailyStockRegisterData(dateStr: string) {
       (s) =>
         s.cylindersIssuedToday > 0 ||
         s.cylindersDeliveredToday > 0 ||
+        s.fullReturnedToday > 0 ||
         s.emptiesReturnedToday > 0 ||
+        s.customerPendingToday > 0 ||
+        s.shortCylindersToday !== 0 ||
         s.pendingWithStaff > 0
     );
+
+  // Merge product-level short/unsold/pending stats back onto productMap categories
+  for (const [pId, stats] of prodStatsMap.entries()) {
+    const cat = productMap.get(pId);
+    if (cat) {
+      cat.vehicleLoadedToday = stats.vehicleLoaded;
+      cat.vehicleUnsoldReturnedToday = stats.vehicleUnsoldReturned;
+      cat.customerPendingToday = stats.customerPending;
+      cat.damagedToday = stats.damaged;
+      cat.shortCylindersToday = stats.short;
+    }
+  }
 
   // 6. Cash Notes & Denomination Data
   const savedCashNotes = (registerRecord?.cashNotes as any) || {

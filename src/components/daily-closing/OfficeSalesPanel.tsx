@@ -21,6 +21,8 @@ export interface OfficeEmployeeClosingData {
   cylinderBreakdown?: any[];
   totalDelivered: number;
   pendingQty: number;
+  pendingAmount?: number;
+  pendingDetails?: any[] | null;
   returnedQty: number;
   udhariAmount: number;
   cashCollected: number;
@@ -48,6 +50,26 @@ export function OfficeSalesPanel({
   const [isOpen, setIsOpen] = useState(true);
 
   const handleFieldChange = (field: keyof OfficeEmployeeClosingData, val: any) => {
+    if (field === "onlineAmount") {
+      const nextOnline = Number(val) || 0;
+      const nextCash = Math.max(0, employee.expectedTotal - nextOnline - employee.udhariAmount);
+      onChange({
+        ...employee,
+        onlineAmount: nextOnline,
+        cashCollected: nextCash,
+      });
+      return;
+    }
+    if (field === "udhariAmount") {
+      const nextUdhari = Number(val) || 0;
+      const nextCash = Math.max(0, employee.expectedTotal - employee.onlineAmount - nextUdhari);
+      onChange({
+        ...employee,
+        udhariAmount: nextUdhari,
+        cashCollected: nextCash,
+      });
+      return;
+    }
     onChange({
       ...employee,
       [field]: val,
@@ -280,11 +302,25 @@ export function OfficeSalesPanel({
           </div>
 
           {/* Online Payment Types Breakdown */}
-          {(employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
+          {(!readOnly || employee.onlineAmount > 0 || (employee.onlineBreakdown && employee.onlineBreakdown.length > 0)) && (
             <OnlinePaymentBreakdownCard
               items={employee.onlineBreakdown}
               totalOnlineAmount={employee.onlineAmount}
-              title="Office Counter Online Payment Breakdown"
+              title="Office Counter Payment Methods (Online / UPI / Paybook)"
+              editable={!readOnly}
+              defaultExpanded={!readOnly || (employee.onlineBreakdown?.some((i) => i.amount > 0) ?? false)}
+              onChange={(updatedItems, newTotalOnline) => {
+                const nextCashCollected = Math.max(
+                  0,
+                  employee.expectedTotal - newTotalOnline - employee.udhariAmount
+                );
+                onChange({
+                  ...employee,
+                  onlineBreakdown: updatedItems,
+                  onlineAmount: newTotalOnline,
+                  cashCollected: nextCashCollected,
+                });
+              }}
             />
           )}
 

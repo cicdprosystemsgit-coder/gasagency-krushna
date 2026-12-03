@@ -11,6 +11,7 @@ import { Footer } from "@/components/layout/Footer";
 import { NotificationToast } from "@/components/layout/NotificationToast";
 import { NotificationFab } from "@/components/layout/NotificationFab";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { TabAccessProvider } from "@/hooks/useTabAccess";
 
 interface SessionData {
   name: string;
@@ -22,6 +23,7 @@ interface SessionData {
   customRole?: string | null;
   customRoleId?: string | null;
   customRolePermissions?: { resource: string; action: string; isAllowed: boolean }[];
+  tabPermissions?: Record<string, string[]> | null;
 }
 
 function adjustColorBrightness(hex: string, percent: number) {
@@ -131,7 +133,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }}
       >
         <div className="px-2.5 pt-2 pb-3 sm:p-5 lg:p-6 animate-fade-up flex-1 min-w-0 max-w-full">
-          {children}
+          <TabAccessProvider
+            tabPermissions={session.tabPermissions ?? null}
+            role={session.role}
+          >
+            {children}
+          </TabAccessProvider>
         </div>
         <Footer className="hidden md:block md:pb-4" />
       </main>

@@ -15,6 +15,18 @@ export default async function ManagerDailyClosingPage() {
     where: { agencyId: session.agencyId! },
     orderBy: { date: "desc" },
     include: {
+      cashierVerifiedBy: { select: { id: true, name: true } },
+      cashierReport: {
+        select: {
+          id: true,
+          status: true,
+          hadEdits: true,
+          editReason: true,
+          grandVerifiedTotal: true,
+          cashierNotes: true,
+          submittedAt: true,
+        },
+      },
       employeeClosings: {
         include: {
           deliveryBoy: {
@@ -38,6 +50,13 @@ export default async function ManagerDailyClosingPage() {
     managerApprovedAt: c.managerApprovedAt?.toISOString() || null,
     adminApprovedAt: c.adminApprovedAt?.toISOString() || null,
     cashVerifiedAt: c.cashVerifiedAt?.toISOString() || null,
+    cashierVerifiedAt: c.cashierVerifiedAt?.toISOString() || null,
+    cashierReport: c.cashierReport
+      ? {
+          ...c.cashierReport,
+          submittedAt: c.cashierReport.submittedAt.toISOString(),
+        }
+      : null,
     employeeClosings: c.employeeClosings.map((ec) => ({
       ...ec,
       createdAt: ec.createdAt.toISOString(),

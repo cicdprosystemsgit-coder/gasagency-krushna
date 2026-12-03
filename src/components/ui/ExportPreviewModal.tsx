@@ -12,6 +12,10 @@ import {
   Check,
   Loader2,
   Eye,
+  Share2,
+  LayoutGrid,
+  Table2,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -26,13 +30,20 @@ import {
 import type { ExcelSheetSpec, ExcelTableBlock, ExcelWorkbookCustomization } from "@/lib/excel-builder";
 import { generateExcelWorkbookAction } from "@/app/actions/excel-export";
 import {
+  blobToBase64,
   deliverExportFile,
   getClientAgencyHeader,
   isMobileDevice,
+  shareExportFile,
   MIME_PDF,
   MIME_XLSX,
 } from "@/lib/download-client";
 import type { ExportPreviewRequest } from "@/lib/export-preview-bridge";
+
+function isNarrowViewportInitial(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.innerWidth < 1024;
+}
 
 const PDF_ACCENTS: { label: string; rgb: [number, number, number]; hex: string }[] = [
   { label: "Slate Dark", rgb: [15, 23, 42], hex: "#0F172A" },
@@ -75,7 +86,7 @@ export function ExportPreviewModal({ request, onClose }: Props) {
   );
 }
 
-// â”€â”€ 1. Fixed-Template PDF Preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 1. Fixed-Template PDF Preview ──────────────────────────────────────────────
 function PdfBlobPreview({
   request,
   onClose,
@@ -85,8 +96,11 @@ function PdfBlobPreview({
 }) {
   const [filename, setFilename] = useState(request.filename);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [mobileView] = useState(() => isMobileDevice());
+  const [isSharing, setIsSharing] = useState(false);
+  const [mobileView] = useState(() => isMobileDevice() || isNarrowViewportInitial());
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   useEffect(() => {
     setFilename(request.filename);
@@ -97,15 +111,17 @@ function PdfBlobPreview({
     };
   }, [request]);
 
+  async function resolvePdfBlob(): Promise<Blob> {
+    if (request.blob) return request.blob;
+    const resp = await fetch(request.blobUrl);
+    return resp.blob();
+  }
+
   async function handleDownload() {
     setIsDownloading(true);
     try {
       const cleanName = filename.trim().endsWith(".pdf") ? filename.trim() : `${filename.trim() || "document"}.pdf`;
-      let blob = request.blob;
-      if (!blob) {
-        const resp = await fetch(request.blobUrl);
-        blob = await resp.blob();
-      }
+      const blob = await resolvePdfBlob();
       await deliverExportFile({
         filename: cleanName,
         mime: MIME_PDF,
@@ -120,40 +136,69 @@ function PdfBlobPreview({
     }
   }
 
+  async function handleShare() {
+    setIsSharing(true);
+    try {
+      const cleanName = filename.trim().endsWith(".pdf") ? filename.trim() : `${filename.trim() || "document"}.pdf`;
+      const blob = await resolvePdfBlob();
+      const base64 = await blobToBase64(blob);
+      const ok = await shareExportFile({ base64, mime: MIME_PDF, filename: cleanName });
+      if (!ok) {
+        toast.info("Direct sharing not supported here — tap Download PDF instead.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to share PDF");
+    } finally {
+      setIsSharing(false);
+    }
+  }
+
   function handlePrint() {
     iframeRef.current?.contentWindow?.focus();
     iframeRef.current?.contentWindow?.print();
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 w-full max-w-6xl h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-zinc-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-              <FileText className="w-4 h-4" />
+    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-6xl h-[100dvh] sm:h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
+                  PDF Preview — {request.title}
+                </h2>
+                <p className="hidden sm:block text-[11px] text-slate-500">
+                  Review document or rename file before downloading
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                PDF Document Preview â€” {request.title}
-              </h2>
-              <p className="text-[11px] text-slate-500">Review document or rename file before downloading</p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 shrink-0"
+              aria-label="Close Preview"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <input
               type="text"
               value={filename}
               onChange={(e) => setFilename(e.target.value)}
-              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 w-44 sm:w-48 font-mono"
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 flex-1 min-w-0 sm:w-48 font-mono"
               aria-label="PDF Filename"
             />
             {!mobileView && (
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold shrink-0"
               >
                 <Printer className="w-3.5 h-3.5" /> Print
               </button>
@@ -162,15 +207,15 @@ function PdfBlobPreview({
               type="button"
               onClick={handleDownload}
               disabled={isDownloading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 shrink-0"
             >
               {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              {isDownloading ? "Saving..." : "Download PDF"}
+              {isDownloading ? "Saving..." : "Download"}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+              className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 shrink-0"
               aria-label="Close Preview"
             >
               <X className="w-4 h-4" />
@@ -178,17 +223,17 @@ function PdfBlobPreview({
           </div>
         </div>
 
-        <div className="flex-1 bg-slate-200/70 p-2 sm:p-4 overflow-auto flex items-center justify-center">
+        <div className="flex-1 min-h-0 bg-slate-200/70 p-3 sm:p-4 overflow-auto flex items-center justify-center">
           {mobileView ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-6 max-w-md w-full text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
-                <FileText className="w-8 h-8" />
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-5 sm:p-6 max-w-md w-full text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
+                <FileText className="w-7 h-7" />
               </div>
               <div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase tracking-wider mb-2">
                   PDF Ready
                 </span>
-                <h3 className="text-base font-bold text-slate-900">{request.title}</h3>
+                <h3 className="text-base font-bold text-slate-900 break-words">{request.title}</h3>
                 <p className="text-xs font-mono text-slate-500 mt-1 break-all">{filename}</p>
                 {request.blob && (
                   <p className="text-[11px] text-slate-400 mt-1">
@@ -197,18 +242,31 @@ function PdfBlobPreview({
                 )}
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Tap <strong>Download PDF</strong> below to save this document directly to your phone&apos;s{" "}
-                <strong>Downloads</strong> folder with progress &amp; folder notification.
+                Mobile browsers block inline PDF embedding. Save to your phone&apos;s{" "}
+                <strong>Downloads</strong> folder or open directly in your PDF viewer app.
               </p>
-              <button
-                type="button"
-                onClick={handleDownload}
-                disabled={isDownloading}
-                className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
-              >
-                {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                {isDownloading ? "Preparing & Downloading..." : "Download PDF to Phone"}
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={isDownloading}
+                  className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                >
+                  {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  {isDownloading ? "Preparing & Downloading..." : "Download PDF to Phone"}
+                </button>
+                {canShare && (
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    disabled={isSharing}
+                    className="w-full py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {isSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+                    {isSharing ? "Opening..." : "Open / Share PDF"}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <iframe ref={iframeRef} src={request.blobUrl} title={request.title} className="w-full h-full rounded-xl border border-slate-300 bg-white" />
@@ -219,7 +277,7 @@ function PdfBlobPreview({
   );
 }
 
-// â”€â”€ 2. Full Live PDF Customization Studio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 2. Full Live PDF Customization Studio ──────────────────────────────────────
 function PdfBuilderStudio({
   initialOptions,
   onClose,
@@ -241,12 +299,16 @@ function PdfBuilderStudio({
   const [signaturesText, setSignaturesText] = useState((initialOptions.signatures ?? ["Prepared By", "Verified By"]).join(", "));
   const [footerNote, setFooterNote] = useState(initialOptions.footerNote ?? "");
   const [hiddenCols, setHiddenCols] = useState<Record<number, number[]>>(initialOptions.hiddenColumnIndexes ?? {});
-  const [showCustomizer, setShowCustomizer] = useState(true);
+  const [showCustomizer, setShowCustomizer] = useState(() => !isNarrowViewportInitial());
+  const [mobileLayoutMode, setMobileLayoutMode] = useState<"table" | "cards">("table");
+  const [isMobileUA] = useState(() => isMobileDevice());
 
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [isRendering, setIsRendering] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [previewTab, setPreviewTab] = useState<"sheet" | "frame">(() => (isMobileDevice() ? "sheet" : "frame"));
+  const [previewTab, setPreviewTab] = useState<"sheet" | "frame">(() =>
+    isMobileDevice() || isNarrowViewportInitial() ? "sheet" : "frame"
+  );
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const tableSections = useMemo(
@@ -393,88 +455,140 @@ function PdfBuilderStudio({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[93vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[100dvh] sm:h-[93vh] flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-zinc-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-              <Eye className="w-4 h-4" />
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Eye className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
+                  PDF Preview &amp; Studio
+                </h2>
+                <p className="hidden sm:block text-[11px] text-slate-500">
+                  Customize orientation, paper size, theme, columns, headers &amp; signatures before downloading
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                PDF Preview &amp; Customization Studio
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Customize orientation, paper size, theme, columns, headers &amp; signatures before downloading
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-              <button
-                type="button"
-                onClick={() => setPreviewTab("sheet")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                  previewTab === "sheet" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Visual Sheet
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewTab("frame")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                  previewTab === "frame" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                PDF Frame
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowCustomizer((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {showCustomizer ? "Hide Customize" : "Customize"}
-            </button>
-            {previewTab === "frame" && (
-              <button
-                type="button"
-                onClick={handlePrint}
-                disabled={!blobUrl || isRendering}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
-              >
-                <Printer className="w-3.5 h-3.5" /> Print
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={isDownloading}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
-            >
-              {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              {isDownloading ? "Downloading..." : "Download PDF"}
-            </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+              className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 shrink-0"
               aria-label="Close Preview"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 flex-wrap">
+            {!isMobileUA && (
+              <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewTab("sheet");
+                    if (isNarrowViewportInitial()) setShowCustomizer(false);
+                  }}
+                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                    previewTab === "sheet" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Visual Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewTab("frame");
+                    if (isNarrowViewportInitial()) setShowCustomizer(false);
+                  }}
+                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                    previewTab === "frame" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  PDF Frame
+                </button>
+              </div>
+            )}
+
+            {previewTab === "sheet" && !showCustomizer && tableSections.length > 0 && (
+              <div className="inline-flex sm:hidden rounded-lg border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMobileLayoutMode("table")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                    mobileLayoutMode === "table" ? "bg-slate-900 text-white" : "text-slate-600"
+                  }`}
+                >
+                  <Table2 className="w-3 h-3" /> Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileLayoutMode("cards")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                    mobileLayoutMode === "cards" ? "bg-slate-900 text-white" : "text-slate-600"
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" /> Cards
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0">
+              <button
+                type="button"
+                onClick={() => setShowCustomizer((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                  showCustomizer
+                    ? "border-slate-900 bg-slate-900 text-white lg:border-slate-300 lg:bg-white lg:text-slate-700 lg:hover:bg-slate-100"
+                    : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{showCustomizer ? "Preview" : "Customize"}</span>
+              </button>
+              {previewTab === "frame" && !isMobileUA && (
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={!blobUrl || isRendering}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
+              >
+                {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>{isDownloading ? "Saving..." : "Download PDF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                aria-label="Close Preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
           {/* Live Visual Sheet or Native PDF Iframe */}
-          <div className="flex-1 bg-slate-200/70 p-2 sm:p-3 relative overflow-auto min-h-[45vh]">
-            {previewTab === "frame" ? (
+          <div
+            className={`${
+              showCustomizer ? "hidden lg:block" : "block"
+            } flex-1 min-h-0 bg-slate-200/70 p-2 sm:p-4 relative overflow-auto`}
+          >
+            {previewTab === "frame" && !isMobileUA ? (
               <>
                 {isRendering && (
                   <div className="absolute inset-0 z-10 bg-slate-900/15 backdrop-blur-[1px] flex items-center justify-center">
@@ -488,7 +602,7 @@ function PdfBuilderStudio({
                     ref={iframeRef}
                     src={blobUrl}
                     title="Live PDF Preview"
-                    className="w-full h-full rounded-xl border border-slate-300 bg-white"
+                    className="w-full h-full min-h-[60vh] rounded-xl border border-slate-300 bg-white"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">
@@ -497,13 +611,14 @@ function PdfBuilderStudio({
                 )}
               </>
             ) : (
-              <PdfVisualSheetPreview options={mergedOptions} />
+              <PdfVisualSheetPreview options={mergedOptions} mobileLayoutMode={mobileLayoutMode} />
             )}
           </div>
 
           {/* Right Customization Sidebar */}
           {showCustomizer && (
-            <aside className="w-full lg:w-88 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-4 space-y-5">
+            <aside className="flex-1 lg:flex-none w-full lg:w-88 min-h-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto flex flex-col">
+              <div className="p-4 space-y-5 flex-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">PDF Customization</span>
                 <button
@@ -712,6 +827,24 @@ function PdfBuilderStudio({
                   })}
                 </div>
               )}
+              </div>
+              <div className="lg:hidden sticky bottom-0 p-3 bg-white dark:bg-zinc-900 border-t border-slate-200 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizer(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={isDownloading}
+                  className="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" /> PDF
+                </button>
+              </div>
             </aside>
           )}
         </div>
@@ -719,7 +852,7 @@ function PdfBuilderStudio({
     </div>
   );
 }
-// â”€â”€ 3. Interactive Excel Preview & Customization Studio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 3. Interactive Excel Preview & Customization Studio ────────────────────────
 function ExcelBuilderStudio({
   initialFilename,
   initialSheets,
@@ -749,7 +882,8 @@ function ExcelBuilderStudio({
   const [showBorders, setShowBorders] = useState(initialCustomization?.showBorders ?? true);
   const [freezeHeader, setFreezeHeader] = useState(initialCustomization?.freezeHeader ?? true);
   const [fitToWidth, setFitToWidth] = useState(initialCustomization?.fitToWidth ?? true);
-  const [showCustomizer, setShowCustomizer] = useState(true);
+  const [showCustomizer, setShowCustomizer] = useState(() => !isNarrowViewportInitial());
+  const [mobileLayoutMode, setMobileLayoutMode] = useState<"table" | "cards">("table");
   const [isDownloading, setIsDownloading] = useState(false);
   const [agencyName, setAgencyName] = useState("Gas Agency");
   const [agencySub, setAgencySub] = useState("");
@@ -889,7 +1023,7 @@ function ExcelBuilderStudio({
     if (val === null || val === undefined || val === "") return type && ["int", "number", "currency"].includes(type) ? "0" : "";
     const num = Number(val);
     if (type === "currency" && Number.isFinite(num)) {
-      return `â‚¹${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      return `₹${num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
     if (type === "int" && Number.isFinite(num)) return Math.round(num).toLocaleString("en-IN");
     if (type === "number" && Number.isFinite(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -898,55 +1032,94 @@ function ExcelBuilderStudio({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[93vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[100dvh] sm:h-[93vh] flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-zinc-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="w-4 h-4" />
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
+                  Excel Preview &amp; Studio (.xlsx)
+                </h2>
+                <p className="hidden sm:block text-[11px] text-slate-500">
+                  Preview sheets, customize columns, print orientation, colors &amp; SUM formulas before downloading
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                Excel Preview &amp; Print-Layout Studio (.xlsx)
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Preview sheets, customize columns, print orientation, colors &amp; SUM formulas before downloading
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setShowCustomizer((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {showCustomizer ? "Hide Customize" : "Customize"}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={isDownloading}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
-            >
-              {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              Download .xlsx
-            </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+              className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 shrink-0"
               aria-label="Close Preview"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 flex-wrap">
+            {!showCustomizer && (
+              <div className="inline-flex sm:hidden rounded-lg border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMobileLayoutMode("table")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                    mobileLayoutMode === "table" ? "bg-slate-900 text-white" : "text-slate-600"
+                  }`}
+                >
+                  <Table2 className="w-3 h-3" /> Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileLayoutMode("cards")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                    mobileLayoutMode === "cards" ? "bg-slate-900 text-white" : "text-slate-600"
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" /> Cards
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto lg:ml-0">
+              <button
+                type="button"
+                onClick={() => setShowCustomizer((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                  showCustomizer
+                    ? "border-slate-900 bg-slate-900 text-white lg:border-slate-300 lg:bg-white lg:text-slate-700 lg:hover:bg-slate-100"
+                    : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{showCustomizer ? "Preview" : "Customize"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
+              >
+                {isDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                Download .xlsx
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                aria-label="Close Preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Sheet Tabs */}
-        <div className="px-4 py-2 border-b border-slate-200 bg-slate-100/70 flex items-center gap-2 overflow-x-auto">
+        <div className="px-3 sm:px-4 py-2 border-b border-slate-200 bg-slate-100/70 flex items-center gap-2 overflow-x-auto shrink-0">
           {sheets.map((s, idx) => {
             const isExcluded = excludedSheets.includes(idx);
             const active = idx === activeSheetIdx;
@@ -976,51 +1149,127 @@ function ExcelBuilderStudio({
               </div>
             );
           })}
-          <span className="ml-auto text-[11px] font-medium text-slate-500 whitespace-nowrap">
-            Print: {orientationOverride.toUpperCase()} {fitToWidth ? "â€¢ Fit 1 Page Wide" : ""}
+          <span className="hidden sm:inline ml-auto text-[11px] font-medium text-slate-500 whitespace-nowrap">
+            Print: {orientationOverride.toUpperCase()} {fitToWidth ? "• Fit 1 Page Wide" : ""}
           </span>
         </div>
 
         {/* Body */}
-        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
           {/* Interactive Spreadsheet Preview */}
-          <div className="flex-1 bg-slate-100 p-3 sm:p-5 overflow-auto">
-            <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden min-w-[600px]">
+          <div
+            className={`${
+              showCustomizer ? "hidden lg:block" : "block"
+            } flex-1 min-h-0 bg-slate-100 p-2 sm:p-5 overflow-auto`}
+          >
+            <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden w-full">
               {showTitleBanner && activeSheet && (
                 <div>
-                  <div className="px-4 py-2.5 text-white font-bold text-sm tracking-wide uppercase" style={{ backgroundColor: themeObj.hex }}>
+                  <div className="px-3 sm:px-4 py-2.5 text-white font-bold text-xs sm:text-sm tracking-wide uppercase break-words" style={{ backgroundColor: themeObj.hex }}>
                     {agencyName}
                   </div>
-                  <div className="px-4 py-1.5 bg-slate-100 text-slate-700 text-xs font-medium border-b border-slate-200">
+                  <div className="px-3 sm:px-4 py-1.5 bg-slate-100 text-slate-700 text-[11px] sm:text-xs font-medium border-b border-slate-200 break-words">
                     {[activeSheet.title, activeSheet.subtitle, agencySub].filter(Boolean).join("  |  ")}
                   </div>
                 </div>
               )}
 
               {showKpis && activeSheet?.kpis && activeSheet.kpis.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-slate-50/70 border-b border-slate-200">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 sm:p-3 bg-slate-50/70 border-b border-slate-200">
                   {activeSheet.kpis.map((k, idx) => (
-                    <div key={idx} className="bg-white rounded-lg border border-slate-200 px-3 py-2">
-                      <p className="text-[10px] font-bold uppercase text-slate-400">{k.label}</p>
-                      <p className="text-sm font-bold text-slate-900 mt-0.5">{fmtCell(k.value, k.type)}</p>
+                    <div key={idx} className="bg-white rounded-lg border border-slate-200 px-2.5 sm:px-3 py-2 min-w-0">
+                      <p className="text-[10px] font-bold uppercase text-slate-400 truncate">{k.label}</p>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 break-words">{fmtCell(k.value, k.type)}</p>
                     </div>
                   ))}
                 </div>
               )}
 
-              <div className="p-3 space-y-5">
+              <div className="p-2.5 sm:p-3 space-y-5">
                 {blocks.map((block, bIdx) => {
                   const previewRows = block.rows.slice(0, 150);
                   const hasSums = showTotals && (block.columns.some((c) => c.sumTotal) || Boolean(block.totalsRow));
                   return (
                     <div key={bIdx} className="space-y-1.5">
-                      {block.sectionTitle && (
-                        <div className="px-3 py-1.5 bg-slate-200 text-slate-900 font-bold text-xs rounded-t-lg">
-                          {block.sectionTitle}
+                      <div className="flex items-center justify-between gap-2">
+                        {block.sectionTitle ? (
+                          <div className="px-3 py-1.5 bg-slate-200 text-slate-900 font-bold text-xs rounded-lg flex-1">
+                            {block.sectionTitle}
+                          </div>
+                        ) : <span />}
+                        {mobileLayoutMode === "table" && block.columns.length > 3 && (
+                          <span className="sm:hidden text-[10px] font-medium text-slate-400 whitespace-nowrap">
+                            Swipe table ↔
+                          </span>
+                        )}
+                      </div>
+
+                      {mobileLayoutMode === "cards" ? (
+                        <div className="sm:hidden space-y-2">
+                          {previewRows.length === 0 ? (
+                            <div className="px-3 py-6 text-center text-xs text-slate-400 border border-slate-200 rounded-lg">
+                              No rows in this section
+                            </div>
+                          ) : (
+                            previewRows.map((row, rIdx) => (
+                              <div
+                                key={rIdx}
+                                className={`rounded-xl border border-slate-200 p-3 space-y-1.5 text-xs ${
+                                  zebraStripes && rIdx % 2 === 1 ? "bg-slate-50" : "bg-white"
+                                }`}
+                              >
+                                {block.columns.map((col, cIdx) => {
+                                  const isNum = ["currency", "int", "number", "percent"].includes(col.type ?? "text");
+                                  return (
+                                    <div key={col.key} className="flex items-start justify-between gap-3 border-b border-slate-100 last:border-b-0 pb-1 last:pb-0">
+                                      <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                                        {col.header}
+                                      </span>
+                                      <span
+                                        className={`text-right break-words ${
+                                          cIdx === 0 ? "font-bold text-slate-900" : "text-slate-800"
+                                        } ${isNum ? "font-mono font-semibold" : ""}`}
+                                      >
+                                        {fmtCell(row[col.key], col.type)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ))
+                          )}
+                          {hasSums && block.rows.length > 0 && (
+                            <div className="rounded-xl border border-slate-300 bg-slate-200/80 p-3 space-y-1.5 text-xs">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-700">
+                                Section Total
+                              </div>
+                              {block.columns.map((col, cIdx) => {
+                                const isNum = ["currency", "int", "number", "percent"].includes(col.type ?? "text");
+                                const override = block.totalsRow?.[col.key];
+                                let display = "";
+                                if (override !== undefined) {
+                                  display = fmtCell(override, col.type);
+                                } else if (col.sumTotal) {
+                                  const sum = block.rows.reduce((acc, r) => acc + (Number(r[col.key]) || 0), 0);
+                                  display = fmtCell(sum, col.type);
+                                } else if (cIdx === 0 && !block.totalsRow) {
+                                  display = "TOTAL";
+                                }
+                                if (!display) return null;
+                                return (
+                                  <div key={col.key} className="flex items-center justify-between gap-2 font-bold text-slate-900">
+                                    <span className="text-[11px] text-slate-600">{col.header}</span>
+                                    <span className={isNum ? "font-mono" : ""}>{display}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                      )}
-                      <div className="overflow-x-auto">
-                        <table className={`w-full text-xs ${showBorders ? "border-collapse" : ""}`}>
+                      ) : null}
+
+                      <div className={`${mobileLayoutMode === "cards" ? "hidden sm:block" : "block"} overflow-x-auto rounded-lg border border-slate-200`}>
+                        <table className={`w-full text-[11px] sm:text-xs ${showBorders ? "border-collapse" : ""}`}>
                           <thead>
                             <tr>
                               {block.columns.map((col) => {
@@ -1028,7 +1277,7 @@ function ExcelBuilderStudio({
                                 return (
                                   <th
                                     key={col.key}
-                                    className={`px-3 py-2 font-bold text-white whitespace-nowrap ${
+                                    className={`px-2.5 sm:px-3 py-2 font-bold text-white whitespace-nowrap ${
                                       isNum ? "text-right" : "text-left"
                                     } ${showBorders ? "border border-slate-300" : ""}`}
                                     style={{ backgroundColor: themeObj.hex }}
@@ -1057,7 +1306,7 @@ function ExcelBuilderStudio({
                                     return (
                                       <td
                                         key={col.key}
-                                        className={`px-3 py-1.5 text-slate-800 ${
+                                        className={`px-2.5 sm:px-3 py-1.5 text-slate-800 whitespace-nowrap ${
                                           isNum ? "text-right font-mono" : "text-left"
                                         } ${showBorders ? "border border-slate-200" : ""}`}
                                       >
@@ -1087,7 +1336,7 @@ function ExcelBuilderStudio({
                                   return (
                                     <td
                                       key={col.key}
-                                      className={`px-3 py-2 ${isNum ? "text-right font-mono" : "text-left"} ${
+                                      className={`px-2.5 sm:px-3 py-2 whitespace-nowrap ${isNum ? "text-right font-mono" : "text-left"} ${
                                         showBorders ? "border border-slate-300" : ""
                                       }`}
                                     >
@@ -1102,7 +1351,7 @@ function ExcelBuilderStudio({
                       </div>
                       {block.rows.length > 150 && (
                         <p className="text-[11px] text-slate-500 italic px-1">
-                          Showing first 150 of {block.rows.length} rows in preview â€” all {block.rows.length} rows will be exported in `.xlsx`.
+                          Showing first 150 of {block.rows.length} rows in preview — all {block.rows.length} rows will be exported in `.xlsx`.
                         </p>
                       )}
                     </div>
@@ -1114,7 +1363,8 @@ function ExcelBuilderStudio({
 
           {/* Right Customization Sidebar */}
           {showCustomizer && activeSheet && (
-            <aside className="w-full lg:w-88 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto p-4 space-y-5">
+            <aside className="flex-1 lg:flex-none w-full lg:w-88 min-h-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-y-auto flex flex-col">
+              <div className="p-4 space-y-5 flex-1">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Excel Customization</span>
                 <button
@@ -1251,6 +1501,24 @@ function ExcelBuilderStudio({
                   </div>
                 </div>
               )}
+              </div>
+              <div className="lg:hidden sticky bottom-0 p-3 bg-white dark:bg-zinc-900 border-t border-slate-200 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizer(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={isDownloading}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" /> .xlsx
+                </button>
+              </div>
             </aside>
           )}
         </div>
@@ -1259,8 +1527,14 @@ function ExcelBuilderStudio({
   );
 }
 
-// â”€â”€ 4. Mobile-Friendly Visual Paper Sheet Preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
+// ── 4. Mobile-Friendly Visual Paper Sheet Preview ─────────────────────────────
+function PdfVisualSheetPreview({
+  options,
+  mobileLayoutMode = "table",
+}: {
+  options: PdfReportOptions;
+  mobileLayoutMode?: "table" | "cards";
+}) {
   const accentRgb = options.accentColor ?? [15, 23, 42];
   const accentHex = `rgb(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]})`;
   const isBanner = options.headerStyle === "banner";
@@ -1330,14 +1604,14 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
         </div>
       )}
 
-      <div className="p-4 space-y-4">
+      <div className="p-2.5 sm:p-4 space-y-4">
         {/* KPI Cards */}
         {showKpis && options.kpis && options.kpis.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {options.kpis.map((k, idx) => (
-              <div key={idx} className={`rounded-lg border px-2.5 py-2 ${toneMap[k.tone ?? "neutral"]}`}>
-                <p className="text-[9px] font-bold uppercase opacity-75">{pdfSafeText(k.label)}</p>
-                <p className="text-xs font-extrabold mt-0.5">{pdfSafeText(k.value)}</p>
+              <div key={idx} className={`rounded-lg border px-2.5 py-2 min-w-0 ${toneMap[k.tone ?? "neutral"]}`}>
+                <p className="text-[9px] font-bold uppercase opacity-75 truncate">{pdfSafeText(k.label)}</p>
+                <p className="text-xs font-extrabold mt-0.5 break-words">{pdfSafeText(k.value)}</p>
               </div>
             ))}
           </div>
@@ -1387,10 +1661,61 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
           const keptCols = Array.from({ length: totalCols }, (_, i) => i).filter((i) => !hiddenSet.has(i));
           if (keptCols.length === 0) return null;
 
+          const headers = section.head[0] ?? [];
           return (
             <div key={sIdx} className="space-y-1.5">
-              {section.heading && <p className="text-xs font-bold text-slate-900">{pdfSafeText(section.heading)}</p>}
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between gap-2">
+                {section.heading ? <p className="text-xs font-bold text-slate-900">{pdfSafeText(section.heading)}</p> : <span />}
+                {mobileLayoutMode === "table" && keptCols.length > 3 && (
+                  <span className="sm:hidden text-[10px] font-medium text-slate-400 whitespace-nowrap">
+                    Swipe table ↔
+                  </span>
+                )}
+              </div>
+
+              {mobileLayoutMode === "cards" && (
+                <div className="sm:hidden space-y-2">
+                  {section.body.slice(0, 120).map((row, rIdx) => (
+                    <div
+                      key={rIdx}
+                      className={`rounded-lg border border-slate-200 p-2.5 space-y-1 text-[11px] ${
+                        rIdx % 2 === 1 ? "bg-slate-50" : "bg-white"
+                      }`}
+                    >
+                      {keptCols.map((cIdx, pos) => (
+                        <div key={cIdx} className="flex items-start justify-between gap-2 border-b border-slate-100 last:border-b-0 pb-1 last:pb-0">
+                          <span className="font-semibold text-slate-500 shrink-0">
+                            {pdfSafeText(headers[cIdx] ?? `Col ${cIdx + 1}`)}
+                          </span>
+                          <span
+                            className={`text-right break-words ${
+                              pos === 0 ? "font-bold text-slate-900" : "text-slate-800"
+                            } ${section.columnStyles?.[cIdx]?.halign === "right" ? "font-mono font-semibold" : ""}`}
+                          >
+                            {pdfSafeText(row[cIdx] ?? "")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {section.foot && section.foot.map((row, rIdx) => (
+                    <div key={`f-${rIdx}`} className="rounded-lg border border-slate-300 bg-slate-100 p-2.5 space-y-1 text-[11px] font-bold text-slate-900">
+                      {keptCols.map((cIdx) => {
+                        const cellVal = pdfSafeText(row[cIdx] ?? "");
+                        if (!cellVal) return null;
+                        return (
+                          <div key={cIdx} className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600">{pdfSafeText(headers[cIdx] ?? "")}</span>
+                            <span className={section.columnStyles?.[cIdx]?.halign === "right" ? "font-mono" : ""}>{cellVal}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className={`${mobileLayoutMode === "cards" ? "hidden sm:block" : "block"} overflow-x-auto border border-slate-200 rounded-lg`}>
                 <table className={`w-full border-collapse ${textSize}`}>
                   <thead>
                     {section.head.map((row, rIdx) => (
@@ -1414,7 +1739,7 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
                         {keptCols.map((cIdx) => (
                           <td
                             key={cIdx}
-                            className={`px-2 py-1.5 text-slate-800 border-t border-slate-200 ${
+                            className={`px-2 py-1.5 text-slate-800 border-t border-slate-200 whitespace-nowrap ${
                               section.columnStyles?.[cIdx]?.halign === "right" ? "text-right font-mono" : "text-left"
                             } ${section.columnStyles?.[cIdx]?.fontStyle === "bold" ? "font-bold" : ""}`}
                           >
@@ -1431,7 +1756,7 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
                           {keptCols.map((cIdx) => (
                             <td
                               key={cIdx}
-                              className={`px-2 py-1.5 ${
+                              className={`px-2 py-1.5 whitespace-nowrap ${
                                 section.columnStyles?.[cIdx]?.halign === "right" ? "text-right font-mono" : "text-left"
                               }`}
                             >
@@ -1446,7 +1771,7 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
               </div>
               {section.body.length > 120 && (
                 <p className="text-[10px] text-slate-400 italic">
-                  Showing 120 of {section.body.length} rows in preview â€” all rows are included in the downloaded PDF.
+                  Showing 120 of {section.body.length} rows in preview — all rows are included in the downloaded PDF.
                 </p>
               )}
             </div>
@@ -1458,10 +1783,7 @@ function PdfVisualSheetPreview({ options }: { options: PdfReportOptions }) {
         )}
 
         {showSignatures && options.signatures && (
-          <div
-            className="grid gap-4 pt-6 border-t border-slate-200 text-center"
-            style={{ gridTemplateColumns: `repeat(${Math.min(options.signatures.length, 4)}, minmax(0, 1fr))` }}
-          >
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 pt-6 border-t border-slate-200 text-center">
             {options.signatures.map((sig, i) => (
               <div key={i} className="pt-4 border-t border-slate-300 text-[10px] font-bold text-slate-600">
                 {pdfSafeText(sig)}

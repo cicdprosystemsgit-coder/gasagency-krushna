@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ExportActions } from "@/components/ui/ExportActions";
@@ -154,6 +155,19 @@ export function SalariesClient({
   const TABS = isAdmin ? TABS_ADMIN : TABS_MANAGER;
 
   const [activeTab, setActiveTab] = useState<string>(TABS[0]);
+  const { isTabAllowed } = useTabAccess("salaries");
+  const visibleSalaryTabs = TABS.filter((t) =>
+    isTabAllowed(t === "My Requests" ? "Approvals" : t)
+  );
+  const salaryNoTabsPermitted = visibleSalaryTabs.length === 0;
+  const effectiveSalaryTab = visibleSalaryTabs.includes(activeTab as any)
+    ? activeTab
+    : (visibleSalaryTabs[0] ?? activeTab);
+  useEffect(() => {
+    if (!salaryNoTabsPermitted && effectiveSalaryTab !== activeTab) {
+      setActiveTab(effectiveSalaryTab);
+    }
+  }, [salaryNoTabsPermitted, effectiveSalaryTab, activeTab]);
   const [drawings, setDrawings] = useState(initialDrawings);
   const [advances, setAdvances] = useState(initialAdvances);
   const [bonuses, setBonuses] = useState(initialBonuses);
@@ -190,13 +204,16 @@ export function SalariesClient({
       </div>
 
       {/* Tabs */}
+      {salaryNoTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Salaries & Drawings" />
+      ) : (
       <div className="flex gap-1 mb-5 bg-slate-100 p-1 rounded-xl w-fit flex-wrap">
-        {TABS.map((tab) => {
+        {visibleSalaryTabs.map((tab) => {
           const isApprovalTab = tab === "Approvals" || tab === "My Requests";
           return (
             <button key={tab} onClick={() => setActiveTab(tab)}
               className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
-                activeTab === tab ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                effectiveSalaryTab === tab ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
               }`}>
               {tab}
               {isApprovalTab && pendingCount > 0 && (
@@ -208,9 +225,10 @@ export function SalariesClient({
           );
         })}
       </div>
+      )}
 
       {/* Tab content */}
-      {activeTab === "Payroll Overview" && (
+      {!salaryNoTabsPermitted && effectiveSalaryTab === "Payroll Overview" && (
         <PayrollOverview
           staff={staff} profiles={profiles} drawings={drawings}
           advances={advances} bonuses={bonuses}
@@ -222,7 +240,7 @@ export function SalariesClient({
         />
       )}
 
-      {activeTab === "Salary History" && (
+      {!salaryNoTabsPermitted && effectiveSalaryTab === "Salary History" && (
         <SalaryHistory
           drawings={drawings} staff={staff} isAdmin={isAdmin}
           month={selMonth} year={selYear}
@@ -230,7 +248,7 @@ export function SalariesClient({
         />
       )}
 
-      {activeTab === "Advances / Udhari" && (
+      {!salaryNoTabsPermitted && effectiveSalaryTab === "Advances / Udhari" && (
         <AdvancesTab
           advances={advances} staff={staff} isAdmin={isAdmin}
           onAdvanceAdded={(a) => setAdvances((prev) => [a, ...prev])}
@@ -240,7 +258,7 @@ export function SalariesClient({
         />
       )}
 
-      {activeTab === "Bonuses" && (
+      {!salaryNoTabsPermitted && effectiveSalaryTab === "Bonuses" && (
         <BonusesTab
           bonuses={bonuses} staff={staff} isAdmin={isAdmin}
           month={selMonth} year={selYear}
@@ -250,7 +268,7 @@ export function SalariesClient({
         />
       )}
 
-      {activeTab === "Salary Profiles" && (
+      {!salaryNoTabsPermitted && effectiveSalaryTab === "Salary Profiles" && (
         <SalaryProfilesTab
           profiles={profiles} staff={staff} isAdmin={isAdmin}
           onProfileUpdated={(p) =>
@@ -263,7 +281,7 @@ export function SalariesClient({
         />
       )}
 
-      {(activeTab === "Approvals" || activeTab === "My Requests") && (
+      {!salaryNoTabsPermitted && (effectiveSalaryTab === "Approvals" || effectiveSalaryTab === "My Requests") && (
         <ApprovalsTab
           requests={requests} isAdmin={isAdmin}
           onRequestUpdated={(updated) =>

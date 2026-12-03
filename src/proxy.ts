@@ -14,7 +14,7 @@ const ROLE_DASHBOARD: Record<string, string> = {
   MANAGER:       "/manager",
   GODOWN_KEEPER: "/godown-keeper",
   STAFF:         "/staff",
-  CASHIER:       "/staff",
+  CASHIER:       "/cashier",
   DELIVERY_BOY:  "/delivery-boy",
 };
 

@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@/generated/prisma";
+import { PAGE_TAB_REGISTRY, tabActionKey } from "@/lib/rbac-tabs";
 
 // Default application-wide static permission matrix fallback
 export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
@@ -17,16 +18,25 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     products: ["create", "read", "update", "delete"],
     inventory: ["create", "read", "update", "delete"],
     godown: ["create", "read", "update", "delete"],
+    godownDayEnd: ["create", "read", "update", "delete"],
     vehicles: ["create", "read", "update", "delete"],
     deliveries: ["create", "read", "update", "delete"],
+    myDeliveries: ["create", "read", "update", "delete"],
     deliveryRequests: ["create", "read", "update", "delete"],
+    deliveryCount: ["create", "read", "update", "delete"],
     deliveryPlan: ["create", "read", "update", "delete"],
     deliveryLedger: ["create", "read", "update", "delete"],
+    monthlyReport: ["create", "read", "update", "delete"],
     transactions: ["create", "read", "update", "delete"],
     commercialSales: ["create", "read", "update", "delete"],
     creditLedger: ["create", "read", "update", "delete"],
     regulators: ["create", "read", "update", "delete"],
     accounts: ["create", "read", "update", "delete"],
+    personalAccounts: ["create", "read", "update", "delete"],
+    agencyAccount: ["create", "read", "update", "delete"],
+    fundTransfer: ["create", "read", "update", "delete"],
+    taxSummary: ["create", "read", "update", "delete"],
+    cashierVerification: ["create", "read", "update", "delete"],
     salaries: ["create", "read", "update", "delete"],
     mySalary: ["create", "read", "update", "delete"],
     expenses: ["create", "read", "update", "delete"],
@@ -48,6 +58,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     complaints: ["create", "read", "update", "delete"],
     customerPortal: ["create", "read", "update", "delete"],
     apiKeys: ["create", "read", "update", "delete"],
+    apiDocs: ["create", "read", "update", "delete"],
     security: ["create", "read", "update", "delete"],
     billing: ["create", "read", "update", "delete"],
     branding: ["create", "read", "update", "delete"],
@@ -63,6 +74,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     products: ["read"],
     inventory: ["create", "read", "update"],
     godown: ["create", "read", "update"],
+    godownDayEnd: ["read", "update"],
     vehicles: ["create", "read", "update"],
     deliveries: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
@@ -85,6 +97,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     myAttendance: ["create", "read"],
     gstInvoices: ["create", "read", "update"],
     dailyClosings: ["create", "read", "update"],
+    cashierVerification: ["read", "update"],
     cylinderClosings: ["create", "read", "update"],
     branches: ["read"],
     staff: ["read"],
@@ -105,6 +118,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   GODOWN_KEEPER: {
     inventory: ["read", "update"],
     godown: ["create", "read", "update"],
+    godownDayEnd: ["create", "read", "update"],
     cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
     vehicles: ["create", "read", "update"],
@@ -137,7 +151,12 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     mySalary: ["read"],
     expenses: ["create", "read"],
     myExpenses: ["create", "read"],
-    dailyClosings: ["create", "read"],
+    dailyClosings: ["create", "read", "update"],
+    cashierVerification: ["create", "read", "update"],
+    approvals: ["read"],
+    accounts: ["read"],
+    dailySheet: ["read"],
+    monthlyRecords: ["read"],
     paymentReceipts: ["create", "read"],
     customerPortal: ["read"],
     stock: ["read"],
@@ -164,10 +183,13 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   },
   DELIVERY_BOY: {
     deliveries: ["read", "update"],
+    myDeliveries: ["read", "update"],
     cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read"],
+    deliveryCount: ["create", "read"],
     deliveryPlan: ["read"],
     deliveryLedger: ["create", "read", "update"],
+    monthlyReport: ["read"],
     leaves: ["create", "read"],
     attendance: ["create", "read"],
     myAttendance: ["create", "read"],
@@ -196,9 +218,16 @@ const getCachedRolePermissions = cache(async (agencyId: string, role: string, cu
   });
 });
 
+// Request-scoped user permissions lookup for a specific user override
+const getCachedUserPermissions = cache(async (agencyId: string, userId: string) => {
+  return prisma.userPermission.findMany({
+    where: { agencyId, userId },
+  });
+});
+
 /**
- * Checks if a user has permission to perform an action on a resource.
- * Uses request-scoped memoization to eliminate DB connection pool contention.
+ * Checks if a user has permission to perform an action on a resource (or tab:<tabKey>).
+ * Precedence: User Override -> Custom Role -> System Role -> Default Rule.
  */
 export async function checkPermission(
   userId: string,
@@ -212,7 +241,7 @@ export async function checkPermission(
       return false;
     }
 
-    if (user.role === Role.SYSTEM_ADMIN) {
+    if (user.role === Role.SYSTEM_ADMIN || user.role === Role.ADMIN) {
       return true;
     }
 
@@ -220,9 +249,20 @@ export async function checkPermission(
       return false;
     }
 
-    const rolePermissions = await getCachedRolePermissions(user.agencyId, user.role, user.customRoleId);
+    const [rolePermissions, userPermissions] = await Promise.all([
+      getCachedRolePermissions(user.agencyId, user.role, user.customRoleId),
+      getCachedUserPermissions(user.agencyId, user.id),
+    ]);
 
-    // 1. Check database for custom role override first
+    // 1. Check per-user override first
+    const userOverride = userPermissions.find(
+      (up) => up.resource === resource && up.action === action
+    );
+    if (userOverride !== undefined) {
+      return userOverride.isAllowed;
+    }
+
+    // 2. Check database for custom role override
     if (user.customRoleId) {
       const customOverride = rolePermissions.find(
         (rp) => rp.role === user.customRoleId && rp.resource === resource && rp.action === action
@@ -232,7 +272,7 @@ export async function checkPermission(
       }
     }
 
-    // 2. Check database for base role override
+    // 3. Check database for base role override
     const baseOverride = rolePermissions.find(
       (rp) => rp.role === user.role && rp.resource === resource && rp.action === action
     );
@@ -240,7 +280,12 @@ export async function checkPermission(
       return baseOverride.isAllowed;
     }
 
-    // 3. Fall back to static permission matrix
+    // 4. Backward-compatible tab default: tabs are allowed by default unless explicitly denied
+    if (action.startsWith("tab:")) {
+      return true;
+    }
+
+    // 5. Fall back to static CRUD matrix
     const roleDefaultRules = DEFAULT_PERMISSIONS[user.role];
     if (!roleDefaultRules) {
       return false;
@@ -256,6 +301,67 @@ export async function checkPermission(
     console.error(`[checkPermission] Error for user ${userId} on ${resource}:${action}:`, error);
     return false;
   }
+}
+
+/**
+ * Resolves the effective allowed tab keys for every multi-tab resource for the given user.
+ * Returns null for ADMIN / SYSTEM_ADMIN (meaning unrestricted access to all tabs).
+ */
+export async function getUserTabPermissionsMap(
+  userId: string,
+  role: string,
+  customRoleId?: string | null,
+  agencyId?: string | null
+): Promise<Record<string, string[]> | null> {
+  if (role === Role.ADMIN || role === Role.SYSTEM_ADMIN) {
+    return null;
+  }
+  if (!agencyId) return {};
+
+  const [rolePermissions, userPermissions] = await Promise.all([
+    getCachedRolePermissions(agencyId, role, customRoleId),
+    getCachedUserPermissions(agencyId, userId),
+  ]);
+
+  const result: Record<string, string[]> = {};
+
+  for (const cfg of PAGE_TAB_REGISTRY) {
+    const allowed: string[] = [];
+    for (const tab of cfg.tabs) {
+      const act = tabActionKey(tab.key);
+
+      const userOv = userPermissions.find(
+        (up) => up.resource === cfg.resource && up.action === act
+      );
+      if (userOv !== undefined) {
+        if (userOv.isAllowed) allowed.push(tab.key);
+        continue;
+      }
+
+      if (customRoleId) {
+        const customOv = rolePermissions.find(
+          (rp) => rp.role === customRoleId && rp.resource === cfg.resource && rp.action === act
+        );
+        if (customOv !== undefined) {
+          if (customOv.isAllowed) allowed.push(tab.key);
+          continue;
+        }
+      }
+
+      const baseOv = rolePermissions.find(
+        (rp) => rp.role === role && rp.resource === cfg.resource && rp.action === act
+      );
+      if (baseOv !== undefined) {
+        if (baseOv.isAllowed) allowed.push(tab.key);
+        continue;
+      }
+
+      allowed.push(tab.key);
+    }
+    result[cfg.resource] = allowed;
+  }
+
+  return result;
 }
 
 /**

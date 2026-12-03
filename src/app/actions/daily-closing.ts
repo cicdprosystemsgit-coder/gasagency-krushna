@@ -3,15 +3,20 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { notifyRolesWithLink } from "@/app/actions/notifications";
 import {
   accumulateOnlineMode,
   accumulateDeliveryToProductMap,
+  aggregateOnlineBreakdowns,
   buildPartialModeHintMap,
   extractOnlineFromOfficeTx,
   mapToSortedBreakdown,
+  mergeWithStandardPaymentMethods,
+  parseSavedOnlineBreakdown,
   resolveDeliveryPayment,
   type CylinderBreakdownItemData,
   type OnlinePaymentBreakdownItem,
+  type PendingDeliveryDetailItem,
 } from "@/lib/daily-closing-helpers";
 
 export async function getDeliveryBoysForDate(dateStr: string) {
@@ -25,23 +30,56 @@ export async function getDeliveryBoysForDate(dateStr: string) {
   const end = new Date(dateStr);
   end.setHours(23, 59, 59, 999);
 
-  const deliveries = await prisma.deliveryRecord.findMany({
-    where: {
-      agencyId: session.agencyId,
-      date: { gte: start, lte: end },
-    },
-    include: {
-      deliveredBy: {
-        select: { id: true, name: true },
+  const dateKey = dateStr.slice(0, 10);
+
+  const [deliveries, tripLogsToday, cylinderClosingsToday] = await Promise.all([
+    prisma.deliveryRecord.findMany({
+      where: {
+        agencyId: session.agencyId,
+        date: { gte: start, lte: end },
       },
-      product: {
-        select: { id: true, name: true, saleRate: true },
+      include: {
+        deliveredBy: {
+          select: { id: true, name: true },
+        },
+        product: {
+          select: { id: true, name: true, saleRate: true },
+        },
+        customer: {
+          select: { type: true, customerCode: true, name: true, phone: true },
+        },
       },
-      customer: {
-        select: { type: true, customerCode: true, name: true, phone: true },
+    }),
+    prisma.vehicleTripLog.findMany({
+      where: {
+        agencyId: session.agencyId,
+        isDeleted: false,
+        date: { gte: start, lte: end },
       },
-    },
-  });
+      include: {
+        vehicle: {
+          select: {
+            id: true,
+            vehicleNo: true,
+            vehicleName: true,
+            assignedToId: true,
+            assignedTo: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.cylinderClosing.findMany({
+      where: {
+        agencyId: session.agencyId,
+        dateKey,
+      },
+      include: {
+        deliveryBoy: { select: { id: true, name: true } },
+      },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+    }),
+  ]);
 
   const partialHints = await buildPartialModeHintMap(session.agencyId, start, end, deliveries);
 
@@ -50,6 +88,8 @@ export async function getDeliveryBoysForDate(dateStr: string) {
     deliveryBoy: { id: string; name: string };
     totalDelivered: number;
     pendingQty: number;
+    pendingAmount: number;
+    pendingDetails: PendingDeliveryDetailItem[];
     returnedQty: number;
     cashCollected: number;
     onlineAmount: number;
@@ -66,6 +106,8 @@ export async function getDeliveryBoysForDate(dateStr: string) {
         deliveryBoy: { id: d.deliveredBy.id, name: d.deliveredBy.name },
         totalDelivered: 0,
         pendingQty: 0,
+        pendingAmount: 0,
+        pendingDetails: [],
         returnedQty: 0,
         cashCollected: 0,
         onlineAmount: 0,
@@ -85,6 +127,21 @@ export async function getDeliveryBoysForDate(dateStr: string) {
     group.cashCollected += resolved.cashVal;
     group.onlineAmount += resolved.onlineVal;
     group.udhariAmount += resolved.creditVal;
+    group.pendingAmount += resolved.pendingVal;
+
+    if (d.pendingQty > 0 || resolved.pendingVal > 0 || d.status === "PENDING") {
+      group.pendingDetails.push({
+        deliveryId: d.id,
+        customerName: d.customer?.name || "Customer",
+        productName: d.product?.name || "Cylinder",
+        deliveredQty: d.deliveredQty,
+        pendingQty: d.pendingQty,
+        pendingAmount: resolved.pendingVal,
+        paymentMode: resolved.modeLabel,
+        status: d.status,
+      });
+    }
+
     accumulateOnlineMode(group.onlineBreakdownMap, resolved.onlineMode);
     accumulateDeliveryToProductMap(group.products, d, resolved);
   }
@@ -104,6 +161,10 @@ export async function getDeliveryBoysForDate(dateStr: string) {
       deliveryBoyId: true,
       submissionStatus: true,
       actualCashGiven: true,
+      onlineAmount: true,
+      onlineBreakdown: true,
+      cashDenominations: true,
+      udhariAmount: true,
       shortageAmount: true,
       excessAmount: true,
       shortageAddedToUdhari: true,
@@ -116,25 +177,157 @@ export async function getDeliveryBoysForDate(dateStr: string) {
   });
   const closedMap = new Map(closedEntries.map((e) => [e.deliveryBoyId, e]));
 
+  // Ensure delivery boys who took vehicle trips or submitted cylinder closings also appear even if 0 deliveries logged yet
+  for (const trip of tripLogsToday) {
+    const boy = trip.vehicle?.assignedTo;
+    if (!boy?.id) continue;
+    if (!grouped[boy.id]) {
+      grouped[boy.id] = {
+        deliveryBoy: { id: boy.id, name: boy.name },
+        totalDelivered: 0,
+        pendingQty: 0,
+        pendingAmount: 0,
+        pendingDetails: [],
+        returnedQty: 0,
+        cashCollected: 0,
+        onlineAmount: 0,
+        onlineBreakdownMap: new Map(),
+        udhariAmount: 0,
+        products: {},
+      };
+    }
+  }
+  for (const cc of cylinderClosingsToday) {
+    if (!cc.deliveryBoy?.id) continue;
+    if (!grouped[cc.deliveryBoy.id]) {
+      grouped[cc.deliveryBoy.id] = {
+        deliveryBoy: { id: cc.deliveryBoy.id, name: cc.deliveryBoy.name },
+        totalDelivered: 0,
+        pendingQty: 0,
+        pendingAmount: 0,
+        pendingDetails: [],
+        returnedQty: 0,
+        cashCollected: 0,
+        onlineAmount: 0,
+        onlineBreakdownMap: new Map(),
+        udhariAmount: 0,
+        products: {},
+      };
+    }
+  }
+
+  // Group tripLogs & cylinderClosings per deliveryBoyId
+  const tripsByBoy = new Map<string, typeof tripLogsToday>();
+  for (const trip of tripLogsToday) {
+    const boyId = trip.vehicle?.assignedToId;
+    if (!boyId) continue;
+    if (!tripsByBoy.has(boyId)) tripsByBoy.set(boyId, []);
+    tripsByBoy.get(boyId)!.push(trip);
+  }
+  const closingsByBoy = new Map<string, typeof cylinderClosingsToday>();
+  for (const cc of cylinderClosingsToday) {
+    if (!closingsByBoy.has(cc.deliveryBoyId)) closingsByBoy.set(cc.deliveryBoyId, []);
+    closingsByBoy.get(cc.deliveryBoyId)!.push(cc);
+  }
+
   // Convert products record to array
   const result = Object.values(grouped).map(({ onlineBreakdownMap, ...g }) => {
     const entry = closedMap.get(g.deliveryBoy.id);
+    const boyTrips = tripsByBoy.get(g.deliveryBoy.id) || [];
+    const boyClosings = closingsByBoy.get(g.deliveryBoy.id) || [];
+    const closingByTripId = new Map(
+      boyClosings.filter((c) => c.tripLogId).map((c) => [c.tripLogId!, c])
+    );
+
+    const tripRows = boyTrips.map((t, idx) => {
+      const tripNo = t.tripNumber || idx + 1;
+      const matchedClosing =
+        closingByTripId.get(t.id) || boyClosings.find((c) => (c.tripNumber || 1) === tripNo) || null;
+      const isReturned = t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN";
+      return {
+        id: t.id,
+        tripNumber: tripNo,
+        tripStatus: t.tripStatus,
+        vehicleNo: t.vehicle?.vehicleNo || "",
+        loaded: t.cylindersLoaded,
+        unsoldReturned: isReturned ? t.cylindersReturned : matchedClosing?.totalFilledReturned ?? 0,
+        emptyReturned: isReturned ? t.cylindersDelivered : matchedClosing?.totalEmptyReturned ?? 0,
+        damaged: matchedClosing?.totalDamaged ?? 0,
+        closingStatus: matchedClosing?.status ?? "PENDING",
+        closingId: matchedClosing?.id ?? null,
+        departureTime: t.departureTime ? t.departureTime.toISOString() : null,
+        returnTime: t.returnTime ? t.returnTime.toISOString() : null,
+      };
+    });
+
+    const totalLoadedAllTrips =
+      tripRows.length > 0
+        ? tripRows.reduce((s, t) => s + t.loaded, 0)
+        : boyClosings.reduce((s, c) => s + c.totalLoaded, 0);
+    const closingEmptyTotal = boyClosings.reduce((s, c) => s + c.totalEmptyReturned, 0);
+    const closingFilledTotal = boyClosings.reduce((s, c) => s + c.totalFilledReturned, 0);
+    const closingDamagedTotal = boyClosings.reduce((s, c) => s + c.totalDamaged, 0);
+    const tripEmptyTotal = boyTrips
+      .filter((t) => t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN")
+      .reduce((s, t) => s + t.cylindersDelivered, 0);
+    const tripUnsoldTotal = boyTrips
+      .filter((t) => t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN")
+      .reduce((s, t) => s + t.cylindersReturned, 0);
+
+    const syncedEmptyReturned = closingEmptyTotal > 0 ? closingEmptyTotal : tripEmptyTotal;
+    const syncedFilledReturned = closingFilledTotal > 0 ? closingFilledTotal : tripUnsoldTotal;
+    const effectiveReturnedQty =
+      syncedEmptyReturned > 0 ? syncedEmptyReturned : g.returnedQty;
+
+    const systemBreakdown = mapToSortedBreakdown(onlineBreakdownMap);
+    const savedBreakdown = parseSavedOnlineBreakdown(entry?.onlineBreakdown);
+    const mergedOnlineBreakdown = mergeWithStandardPaymentMethods(savedBreakdown, systemBreakdown);
+    const effectiveOnlineAmount =
+      savedBreakdown && entry
+        ? entry.onlineAmount
+        : g.onlineAmount;
+    const expectedTotal = g.cashCollected + g.onlineAmount + g.udhariAmount;
+    const effectiveCashCollected =
+      savedBreakdown && entry
+        ? Math.max(0, expectedTotal - effectiveOnlineAmount - g.udhariAmount)
+        : g.cashCollected;
+
     return {
       ...g,
-      onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
+      cashCollected: effectiveCashCollected,
+      onlineAmount: effectiveOnlineAmount,
+      expectedTotal,
+      returnedQty: effectiveReturnedQty,
+      onlineBreakdown: mergedOnlineBreakdown,
       products: Object.values(g.products),
       alreadyClosed: entry?.submissionStatus === "APPROVED",
       submissionStatus: entry?.submissionStatus || "PENDING",
       employeeClosingId: entry?.id || null,
       actualCashGiven: entry?.actualCashGiven ?? 0,
+      cashDenominations: (entry?.cashDenominations as any) ?? [],
       submittedNotes: entry?.notes ?? "",
-      submittedReturnedQty: entry?.returnedQty ?? g.returnedQty,
+      submittedReturnedQty: entry?.returnedQty ?? effectiveReturnedQty,
       shortageAmount: entry?.shortageAmount ?? 0,
       excessAmount: entry?.excessAmount ?? 0,
       shortageAddedToUdhari: entry?.shortageAddedToUdhari ?? false,
       submittedAt: entry?.submittedAt ? entry.submittedAt.toISOString() : null,
       managerVerifiedAt: entry?.managerVerifiedAt ? entry.managerVerifiedAt.toISOString() : null,
       adminConfirmedAt: entry?.adminConfirmedAt ? entry.adminConfirmedAt.toISOString() : null,
+      tripsSummary: {
+        tripCount: Math.max(tripRows.length, boyClosings.length),
+        totalLoaded: totalLoadedAllTrips,
+        totalUnsoldReturned: syncedFilledReturned,
+        totalEmptyReturned: syncedEmptyReturned,
+        totalDamaged: closingDamagedTotal,
+        allTripsReturned:
+          boyTrips.length > 0 &&
+          boyTrips.every((t) => t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN"),
+        verifiedClosingCount: boyClosings.filter(
+          (c) => c.status === "VERIFIED_BY_GODOWN" || c.status === "CONFIRMED"
+        ).length,
+        totalClosingCount: boyClosings.length,
+        trips: tripRows,
+      },
     };
   });
 
@@ -262,7 +455,7 @@ export async function getOfficeStaffForDate(dateStr: string) {
   // Convert to array
   const result = Object.values(grouped).map(({ onlineBreakdownMap, ...g }) => ({
     ...g,
-    onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
+    onlineBreakdown: mergeWithStandardPaymentMethods(null, mapToSortedBreakdown(onlineBreakdownMap)),
     alreadyClosed: closedStaffIds.has(g.deliveryBoyId),
   }));
 
@@ -355,10 +548,13 @@ export async function createDailyClosingWithEmployees(formDataJson: string) {
         cylinderBreakdown: emp.cylinderBreakdown || [],
         totalDelivered: emp.totalDelivered || 0,
         pendingQty: emp.pendingQty || 0,
+        pendingAmount: emp.pendingAmount || 0,
+        pendingDetails: emp.pendingDetails || [],
         returnedQty: emp.returnedQty || 0,
         udhariAmount: emp.udhariAmount || 0,
         cashCollected: emp.cashCollected || 0,
         onlineAmount: emp.onlineAmount || 0,
+        onlineBreakdown: emp.onlineBreakdown || [],
         kmBasedExtra: emp.kmBasedExtra || 0,
         expectedTotal: expectedTotal,
         actualCashGiven: actualCash,
@@ -405,12 +601,14 @@ export async function createDailyClosingWithEmployees(formDataJson: string) {
     let totalUdhari = 0;
     let totalCollection = 0;
     let pendingDeliveries = 0;
+    let pendingAmountTotal = 0;
     let returnedCylinders = 0;
     let kmBasedExtra = 0;
     let grandExpected = 0;
     let cashOnHand = 0;
     let shortageAmount = 0;
     let excessAmount = 0;
+    const allEmpBreakdowns: Array<OnlinePaymentBreakdownItem[] | null> = [];
 
     for (const ec of allEmpClosings) {
       totalDeliveries += ec.totalDelivered;
@@ -419,12 +617,14 @@ export async function createDailyClosingWithEmployees(formDataJson: string) {
       totalUdhari += ec.udhariAmount;
       totalCollection += ec.cashCollected + ec.onlineAmount;
       pendingDeliveries += ec.pendingQty;
+      pendingAmountTotal += ec.pendingAmount || 0;
       returnedCylinders += ec.returnedQty;
       kmBasedExtra += ec.kmBasedExtra;
       grandExpected += ec.expectedTotal;
       cashOnHand += ec.actualCashGiven;
       shortageAmount += ec.shortageAmount;
       excessAmount += ec.excessAmount;
+      allEmpBreakdowns.push(parseSavedOnlineBreakdown(ec.onlineBreakdown));
     }
 
     const updatedClosing = await tx.dailyClosing.update({
@@ -433,9 +633,11 @@ export async function createDailyClosingWithEmployees(formDataJson: string) {
         totalDeliveries,
         totalCashCollected,
         totalOnlinePayment,
+        onlineBreakdown: aggregateOnlineBreakdowns(allEmpBreakdowns) as any,
         totalUdhari,
         totalCollection,
         pendingDeliveries,
+        pendingAmount: pendingAmountTotal,
         returnedCylinders,
         kmBasedExtra,
         grandExpected,
@@ -595,6 +797,9 @@ export async function updateDailyClosingEmployee(employeeClosingId: string, form
         kmBasedExtra: kmBasedExtra || 0,
         expectedTotal: expectedTotal || 0,
         actualCashGiven: actualCash,
+        onlineBreakdown: (payload.onlineBreakdown !== undefined ? payload.onlineBreakdown : (existing.onlineBreakdown ?? [])) as any,
+        pendingAmount: payload.pendingAmount !== undefined ? (Number(payload.pendingAmount) || 0) : existing.pendingAmount,
+        pendingDetails: (payload.pendingDetails !== undefined ? payload.pendingDetails : (existing.pendingDetails ?? [])) as any,
         cashDenominations: (payload.cashDenominations !== undefined ? payload.cashDenominations : (existing.cashDenominations ?? [])) as any,
         shortageAmount,
         excessAmount,
@@ -618,12 +823,14 @@ export async function updateDailyClosingEmployee(employeeClosingId: string, form
     let totalUdhari = 0;
     let totalCollection = 0;
     let pendingDeliveries = 0;
+    let pendingAmountTotal = 0;
     let returnedCylinders = 0;
     let kmBasedExtraTotal = 0;
     let grandExpected = 0;
     let cashOnHand = 0;
     let shortageAmountTotal = 0;
     let excessAmountTotal = 0;
+    const allEmpBreakdowns: Array<OnlinePaymentBreakdownItem[] | null> = [];
 
     for (const emp of allEmpClosings) {
       totalDeliveries += emp.totalDelivered;
@@ -632,12 +839,14 @@ export async function updateDailyClosingEmployee(employeeClosingId: string, form
       totalUdhari += emp.udhariAmount;
       totalCollection += emp.cashCollected + emp.onlineAmount;
       pendingDeliveries += emp.pendingQty;
+      pendingAmountTotal += emp.pendingAmount || 0;
       returnedCylinders += emp.returnedQty;
       kmBasedExtraTotal += emp.kmBasedExtra;
       grandExpected += emp.expectedTotal;
       cashOnHand += emp.actualCashGiven;
       shortageAmountTotal += emp.shortageAmount;
       excessAmountTotal += emp.excessAmount;
+      allEmpBreakdowns.push(parseSavedOnlineBreakdown(emp.onlineBreakdown));
     }
 
     // 5. Update parent daily closing
@@ -647,9 +856,11 @@ export async function updateDailyClosingEmployee(employeeClosingId: string, form
         totalDeliveries,
         totalCashCollected,
         totalOnlinePayment,
+        onlineBreakdown: aggregateOnlineBreakdowns(allEmpBreakdowns) as any,
         totalUdhari,
         totalCollection,
         pendingDeliveries,
+        pendingAmount: pendingAmountTotal,
         returnedCylinders,
         kmBasedExtra: kmBasedExtraTotal,
         grandExpected,
@@ -795,8 +1006,18 @@ export async function approveDailyClosing(id: string, role: string) {
           },
         });
       }
+
+      // 3. Also sync CashierVerificationReport if present
+      await tx.cashierVerificationReport.updateMany({
+        where: { dailyClosingId: id },
+        data: {
+          status: "ADMIN_APPROVED",
+          adminApprovedById: session.userId,
+          adminApprovedAt: new Date(),
+        },
+      });
     } else {
-      // MANAGER: Marks manager approval & verified by manager, forwards to Admin
+      // MANAGER: Marks manager approval & verified by manager, forwards to Cashier & Admin
       await tx.dailyClosing.update({
         where: { id },
         data: {
@@ -816,12 +1037,41 @@ export async function approveDailyClosing(id: string, role: string) {
       });
     }
 
-    return true;
+    return closing.date;
   });
+
+  if (result) {
+    const dateKey = result.toISOString().slice(0, 10);
+    if (role === "MANAGER") {
+      await notifyRolesWithLink({
+        agencyId: session.agencyId,
+        roles: ["CASHIER"],
+        type: "CASHIER_READY",
+        title: "Daily Closing Ready for Cashier Verification",
+        body: `Manager approved the daily closing for ${dateKey}. Please verify cash denominations and all payment methods.`,
+        subPath: `/verification?date=${dateKey}`,
+        excludeUserId: session.userId,
+      });
+    } else if (role === "ADMIN") {
+      await notifyRolesWithLink({
+        agencyId: session.agencyId,
+        roles: ["CASHIER", "MANAGER"],
+        type: "CASHIER_REPORT_REVIEWED",
+        title: "Daily Closing Finalized by Admin",
+        body: `Admin approved and finalized the daily closing for ${dateKey}.`,
+        subPath: `/daily-closing?date=${dateKey}`,
+        excludeUserId: session.userId,
+      });
+    }
+  }
 
   revalidatePath("/delivery-boy/daily-closing");
   revalidatePath("/manager/daily-closing");
   revalidatePath("/admin/daily-closing");
+  revalidatePath("/cashier");
+  revalidatePath("/cashier/verification");
+  revalidatePath("/admin/approvals");
+  revalidatePath("/manager/approvals");
   revalidatePath("/stock");
   revalidatePath("/admin/stock");
   revalidatePath("/manager/stock");
@@ -866,6 +1116,8 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
 
   let totalDelivered = 0;
   let pendingQty = 0;
+  let pendingAmount = 0;
+  const pendingDetails: PendingDeliveryDetailItem[] = [];
   let returnedQty = 0;
   let cashCollected = 0;
   let onlineAmount = 0;
@@ -884,12 +1136,25 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
     cashCollected += resolved.cashVal;
     onlineAmount += resolved.onlineVal;
     udhariAmount += resolved.creditVal;
+    pendingAmount += resolved.pendingVal;
+    if (d.pendingQty > 0 || resolved.pendingVal > 0 || d.status === "PENDING") {
+      pendingDetails.push({
+        deliveryId: d.id,
+        customerName: d.customer?.name || "Customer",
+        productName: d.product?.name || "Cylinder",
+        deliveredQty: d.deliveredQty,
+        pendingQty: d.pendingQty,
+        pendingAmount: resolved.pendingVal,
+        paymentMode: resolved.modeLabel,
+        status: d.status,
+      });
+    }
     accumulateOnlineMode(onlineBreakdownMap, resolved.onlineMode);
     accumulateDeliveryToProductMap(productsMap, d, resolved);
   }
 
   const expectedTotal = cashCollected + onlineAmount + udhariAmount;
-  const expectedCash = expectedTotal - onlineAmount - udhariAmount;
+  const systemOnlineBreakdown = mapToSortedBreakdown(onlineBreakdownMap);
 
   // 2. Check if a closing already exists
   const existingClosing = await prisma.dailyClosingEmployee.findFirst({
@@ -925,17 +1190,30 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
   });
   const currentAdvanceBalance = activeAdvances.reduce((sum, a) => sum + (a.balanceAmount || 0), 0);
 
+  const savedBreakdown = parseSavedOnlineBreakdown(existingClosing?.onlineBreakdown);
+  const mergedOnlineBreakdown = mergeWithStandardPaymentMethods(savedBreakdown, systemOnlineBreakdown);
+  const effectiveOnlineAmount =
+    savedBreakdown && existingClosing ? existingClosing.onlineAmount : onlineAmount;
+  const effectiveUdhariAmount =
+    existingClosing ? existingClosing.udhariAmount : udhariAmount;
+  const effectivePendingAmount =
+    existingClosing && existingClosing.pendingAmount > 0 ? existingClosing.pendingAmount : pendingAmount;
+  const effectiveExpectedCash = expectedTotal - effectiveOnlineAmount - effectiveUdhariAmount;
+  const effectiveCashCollected = Math.max(0, effectiveExpectedCash);
+
   return {
     date: selectedDate,
     totalDelivered,
     pendingQty,
+    pendingAmount: effectivePendingAmount,
+    pendingDetails,
     returnedQty,
-    cashCollected,
-    onlineAmount,
-    onlineBreakdown: mapToSortedBreakdown(onlineBreakdownMap),
-    udhariAmount,
+    cashCollected: effectiveCashCollected,
+    onlineAmount: effectiveOnlineAmount,
+    onlineBreakdown: mergedOnlineBreakdown,
+    udhariAmount: effectiveUdhariAmount,
     expectedTotal,
-    expectedCash,
+    expectedCash: effectiveExpectedCash,
     products: Object.values(productsMap),
     existingClosing: existingClosing
       ? {
@@ -943,6 +1221,10 @@ export async function getDeliveryBoyClosingForDate(dateStr?: string) {
           dailyClosingId: existingClosing.dailyClosingId,
           submissionStatus: existingClosing.submissionStatus,
           actualCashGiven: existingClosing.actualCashGiven,
+          onlineAmount: existingClosing.onlineAmount,
+          udhariAmount: existingClosing.udhariAmount,
+          pendingAmount: existingClosing.pendingAmount,
+          onlineBreakdown: mergedOnlineBreakdown,
           cashDenominations: existingClosing.cashDenominations as any,
           shortageAmount: existingClosing.shortageAmount,
           excessAmount: existingClosing.excessAmount,
@@ -962,6 +1244,10 @@ export async function submitDeliveryBoyClosing(payload: {
   date: string;
   actualCashGiven: number;
   cashDenominations?: any[];
+  onlineBreakdown?: OnlinePaymentBreakdownItem[];
+  onlineAmount?: number;
+  udhariAmount?: number;
+  pendingAmount?: number;
   returnedQty?: number;
   notes?: string;
 }) {
@@ -970,7 +1256,17 @@ export async function submitDeliveryBoyClosing(payload: {
     return { error: "Unauthorized" };
   }
 
-  const { date, actualCashGiven, cashDenominations, returnedQty, notes } = payload;
+  const {
+    date,
+    actualCashGiven,
+    cashDenominations,
+    onlineBreakdown,
+    onlineAmount: onlineOverride,
+    udhariAmount: udhariOverride,
+    pendingAmount: pendingOverride,
+    returnedQty,
+    notes,
+  } = payload;
   const start = new Date(date);
   start.setHours(0, 0, 0, 0);
   const end = new Date(date);
@@ -985,7 +1281,7 @@ export async function submitDeliveryBoyClosing(payload: {
     },
     include: {
       product: { select: { id: true, name: true, saleRate: true } },
-      customer: { select: { type: true } },
+      customer: { select: { name: true, type: true } },
     },
   });
 
@@ -993,9 +1289,11 @@ export async function submitDeliveryBoyClosing(payload: {
 
   let totalDelivered = 0;
   let pendingQty = 0;
+  let pendingAmount = 0;
+  const pendingDetails: PendingDeliveryDetailItem[] = [];
   let computedReturned = 0;
   let cashCollected = 0;
-  let onlineAmount = 0;
+  let systemOnlineAmount = 0;
   let udhariAmount = 0;
   const onlineBreakdownMap = new Map<string, { count: number; amount: number }>();
 
@@ -1009,14 +1307,41 @@ export async function submitDeliveryBoyClosing(payload: {
     const resolved = resolveDeliveryPayment({ ...d, partialModeHint: partialHintsSub.get(d.id) });
 
     cashCollected += resolved.cashVal;
-    onlineAmount += resolved.onlineVal;
+    systemOnlineAmount += resolved.onlineVal;
     udhariAmount += resolved.creditVal;
+    pendingAmount += resolved.pendingVal;
+    if (d.pendingQty > 0 || resolved.pendingVal > 0 || d.status === "PENDING") {
+      pendingDetails.push({
+        deliveryId: d.id,
+        customerName: d.customer?.name || "Customer",
+        productName: d.product?.name || "Cylinder",
+        deliveredQty: d.deliveredQty,
+        pendingQty: d.pendingQty,
+        pendingAmount: resolved.pendingVal,
+        paymentMode: resolved.modeLabel,
+        status: d.status,
+      });
+    }
     accumulateOnlineMode(onlineBreakdownMap, resolved.onlineMode);
     accumulateDeliveryToProductMap(productsMap, d, resolved);
   }
 
-  const expectedTotal = cashCollected + onlineAmount + udhariAmount;
-  const expectedCash = expectedTotal - onlineAmount - udhariAmount;
+  const systemOnlineBreakdown = mapToSortedBreakdown(onlineBreakdownMap);
+  const submittedBreakdown = parseSavedOnlineBreakdown(onlineBreakdown);
+  const finalOnlineBreakdown = submittedBreakdown
+    ? mergeWithStandardPaymentMethods(submittedBreakdown, systemOnlineBreakdown)
+    : mergeWithStandardPaymentMethods(null, systemOnlineBreakdown);
+  const onlineAmount = submittedBreakdown
+    ? Math.round(finalOnlineBreakdown.reduce((s, i) => s + (Number(i.amount) || 0), 0) * 100) / 100
+    : onlineOverride !== undefined
+      ? Math.max(0, Number(onlineOverride) || 0)
+      : systemOnlineAmount;
+
+  const expectedTotal = cashCollected + systemOnlineAmount + udhariAmount;
+  const effectiveUdhari = udhariOverride !== undefined ? Math.max(0, Number(udhariOverride) || 0) : udhariAmount;
+  const effectivePendingAmount = pendingOverride !== undefined ? Math.max(0, Number(pendingOverride) || 0) : pendingAmount;
+  const expectedCash = expectedTotal - onlineAmount - effectiveUdhari;
+  const effectiveCashCollected = Math.max(0, expectedCash);
   const actualCash = Number(actualCashGiven) || 0;
   const shortageAmount = expectedCash > actualCash ? expectedCash - actualCash : 0;
   const excessAmount = actualCash > expectedCash ? actualCash - expectedCash : 0;
@@ -1054,10 +1379,13 @@ export async function submitDeliveryBoyClosing(payload: {
       cylinderBreakdown: Object.values(productsMap) as any,
       totalDelivered,
       pendingQty,
+      pendingAmount: effectivePendingAmount,
+      pendingDetails: pendingDetails as any,
       returnedQty: returnedQty !== undefined ? Number(returnedQty) : computedReturned,
-      udhariAmount,
-      cashCollected,
+      udhariAmount: effectiveUdhari,
+      cashCollected: effectiveCashCollected,
       onlineAmount,
+      onlineBreakdown: finalOnlineBreakdown as any,
       kmBasedExtra: 0,
       expectedTotal,
       actualCashGiven: actualCash,
@@ -1098,11 +1426,13 @@ export async function submitDeliveryBoyClosing(payload: {
     let totalUdhariSum = 0;
     let totalCollectionSum = 0;
     let pendingDeliveriesSum = 0;
+    let pendingAmountSum = 0;
     let returnedCylindersSum = 0;
     let grandExpectedSum = 0;
     let cashOnHandSum = 0;
     let shortageAmountSum = 0;
     let excessAmountSum = 0;
+    const allEmpBreakdownsSub: Array<OnlinePaymentBreakdownItem[] | null> = [];
 
     for (const ec of allEmpClosings) {
       totalDeliveriesSum += ec.totalDelivered;
@@ -1111,11 +1441,13 @@ export async function submitDeliveryBoyClosing(payload: {
       totalUdhariSum += ec.udhariAmount;
       totalCollectionSum += ec.cashCollected + ec.onlineAmount;
       pendingDeliveriesSum += ec.pendingQty;
+      pendingAmountSum += ec.pendingAmount || 0;
       returnedCylindersSum += ec.returnedQty;
       grandExpectedSum += ec.expectedTotal;
       cashOnHandSum += ec.actualCashGiven;
       shortageAmountSum += ec.shortageAmount;
       excessAmountSum += ec.excessAmount;
+      allEmpBreakdownsSub.push(parseSavedOnlineBreakdown(ec.onlineBreakdown));
     }
 
     await tx.dailyClosing.update({
@@ -1124,9 +1456,11 @@ export async function submitDeliveryBoyClosing(payload: {
         totalDeliveries: totalDeliveriesSum,
         totalCashCollected: totalCashCollectedSum,
         totalOnlinePayment: totalOnlinePaymentSum,
+        onlineBreakdown: aggregateOnlineBreakdowns(allEmpBreakdownsSub) as any,
         totalUdhari: totalUdhariSum,
         totalCollection: totalCollectionSum,
         pendingDeliveries: pendingDeliveriesSum,
+        pendingAmount: pendingAmountSum,
         returnedCylinders: returnedCylindersSum,
         grandExpected: grandExpectedSum,
         cashOnHand: cashOnHandSum,
@@ -1152,6 +1486,9 @@ export async function managerVerifyEmployeeClosing(payload: {
   employeeClosingId: string;
   verifiedCash: number;
   cashDenominations?: any[];
+  onlineBreakdown?: OnlinePaymentBreakdownItem[];
+  onlineAmount?: number;
+  udhariAmount?: number;
   addShortageToUdhari?: boolean;
   notes?: string;
 }) {
@@ -1160,7 +1497,16 @@ export async function managerVerifyEmployeeClosing(payload: {
     return { error: "Unauthorized" };
   }
 
-  const { employeeClosingId, verifiedCash, cashDenominations, addShortageToUdhari = true, notes } = payload;
+  const {
+    employeeClosingId,
+    verifiedCash,
+    cashDenominations,
+    onlineBreakdown,
+    onlineAmount,
+    udhariAmount,
+    addShortageToUdhari = true,
+    notes,
+  } = payload;
 
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.dailyClosingEmployee.findUnique({
@@ -1169,7 +1515,16 @@ export async function managerVerifyEmployeeClosing(payload: {
     });
     if (!existing) throw new Error("Closing record not found");
 
-    const expectedCash = existing.expectedTotal - existing.onlineAmount - existing.udhariAmount;
+    const parsedBreakdown = parseSavedOnlineBreakdown(onlineBreakdown);
+    const effectiveOnlineAmount = parsedBreakdown
+      ? Math.round(parsedBreakdown.reduce((s, i) => s + (Number(i.amount) || 0), 0) * 100) / 100
+      : onlineAmount !== undefined
+        ? Math.max(0, Number(onlineAmount) || 0)
+        : existing.onlineAmount;
+    const effectiveUdhari = udhariAmount !== undefined ? Math.max(0, Number(udhariAmount) || 0) : existing.udhariAmount;
+
+    const expectedCash = existing.expectedTotal - effectiveOnlineAmount - effectiveUdhari;
+    const effectiveCashCollected = Math.max(0, expectedCash);
     const actualCash = Number(verifiedCash) || 0;
     const shortageAmount = expectedCash > actualCash ? expectedCash - actualCash : 0;
     const excessAmount = actualCash > expectedCash ? actualCash - expectedCash : 0;
@@ -1177,6 +1532,10 @@ export async function managerVerifyEmployeeClosing(payload: {
     const updated = await tx.dailyClosingEmployee.update({
       where: { id: employeeClosingId },
       data: {
+        onlineAmount: effectiveOnlineAmount,
+        onlineBreakdown: (onlineBreakdown !== undefined ? onlineBreakdown : (existing.onlineBreakdown ?? [])) as any,
+        udhariAmount: effectiveUdhari,
+        cashCollected: effectiveCashCollected,
         actualCashGiven: actualCash,
         cashDenominations: (cashDenominations !== undefined ? cashDenominations : (existing.cashDenominations ?? [])) as any,
         shortageAmount,
@@ -1206,21 +1565,36 @@ export async function managerVerifyEmployeeClosing(payload: {
       where: { dailyClosingId: existing.dailyClosingId },
     });
 
+    let totalCashCollectedSum = 0;
+    let totalOnlinePaymentSum = 0;
+    let totalUdhariSum = 0;
+    let totalCollectionSum = 0;
     let grandExpectedSum = 0;
     let cashOnHandSum = 0;
     let shortageAmountSum = 0;
     let excessAmountSum = 0;
+    const allBreakdownsVerify: Array<OnlinePaymentBreakdownItem[] | null> = [];
 
     for (const ec of allEmpClosings) {
+      totalCashCollectedSum += ec.cashCollected;
+      totalOnlinePaymentSum += ec.onlineAmount;
+      totalUdhariSum += ec.udhariAmount;
+      totalCollectionSum += ec.cashCollected + ec.onlineAmount;
       grandExpectedSum += ec.expectedTotal;
       cashOnHandSum += ec.actualCashGiven;
       shortageAmountSum += ec.shortageAmount;
       excessAmountSum += ec.excessAmount;
+      allBreakdownsVerify.push(parseSavedOnlineBreakdown(ec.onlineBreakdown));
     }
 
     await tx.dailyClosing.update({
       where: { id: existing.dailyClosingId },
       data: {
+        totalCashCollected: totalCashCollectedSum,
+        totalOnlinePayment: totalOnlinePaymentSum,
+        onlineBreakdown: aggregateOnlineBreakdowns(allBreakdownsVerify) as any,
+        totalUdhari: totalUdhariSum,
+        totalCollection: totalCollectionSum,
         grandExpected: grandExpectedSum,
         cashOnHand: cashOnHandSum,
         shortageAmount: shortageAmountSum,

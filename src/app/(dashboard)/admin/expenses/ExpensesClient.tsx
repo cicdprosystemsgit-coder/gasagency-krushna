@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { SelectWithAdd, type SelectOption } from "@/components/ui/SelectWithAdd";
@@ -57,6 +58,14 @@ export function ExpensesClient({
   uncategorizedSpend = 0,
 }: ExpensesClientProps) {
   const [activeTab, setActiveTab] = useState<typeof TABS[number]>("Expenses Ledger");
+  const { filterStringTabs, resolveActive, noTabsPermitted } = useTabAccess("expenses");
+  const visibleTabs = filterStringTabs(TABS);
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [expenses, setExpenses] = useState(initialExpenses);
   const [assets, setAssets] = useState(initialAssets);
   const [expenseModal, setExpenseModal] = useState(false);
@@ -145,22 +154,26 @@ export function ExpensesClient({
   return (
     <>
       {/* Tabs */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Expenses & Vehicle Costs" />
+      ) : (
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit mb-6">
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
             className={cn(
               "px-5 py-2 rounded-lg text-sm font-semibold transition",
-              activeTab === tab ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              effectiveTab === tab ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
             )}
           >
             {tab}
           </button>
         ))}
       </div>
+      )}
 
-      {activeTab === "Expenses Ledger" && (
+      {!noTabsPermitted && activeTab === "Expenses Ledger" && (
         <>
           <div className="flex justify-between items-center mb-4 flex-wrap gap-4">
             <div className="flex items-center gap-4 flex-wrap">
@@ -301,7 +314,7 @@ export function ExpensesClient({
         </>
       )}
 
-      {activeTab === "Expense Categories & Budgets" && (
+      {!noTabsPermitted && effectiveTab === "Expense Categories & Budgets" && (
         <ExpenseCategoriesClient
           budgetData={budgetData}
           uncategorizedSpend={uncategorizedSpend}
@@ -310,7 +323,7 @@ export function ExpensesClient({
         />
       )}
 
-      {activeTab === "Vehicle & Agency" && (
+      {!noTabsPermitted && effectiveTab === "Vehicle & Agency" && (
         <>
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-semibold text-slate-700">Vehicle & Agency Assets — Renewal Tracker</h3>

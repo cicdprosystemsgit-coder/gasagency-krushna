@@ -6,7 +6,7 @@ const ROLE_DASHBOARD: Record<string, string> = {
   MANAGER: "/manager",
   GODOWN_KEEPER: "/godown-keeper",
   STAFF: "/staff",
-  CASHIER: "/staff",
+  CASHIER: "/cashier",
   DELIVERY_BOY: "/delivery-boy",
 };
 
@@ -32,6 +32,11 @@ const ROUTE_TO_RESOURCE: Record<string, string> = {
   "/customer-management": "customers",
   "/office-transactions": "transactions",
   "/expenses": "expenses",
+  "/verification": "dailyClosings",
+  "/daily-closing": "dailyClosings",
+  "/daily-sheet": "dailySheet",
+  "/payment-receipts": "paymentReceipts",
+  "/credit-ledger": "creditLedger",
 };
 
 /**

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   Truck, Plus, Edit2, Trash2, X, Check, Eye, Car,
   Search, Filter, RefreshCw, AlertTriangle, Users,
@@ -36,6 +37,7 @@ export interface Vehicle {
 export interface TripLog {
   id: string;
   vehicleId: string;
+  tripNumber?: number;
   vehicle?: { vehicleNo: string; vehicleName: string; assignedTo?: { name: string } | null };
   date: string;
   cylindersLoaded: number;
@@ -175,6 +177,14 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
   const [tripLogs, setTripLogs] = useState<TripLog[]>(initialTripLogs);
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<"fleet" | "trips" | "assignments">("fleet");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("vehicles");
+  const VEH_TABS = ["fleet", "trips", "assignments"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, VEH_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
 
   // Fleet filters
   const [fleetSearch, setFleetSearch] = useState("");
@@ -461,18 +471,27 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       </div>
 
       {/* Tab Bar */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Delivery Fleet Management" />
+      ) : (
       <div className="flex items-center gap-2 bg-white rounded-xl border border-gray-100 p-1.5">
-        <TabBtn active={activeTab === "fleet"} onClick={() => setActiveTab("fleet")}>
-          <span className="flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" />Fleet ({vehicles.length})</span>
-        </TabBtn>
-        <TabBtn active={activeTab === "trips"} onClick={() => setActiveTab("trips")}>
-          <span className="flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />Trip Logs ({tripLogs.length})</span>
-        </TabBtn>
-        <TabBtn active={activeTab === "assignments"} onClick={() => setActiveTab("assignments")}>
-          <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" />Assignments</span>
-        </TabBtn>
+        {isTabAllowed("fleet") && (
+          <TabBtn active={effectiveTab === "fleet"} onClick={() => setActiveTab("fleet")}>
+            <span className="flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" />Fleet ({vehicles.length})</span>
+          </TabBtn>
+        )}
+        {isTabAllowed("trips") && (
+          <TabBtn active={effectiveTab === "trips"} onClick={() => setActiveTab("trips")}>
+            <span className="flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />Trip Logs ({tripLogs.length})</span>
+          </TabBtn>
+        )}
+        {isTabAllowed("assignments") && (
+          <TabBtn active={effectiveTab === "assignments"} onClick={() => setActiveTab("assignments")}>
+            <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" />Assignments</span>
+          </TabBtn>
+        )}
         <div className="ml-auto">
-          {activeTab === "fleet" && (
+          {effectiveTab === "fleet" && (
             <button onClick={openAddModal}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
               <Plus className="w-3.5 h-3.5" />Add Vehicle
@@ -480,9 +499,10 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
           )}
         </div>
       </div>
+      )}
 
       {/* ── FLEET TAB ─────────────────────────────────────────────────────────── */}
-      {activeTab === "fleet" && (
+      {!noTabsPermitted && effectiveTab === "fleet" && (
         <div className="space-y-4">
           {/* Filters */}
           <div className="bg-white rounded-xl border border-gray-100 p-3 flex flex-wrap items-center gap-3">
@@ -609,7 +629,7 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       )}
 
       {/* ── TRIP LOGS TAB ──────────────────────────────────────────────────────── */}
-      {activeTab === "trips" && (
+      {!noTabsPermitted && effectiveTab === "trips" && (
         <div className="space-y-4">
           {/* Filters */}
           <div className="bg-white rounded-xl border border-gray-100 p-3 flex flex-wrap items-center gap-3">
@@ -675,7 +695,13 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
                   <div key={`mob-trip-${t.id}`} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-mono font-bold text-gray-800 dark:text-zinc-100">{t.vehicle?.vehicleNo ?? "—"} <span className="font-sans font-normal text-gray-400">· {t.vehicle?.vehicleName}</span></p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-mono font-bold text-gray-800 dark:text-zinc-100">{t.vehicle?.vehicleNo ?? "—"}</p>
+                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{t.tripNumber || 1}
+                          </span>
+                          <span className="font-sans font-normal text-gray-400">· {t.vehicle?.vehicleName}</span>
+                        </div>
                         <p className="text-[11px] text-gray-400">{fmtDate(t.date)} · Driver: {t.vehicle?.assignedTo?.name ?? "—"}</p>
                       </div>
                       <TripStatusBadge status={t.tripStatus} />
@@ -716,7 +742,12 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
                       <tr key={t.id} className="hover:bg-gray-50/50 transition-colors">
                         <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{fmtDate(t.date)}</td>
                         <td className="px-4 py-3">
-                          <p className="font-mono font-semibold text-gray-800 text-xs">{t.vehicle?.vehicleNo ?? "—"}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-mono font-semibold text-gray-800 text-xs">{t.vehicle?.vehicleNo ?? "—"}</p>
+                            <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                              Trip #{t.tripNumber || 1}
+                            </span>
+                          </div>
                           <p className="text-xs text-gray-400">{t.vehicle?.vehicleName}</p>
                         </td>
                         <td className="px-4 py-3 text-gray-600 text-xs">{t.vehicle?.assignedTo?.name ?? "—"}</td>
@@ -746,7 +777,7 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       )}
 
       {/* ── ASSIGNMENTS TAB ────────────────────────────────────────────────────── */}
-      {activeTab === "assignments" && (
+      {!noTabsPermitted && effectiveTab === "assignments" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Vehicles with assignment */}
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">

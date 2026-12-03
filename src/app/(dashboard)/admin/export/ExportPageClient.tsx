@@ -109,17 +109,17 @@ export function ExportPageClient() {
       {/* Date filter */}
       <div className="card p-4 mb-6">
         <p className="text-[12px] font-semibold mb-3" style={{ color: "#52525B" }}>Date Range Filter (applies to Deliveries & Expenses)</p>
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex items-center gap-3 flex-wrap">
           <div>
             <label className="block text-[11px] mb-1" style={{ color: "#A1A1AA" }}>From</label>
-            <input className="input" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} style={{ width: 160 }} />
+            <input className="input w-full sm:w-40" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
           </div>
           <div>
             <label className="block text-[11px] mb-1" style={{ color: "#A1A1AA" }}>To</label>
-            <input className="input" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} style={{ width: 160 }} />
+            <input className="input w-full sm:w-40" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
           </div>
           {(fromDate || toDate) && (
-            <button onClick={() => { setFromDate(""); setToDate(""); }} className="mt-4 text-[12px] flex items-center gap-1" style={{ color: "#A1A1AA" }}>
+            <button onClick={() => { setFromDate(""); setToDate(""); }} className="col-span-2 sm:col-span-1 sm:mt-4 text-[12px] flex items-center gap-1 justify-start" style={{ color: "#A1A1AA" }}>
               <X className="w-3.5 h-3.5" /> Clear
             </button>
           )}
@@ -155,18 +155,18 @@ export function ExportPageClient() {
       <p className="text-[12px] font-semibold mb-3 uppercase tracking-wider" style={{ color: "#A1A1AA" }}>PDF Reports</p>
       <div className="grid sm:grid-cols-2 gap-4 mb-8">
         {PDF_EXPORTS.map((ex) => (
-          <div key={ex.type} className="card p-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+          <div key={ex.type} className="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: ex.color + "15", color: ex.color }}>
                 <FileText className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>{ex.label}</p>
                 <p className="text-[12px]" style={{ color: "#A1A1AA" }}>{ex.desc}</p>
               </div>
             </div>
             <button onClick={() => handlePdfExport(ex.type)} disabled={isPending && activeExport === `pdf-${ex.type}`}
-              className="btn flex items-center gap-2 text-[13px] font-medium flex-shrink-0"
+              className="btn w-full sm:w-auto flex items-center justify-center gap-2 text-[13px] font-medium flex-shrink-0"
               style={{ background: isPending && activeExport === `pdf-${ex.type}` ? "#F4F4F5" : ex.color, color: isPending && activeExport === `pdf-${ex.type}` ? "#A1A1AA" : "#FFFFFF" }}>
               {isPending && activeExport === `pdf-${ex.type}`
                 ? <><span className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-zinc-500 rounded-full animate-spin" />Generating…</>

@@ -4,8 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { DeliveryRequestStatus, CylinderClosingStatus, CylinderFlowType } from "@/generated/prisma";
-import { getUnifiedProductStockMap } from "@/lib/stock-accounting";
-import { notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { getLocalDayBounds, getUnifiedProductStockMap } from "@/lib/stock-accounting";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
 import {
   computeClosingAggregates,
   type CylinderClosingItemDTO,
@@ -227,17 +227,40 @@ export async function createVehicleTripLog(formData: FormData) {
         );
       }
 
-      const tripLog = await tx.vehicleTripLog.create({
+      const tripDate = dateStr ? new Date(dateStr) : new Date();
+      const { dayStart, dayEnd } = getLocalDayBounds(tripDate);
+      const [vehicleMeta, existingTripsToday] = await Promise.all([
+        tx.deliveryVehicle.findFirst({
+          where: { id: vehicleId, agencyId },
+          select: { id: true, assignedToId: true },
+        }),
+        tx.vehicleTripLog.findMany({
+          where: {
+            agencyId,
+            vehicleId,
+            isDeleted: false,
+            date: { gte: dayStart, lte: dayEnd },
+          },
+          select: { tripNumber: true },
+        }),
+      ]);
+
+      const nextTripNumber =
+        existingTripsToday.reduce((max, t) => Math.max(max, t.tripNumber || 1), 0) + 1;
+
+      let tripLog = await tx.vehicleTripLog.create({
         data: {
           vehicleId,
-          date: dateStr ? new Date(dateStr) : new Date(),
+          date: tripDate,
+          tripNumber: nextTripNumber,
+          deliveryRequestId: deliveryRequestId || null,
           cylindersLoaded,
           cylindersReturned: 0,
           cylindersDelivered: 0,
           items: items || undefined,
           departureTime: departureStr ? new Date(departureStr) : null,
           returnTime: null,
-          tripStatus: deliveryRequestId ? "OUT_FOR_DELIVERY" : "LOADED",
+          tripStatus: "OUT_FOR_DELIVERY",
           notes: notesStr,
           recordedById: session.userId,
           agencyId,
@@ -246,12 +269,22 @@ export async function createVehicleTripLog(formData: FormData) {
           departureAccuracy,
         },
         include: {
-          vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { name: true } } } },
+          vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { id: true, name: true, role: true } } } },
           recordedBy: { select: { name: true } },
         },
       });
 
-      let fulfilledReq: { id: string; requestedById: string; requestedByRole: string } | null = null;
+      let fulfilledReq: { id: string; requestedById: string; requestedByRole: string; tripNumber: number; isDirectPendingApproval: boolean } | null = null;
+      const fulfilledItems = Array.isArray(items)
+        ? items
+            .filter((it) => Number(it.loaded) > 0)
+            .map((it) => ({
+              productId: it.productId,
+              productName: it.productName || "Product",
+              loadedQty: Number(it.loaded) || 0,
+            }))
+        : [];
+
       if (deliveryRequestId) {
         const existingReq = await tx.deliveryCountRequest.findFirst({
           where: {
@@ -265,16 +298,6 @@ export async function createVehicleTripLog(formData: FormData) {
         });
 
         if (existingReq) {
-          const fulfilledItems = Array.isArray(items)
-            ? items
-                .filter((it) => Number(it.loaded) > 0)
-                .map((it) => ({
-                  productId: it.productId,
-                  productName: it.productName || "Product",
-                  loadedQty: Number(it.loaded) || 0,
-                }))
-            : [];
-
           await tx.deliveryCountRequest.update({
             where: { id: existingReq.id },
             data: {
@@ -289,6 +312,8 @@ export async function createVehicleTripLog(formData: FormData) {
                   : null),
               fulfilledItems: fulfilledItems as any,
               totalLoaded: cylindersLoaded,
+              tripNumber: nextTripNumber,
+              tripLogId: tripLog.id,
               fuelLitres: fuelLitres != null && !isNaN(fuelLitres) ? fuelLitres : null,
               fuelAmount: fuelAmount != null && !isNaN(fuelAmount) ? fuelAmount : null,
               fuelType: fuelLitres || fuelAmount ? fuelTypeRaw : null,
@@ -301,7 +326,72 @@ export async function createVehicleTripLog(formData: FormData) {
             id: existingReq.id,
             requestedById: existingReq.requestedBy.id,
             requestedByRole: existingReq.requestedBy.role,
+            tripNumber: nextTripNumber,
+            isDirectPendingApproval: false,
           };
+        }
+      } else {
+        // Direct Vehicle Fill without a Delivery Boy request: auto-create synced DeliveryCountRequest
+        const resolvedBoyId = deliveryBoyIdRaw || vehicleMeta?.assignedToId || null;
+        if (resolvedBoyId && cylindersLoaded > 0) {
+          const boyUser = await tx.user.findFirst({
+            where: { id: resolvedBoyId, agencyId, isActive: true },
+            select: { id: true, role: true },
+          });
+          if (boyUser) {
+            const isAdminOrManager = ["ADMIN", "MANAGER"].includes(session.role);
+            const now = new Date();
+            const requestedItems = fulfilledItems.map((it) => ({
+              productId: it.productId,
+              productName: it.productName,
+              requestedQty: it.loadedQty,
+            }));
+
+            const directReq = await tx.deliveryCountRequest.create({
+              data: {
+                date: tripDate,
+                requestedById: boyUser.id,
+                items: requestedItems as any,
+                totalRequested: cylindersLoaded,
+                notes: notesStr || `Direct vehicle load (Trip #${nextTripNumber}) by ${session.name || session.role}`,
+                status: isAdminOrManager ? DeliveryRequestStatus.FULFILLED : DeliveryRequestStatus.PENDING,
+                reviewedById: isAdminOrManager ? session.userId : null,
+                reviewedAt: isAdminOrManager ? now : null,
+                reviewNote: isAdminOrManager
+                  ? `Direct vehicle load recorded by ${session.name || session.role}`
+                  : null,
+                fulfilledById: session.userId,
+                fulfilledItems: fulfilledItems as any,
+                totalLoaded: cylindersLoaded,
+                tripNumber: nextTripNumber,
+                isDirectFill: true,
+                tripLogId: tripLog.id,
+                fuelLitres: fuelLitres != null && !isNaN(fuelLitres) ? fuelLitres : null,
+                fuelAmount: fuelAmount != null && !isNaN(fuelAmount) ? fuelAmount : null,
+                fuelType: fuelLitres || fuelAmount ? fuelTypeRaw : null,
+                godownNotes: notesStr,
+                fulfilledAt: now,
+                agencyId,
+              },
+            });
+
+            tripLog = await tx.vehicleTripLog.update({
+              where: { id: tripLog.id },
+              data: { deliveryRequestId: directReq.id },
+              include: {
+                vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { id: true, name: true, role: true } } } },
+                recordedBy: { select: { name: true } },
+              },
+            });
+
+            fulfilledReq = {
+              id: directReq.id,
+              requestedById: boyUser.id,
+              requestedByRole: boyUser.role,
+              tripNumber: nextTripNumber,
+              isDirectPendingApproval: !isAdminOrManager,
+            };
+          }
         }
       }
 
@@ -334,10 +424,21 @@ export async function createVehicleTripLog(formData: FormData) {
         userId: txResult.fulfilledReq.requestedById,
         userRole: txResult.fulfilledReq.requestedByRole,
         type: "DELIVERY_FULFILLED",
-        title: "Vehicle Loaded & Dispatched",
-        body: `${cylindersLoaded} cylinder(s) have been loaded into your vehicle by ${session.name || "Godown Keeper"}.`,
+        title: `Vehicle Loaded & Dispatched (Trip #${txResult.fulfilledReq.tripNumber})`,
+        body: `${cylindersLoaded} cylinder(s) loaded into your vehicle for Trip #${txResult.fulfilledReq.tripNumber} by ${session.name || "Godown Keeper"}.`,
         subPath: "/delivery-count",
       });
+      if (txResult.fulfilledReq.isDirectPendingApproval) {
+        await notifyRolesWithLink({
+          agencyId,
+          roles: ["ADMIN", "MANAGER"],
+          type: "DELIVERY_REQUEST",
+          title: "Direct Vehicle Fill — Daily Count Approval",
+          body: `${session.name || "Godown Keeper"} directly loaded ${cylindersLoaded} cylinder(s) (Trip #${txResult.fulfilledReq.tripNumber}). Please verify & approve in Daily Count Requests.`,
+          subPath: "/approvals?tab=delivery",
+          excludeUserId: session.userId,
+        });
+      }
     }
 
     revalidateTripPaths();
@@ -367,10 +468,21 @@ function revalidateTripPaths() {
   revalidatePath("/godown-keeper/delivery-requests");
   revalidatePath("/admin/godown");
   revalidatePath("/manager/godown");
+  revalidatePath("/admin/approvals");
+  revalidatePath("/manager/approvals");
+  revalidatePath("/admin/daily-closing");
+  revalidatePath("/manager/daily-closing");
   revalidatePath("/admin/delivery-requests");
   revalidatePath("/manager/delivery-requests");
   revalidatePath("/admin/vehicle-management");
   revalidatePath("/manager/vehicle-management");
+  revalidatePath("/admin/stock");
+  revalidatePath("/manager/stock");
+  revalidatePath("/godown-keeper/stock");
+  revalidatePath("/staff/stock");
+  revalidatePath("/admin/daily-sheet");
+  revalidatePath("/manager/daily-sheet");
+  revalidatePath("/godown-keeper/daily-sheet");
   revalidatePath("/admin/expenses");
   revalidatePath("/manager/expenses");
   revalidatePath("/delivery-boy");
@@ -403,20 +515,37 @@ async function syncTripReturnToCylinderClosingTx(
     notesStr?: string | null;
   }
 ) {
-  const dateKey = params.tripDate.toISOString().slice(0, 10);
+  const dateKey = getLocalDayBounds(params.tripDate).dateStr;
+  const tripMeta = await tx.vehicleTripLog.findUnique({
+    where: { id: params.tripLogId },
+    select: { tripNumber: true },
+  });
+  const targetTripNumber = tripMeta?.tripNumber ?? 1;
+
   const closing = params.closingId
     ? await tx.cylinderClosing.findFirst({
         where: { id: params.closingId, agencyId: params.agencyId },
         include: { items: { orderBy: { createdAt: "asc" } } },
       })
-    : await tx.cylinderClosing.findFirst({
+    : (await tx.cylinderClosing.findFirst({
+        where: {
+          agencyId: params.agencyId,
+          OR: [
+            { tripLogId: params.tripLogId },
+            { vehicleId: params.vehicleId, dateKey, tripNumber: targetTripNumber },
+          ],
+        },
+        include: { items: { orderBy: { createdAt: "asc" } } },
+      })) ??
+      (await tx.cylinderClosing.findFirst({
         where: {
           agencyId: params.agencyId,
           vehicleId: params.vehicleId,
           dateKey,
+          tripNumber: 1,
         },
         include: { items: { orderBy: { createdAt: "asc" } } },
-      });
+      }));
 
   if (!closing) return null;
 
@@ -535,6 +664,8 @@ async function syncTripReturnToCylinderClosingTx(
     where: { id: closing.id },
     data: {
       ...aggregates,
+      tripNumber: closing.tripNumber || targetTripNumber,
+      tripLogId: closing.tripLogId || params.tripLogId,
       tripLogIds: mergedTripIds,
       syncedToTripLogs: true,
       status: nextStatus,
@@ -906,6 +1037,41 @@ export async function updateTripLog(id: string, formData: FormData) {
         },
       });
 
+      // Keep linked DeliveryCountRequest in sync when departure items/quantities are edited
+      if (items !== undefined && cylindersLoaded !== undefined) {
+        const linkedReq = await tx.deliveryCountRequest.findFirst({
+          where: { tripLogId: id, agencyId: session.agencyId! },
+          select: { id: true, isDirectFill: true },
+        });
+        if (linkedReq) {
+          const syncedFulfilled = items
+            .filter((it) => Number(it.loaded) > 0)
+            .map((it) => ({
+              productId: it.productId,
+              productName: it.productName || "Product",
+              loadedQty: Number(it.loaded) || 0,
+            }));
+          await tx.deliveryCountRequest.update({
+            where: { id: linkedReq.id },
+            data: {
+              fulfilledItems: syncedFulfilled as any,
+              totalLoaded: cylindersLoaded,
+              godownNotes: notesStr !== null ? notesStr : undefined,
+              ...(linkedReq.isDirectFill
+                ? {
+                    items: syncedFulfilled.map((it) => ({
+                      productId: it.productId,
+                      productName: it.productName,
+                      requestedQty: it.loadedQty,
+                    })) as any,
+                    totalRequested: cylindersLoaded,
+                  }
+                : {}),
+            },
+          });
+        }
+      }
+
       return { updated, updatedVehicles };
     });
 
@@ -943,12 +1109,33 @@ export async function softDeleteTripLog(id: string): Promise<{ success: boolean;
     });
     if (!trip) return { success: false, error: "Trip log not found" };
 
-    await prisma.vehicleTripLog.update({
-      where: { id },
-      data: {
-        isDeleted: true,
-        deletedAt: new Date(),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.vehicleTripLog.update({
+        where: { id },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+        },
+      });
+
+      const linkedReq = await tx.deliveryCountRequest.findFirst({
+        where: { tripLogId: id, agencyId: session.agencyId! },
+        select: { id: true, isDirectFill: true },
+      });
+      if (linkedReq) {
+        await tx.deliveryCountRequest.update({
+          where: { id: linkedReq.id },
+          data: {
+            tripLogId: null,
+            status: linkedReq.isDirectFill
+              ? DeliveryRequestStatus.REJECTED
+              : DeliveryRequestStatus.APPROVED,
+            reviewNote: linkedReq.isDirectFill
+              ? "Linked vehicle trip deleted"
+              : "Vehicle trip deleted — ready for re-loading",
+          },
+        });
+      }
     });
 
     revalidateTripPaths();

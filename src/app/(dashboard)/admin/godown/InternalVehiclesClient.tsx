@@ -58,6 +58,8 @@ interface DeliveryVehicle {
 }
 interface TripLog {
   id: string; vehicleId: string; date: Date | string;
+  tripNumber?: number;
+  deliveryRequestId?: string | null;
   cylindersLoaded: number; cylindersReturned: number; cylindersDelivered: number;
   departureTime: Date | string | null; returnTime: Date | string | null;
   tripStatus: string; notes: string | null;
@@ -376,9 +378,11 @@ export function InternalVehiclesClient({
   const activeTrips = todayTrips.filter((t) => t.tripStatus === "OUT_FOR_DELIVERY" || t.tripStatus === "LOADED");
 
   // Active unfulfilled loading requests for selectedDate (or today), APPROVED prioritized before PENDING
+  // Direct Godown Fills already loaded on a vehicle are excluded from "ready to load"
   const activeUnfulfilledRequests = requestsState
     .filter((r) => {
       if (r.status !== "APPROVED" && r.status !== "PENDING") return false;
+      if (r.isDirectFill || r.tripLogId) return false;
       const reqDateStr = getLocalDateString(new Date(r.date));
       return reqDateStr === todayDateStr || r.date.slice(0, 10) === todayDateStr;
     })
@@ -872,6 +876,32 @@ export function InternalVehiclesClient({
     departureGps.resetGps();
   }
 
+  function openNextTripForVehicle(t: TripLog) {
+    setError("");
+    setEditTripLogId(null);
+    const veh = vehicles.find((v) => v.id === t.vehicleId);
+    const assignedBoyId = veh?.assignedTo?.id ?? "";
+    const pendingReq = assignedBoyId ? findRequestForDeliveryBoy(assignedBoyId) : null;
+    if (pendingReq) {
+      applyRequestToDepartureForm(pendingReq);
+      return;
+    }
+    setDepartureItems(productsState.length > 0 ? [newDepartureRow(productsState)] : []);
+    setTForm({
+      vehicleId: t.vehicleId,
+      deliveryBoyId: assignedBoyId,
+      date: getLocalDateString(new Date(t.date)),
+      departureTime: getLocalDateTimeString(),
+      notes: "",
+      deliveryRequestId: "",
+      fuelLitres: "",
+      fuelAmount: "",
+      fuelType: veh?.vehicleType === "Two-Wheeler" ? "Petrol" : "Diesel",
+    });
+    setTripModal(true);
+    departureGps.resetGps();
+  }
+
   function openUpdateTrip(t: TripLog) {
     const matchedClosing = pendingReturnsState.find(
       (rc) =>
@@ -1127,8 +1157,12 @@ export function InternalVehiclesClient({
                       className="bg-white p-2.5 rounded-lg border border-purple-200/80 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-zinc-900 truncate">
-                          {rc.deliveryBoyName} <span className="text-[10px] font-normal text-zinc-500">({rc.dateKey})</span>
+                        <p className="text-xs font-bold text-zinc-900 truncate flex items-center gap-1.5">
+                          <span>{rc.deliveryBoyName}</span>
+                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{rc.tripNumber || 1}
+                          </span>
+                          <span className="text-[10px] font-normal text-zinc-500">({rc.dateKey})</span>
                         </p>
                         <p className="text-[11px] text-zinc-600">
                           Filled Ret: <b className="text-emerald-700">{filledSum}</b> · Empty Ret: <b className="text-purple-700">{emptySum}</b>
@@ -1222,7 +1256,12 @@ export function InternalVehiclesClient({
                 <div key={`mob-iv-${t.id}`} className="p-3.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          Trip #{t.tripNumber || 1}
+                        </span>
+                      </div>
                       <p className="text-[11px] text-zinc-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
                     </div>
                     <span className={`badge ${TRIP_STATUS_COLORS[t.tripStatus] ?? "badge-neutral"} shrink-0`}>
@@ -1259,7 +1298,12 @@ export function InternalVehiclesClient({
                   ) : tripLogs.map((t) => (
                     <tr key={t.id}>
                       <td>
-                        <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{t.tripNumber || 1}
+                          </span>
+                        </div>
                         <p className="text-[11px]" style={{ color: "#A1A1AA" }}>{t.vehicle.vehicleName}</p>
                       </td>
                       <td className="text-[13px]" style={{ color: "#52525B" }}>{t.vehicle.assignedTo?.name ?? "—"}</td>
@@ -1351,16 +1395,26 @@ export function InternalVehiclesClient({
                             </button>
                           )}
 
-                          {/* Edit Return for completed trips */}
+                          {/* Edit Return & Next Trip for completed trips */}
                           {(t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN") && (
-                            <button
-                              onClick={() => openUpdateTrip(t)}
-                              disabled={isPending}
-                              className="btn text-[11px] py-1 px-2 border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
-                              title="Modify Return details"
-                            >
-                              <RotateCcw className="w-3 h-3" /> Edit Ret
-                            </button>
+                            <>
+                              <button
+                                onClick={() => openUpdateTrip(t)}
+                                disabled={isPending}
+                                className="btn text-[11px] py-1 px-2 border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                title="Modify Return details"
+                              >
+                                <RotateCcw className="w-3 h-3" /> Edit Ret
+                              </button>
+                              <button
+                                onClick={() => openNextTripForVehicle(t)}
+                                disabled={isPending}
+                                className="btn text-[11px] py-1 px-2 border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                title="Refill vehicle and start next delivery trip"
+                              >
+                                <Plus className="w-3 h-3" /> Next Trip
+                              </button>
+                            </>
                           )}
 
                           {/* Delete Trip Log */}
@@ -1406,7 +1460,12 @@ export function InternalVehiclesClient({
                 <div key={`mob-iv-${t.id}`} className="p-3.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          Trip #{t.tripNumber || 1}
+                        </span>
+                      </div>
                       <p className="text-[11px] text-zinc-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
                     </div>
                     <span className={`badge ${TRIP_STATUS_COLORS[t.tripStatus] ?? "badge-neutral"} shrink-0`}>
@@ -1443,7 +1502,12 @@ export function InternalVehiclesClient({
                   ) : deletedTripLogs.map((t) => (
                     <tr key={t.id}>
                       <td>
-                        <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{t.tripNumber || 1}
+                          </span>
+                        </div>
                         <p className="text-[11px]" style={{ color: "#A1A1AA" }}>{t.vehicle.vehicleName}</p>
                       </td>
                       <td className="text-[13px]" style={{ color: "#52525B" }}>{t.vehicle.assignedTo?.name ?? "—"}</td>
@@ -1730,6 +1794,20 @@ export function InternalVehiclesClient({
         const linkedRequest = tForm.deliveryRequestId
           ? activeUnfulfilledRequests.find((r) => r.id === tForm.deliveryRequestId) || null
           : null;
+        const tripsForVehicleOnDate = tForm.vehicleId
+          ? tripLogs.filter(
+              (t) =>
+                t.vehicleId === tForm.vehicleId &&
+                getLocalDateString(new Date(t.date)) === tForm.date
+            )
+          : [];
+        const nextTripNum =
+          tripsForVehicleOnDate.reduce((max, t) => Math.max(max, t.tripNumber || 1), 0) + 1;
+        const openActiveTripOnVehicle = !editTripLogId
+          ? tripsForVehicleOnDate.find(
+              (t) => t.tripStatus === "LOADED" || t.tripStatus === "OUT_FOR_DELIVERY"
+            ) || null
+          : null;
 
         return (
           <Modal
@@ -1847,9 +1925,44 @@ export function InternalVehiclesClient({
               />
               
               <div className="rounded-xl border border-slate-200 overflow-visible">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
+                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl flex items-center justify-between gap-2">
                   <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vehicle &amp; Delivery Boy</p>
+                  {!editTripLogId && tForm.vehicleId && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                      Trip #{nextTripNum}
+                    </span>
+                  )}
                 </div>
+                {openActiveTripOnVehicle && (
+                  <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div className="text-amber-900">
+                      <p className="font-bold">
+                        Trip #{openActiveTripOnVehicle.tripNumber || 1} ({openActiveTripOnVehicle.cylindersLoaded} cyl) is still active on this vehicle
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        If the delivery boy returned to unload &amp; refill, submit Return Entry for Trip #{openActiveTripOnVehicle.tripNumber || 1} first so empty/unsold cylinders restore godown stock.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTripModal(false);
+                        openUpdateTrip(openActiveTripOnVehicle);
+                      }}
+                      className="shrink-0 btn text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white py-1.5 px-3 rounded-lg whitespace-nowrap"
+                    >
+                      Unload Trip #{openActiveTripOnVehicle.tripNumber || 1} First
+                    </button>
+                  </div>
+                )}
+                {!editTripLogId && !linkedRequest && tForm.deliveryBoyId && (
+                  <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-purple-50 border border-purple-200 text-[11px] text-purple-800 flex items-center gap-1.5">
+                    <ClipboardCheck className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                    <span>
+                      Direct Vehicle Fill: Saving will automatically sync <strong>Trip #{nextTripNum}</strong> into <strong>Daily Count Requests &amp; Approvals</strong>.
+                    </span>
+                  </div>
+                )}
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Select Vehicle</label>

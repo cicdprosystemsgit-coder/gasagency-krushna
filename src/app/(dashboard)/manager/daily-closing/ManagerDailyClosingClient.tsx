@@ -20,6 +20,7 @@ import { OfficeSalesPanel, OfficeEmployeeClosingData } from "@/components/daily-
 import { CashDenominationCounter, CashDenominationItem } from "@/components/daily-closing/CashDenominationCounter";
 import { OnlinePaymentBreakdownCard } from "@/components/daily-closing/OnlinePaymentBreakdownCard";
 import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
+import { CashierStatusPill, CashierVerificationBanner } from "@/components/daily-closing/CashierStatusBadge";
 
 interface ClosingEmployee {
   id: string;
@@ -61,6 +62,17 @@ interface Closing {
   notes: string | null;
   managerApprovedAt: string | null;
   adminApprovedAt: string | null;
+  cashierStatus?: string | null;
+  cashierVerifiedBy?: { id: string; name: string } | null;
+  cashierReport?: {
+    id: string;
+    status: string;
+    hadEdits: boolean;
+    editReason: string | null;
+    grandVerifiedTotal: number;
+    cashierNotes: string | null;
+    submittedAt: string;
+  } | null;
   employeeClosings: ClosingEmployee[];
 }
 
@@ -125,16 +137,21 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
         })),
         totalDelivered: db.totalDelivered,
         pendingQty: db.pendingQty,
+        pendingAmount: db.pendingAmount || 0,
+        pendingDetails: db.pendingDetails || [],
         returnedQty: db.returnedQty,
         udhariAmount: db.udhariAmount,
         cashCollected: db.cashCollected,
         onlineAmount: db.onlineAmount,
         onlineBreakdown: db.onlineBreakdown || [],
         kmBasedExtra: 0,
-        expectedTotal: db.cashCollected + db.onlineAmount + db.udhariAmount,
-        actualCashGiven: 0,
-        notes: "",
+        expectedTotal: db.expectedTotal ?? (db.cashCollected + db.onlineAmount + db.udhariAmount),
+        actualCashGiven: db.actualCashGiven ?? 0,
+        cashDenominations: db.cashDenominations || [],
+        notes: db.submittedNotes || "",
+        submissionStatus: db.submissionStatus,
         alreadyClosed: db.alreadyClosed,
+        tripsSummary: db.tripsSummary,
       }));
       setFetchedEmployees(formatted);
 
@@ -265,15 +282,19 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           })),
           totalDelivered: db.totalDelivered,
           pendingQty: db.pendingQty,
+          pendingAmount: db.pendingAmount || 0,
+          pendingDetails: db.pendingDetails || [],
           returnedQty: db.returnedQty,
           udhariAmount: db.udhariAmount,
           cashCollected: db.cashCollected,
           onlineAmount: db.onlineAmount,
           onlineBreakdown: db.onlineBreakdown || [],
           kmBasedExtra: 0,
-          expectedTotal: db.cashCollected + db.onlineAmount + db.udhariAmount,
-          actualCashGiven: 0,
-          notes: "",
+          expectedTotal: db.expectedTotal ?? (db.cashCollected + db.onlineAmount + db.udhariAmount),
+          actualCashGiven: db.actualCashGiven ?? 0,
+          cashDenominations: db.cashDenominations || [],
+          notes: db.submittedNotes || "",
+          submissionStatus: db.submissionStatus,
           alreadyClosed: db.alreadyClosed,
         }));
         setFetchedEmployees(formatted);
@@ -351,6 +372,8 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
       cylinderBreakdown: ec.cylinderBreakdown as any,
       totalDelivered: ec.totalDelivered,
       pendingQty: ec.pendingQty,
+      pendingAmount: (ec as any).pendingAmount || 0,
+      pendingDetails: (ec as any).pendingDetails || [],
       returnedQty: ec.returnedQty,
       udhariAmount: ec.udhariAmount,
       cashCollected: ec.cashCollected,
@@ -500,13 +523,14 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                 <th className="px-5 py-3.5 text-right">Udhari (Credit)</th>
                 <th className="px-5 py-3.5 text-right">Shortage/Excess</th>
                 <th className="px-5 py-3.5 text-left">Status</th>
+                <th className="px-5 py-3.5 text-left">Cashier</th>
                 <th className="px-5 py-3.5 text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {filteredClosings.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-14 text-center">
+                  <td colSpan={9} className="px-5 py-14 text-center">
                     <ClipboardCheck className="w-10 h-10 mx-auto mb-3 text-slate-300" />
                     <p className="text-slate-400">No daily closing records found</p>
                   </td>
@@ -530,6 +554,9 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                     </td>
                     <td className="px-5 py-3.5">
                       <StatusBadge status={c.status === "PENDING" && c.managerApprovedAt ? "MANAGER_APPROVED" : c.status} />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <CashierStatusPill cashierStatus={c.cashierStatus} cashierReport={c.cashierReport} />
                     </td>
                     <td className="px-5 py-3.5 text-center">
                       <div className="flex items-center justify-center gap-1.5">
@@ -812,14 +839,38 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                       </div>
                     )}
 
-                    {/* Online Payment Types Breakdown */}
-                    {(emp.onlineAmount > 0 || (emp.onlineBreakdown && emp.onlineBreakdown.length > 0)) && (
-                      <OnlinePaymentBreakdownCard
-                        items={emp.onlineBreakdown}
-                        totalOnlineAmount={emp.onlineAmount}
-                        title="Online Payment Types Breakdown"
-                      />
-                    )}
+                    {/* Editable Online Payment Types Counter */}
+                    <OnlinePaymentBreakdownCard
+                      items={emp.onlineBreakdown}
+                      totalOnlineAmount={emp.onlineAmount}
+                      title="Payment Methods Counter (Online / UPI / Paybook)"
+                      editable={true}
+                      defaultExpanded={true}
+                      onChange={(updatedItems, newTotalOnline) => {
+                        const nextCashCollected = Math.max(
+                          0,
+                          emp.expectedTotal - newTotalOnline - emp.udhariAmount
+                        );
+                        if (isOffice) {
+                          handleOfficeEmployeeChange({
+                            ...emp,
+                            onlineBreakdown: updatedItems,
+                            onlineAmount: newTotalOnline,
+                            cashCollected: nextCashCollected,
+                          });
+                        } else {
+                          const empIndex = fetchedEmployees.findIndex(e => e.deliveryBoyId === selectedBoyId);
+                          if (empIndex !== -1) {
+                            handleEmployeeChange(empIndex, {
+                              ...emp,
+                              onlineBreakdown: updatedItems,
+                              onlineAmount: newTotalOnline,
+                              cashCollected: nextCashCollected,
+                            });
+                          }
+                        }
+                      }}
+                    />
 
                     {/* Cash Denominations Counter (Notes & Coins Count) */}
                     <div>
@@ -978,6 +1029,14 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             </div>
 
             {/* Individual Employee Rows */}
+            <CashierVerificationBanner
+              cashierStatus={detailClosing.cashierStatus}
+              cashierVerifiedBy={detailClosing.cashierVerifiedBy}
+              cashierReport={detailClosing.cashierReport}
+              role={role}
+              managerApprovedAt={detailClosing.managerApprovedAt}
+            />
+
             <div className="space-y-4">
               <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {editMode ? "Edit Employee Closing Records" : "Employee Closing Breakdown"}
@@ -1012,6 +1071,8 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                           cylinderBreakdown: emp.cylinderBreakdown as any,
                           totalDelivered: emp.totalDelivered,
                           pendingQty: emp.pendingQty,
+                          pendingAmount: (emp as any).pendingAmount || 0,
+                          pendingDetails: (emp as any).pendingDetails || [],
                           returnedQty: emp.returnedQty,
                           udhariAmount: emp.udhariAmount,
                           cashCollected: emp.cashCollected,
@@ -1036,6 +1097,8 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                           cylinderBreakdown: emp.cylinderBreakdown as any,
                           totalDelivered: emp.totalDelivered,
                           pendingQty: emp.pendingQty,
+                          pendingAmount: (emp as any).pendingAmount || 0,
+                          pendingDetails: (emp as any).pendingDetails || [],
                           returnedQty: emp.returnedQty,
                           udhariAmount: emp.udhariAmount,
                           cashCollected: emp.cashCollected,

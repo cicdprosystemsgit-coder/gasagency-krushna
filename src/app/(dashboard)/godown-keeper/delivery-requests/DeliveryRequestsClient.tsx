@@ -3,18 +3,20 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, addDays, subDays } from "date-fns";
 import {
   Truck, CheckCircle2, Clock, AlertCircle, Fuel, Plus, Trash2,
-  Eye, RefreshCw, X, ShieldAlert, Sparkles, User, Calendar
+  Eye, RefreshCw, X, ShieldAlert, Sparkles, User, Calendar, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { toast } from "sonner";
 import {
   reviewDeliveryCountRequest,
   bulkReviewDeliveryCountRequests,
   type FulfillItemInput,
 } from "@/app/actions/delivery-count-requests";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 
 interface ProductItem {
   id: string;
@@ -40,6 +42,9 @@ export interface GodownDeliveryRequest {
   fulfilledBy: string | null;
   fulfilledAt: string | null;
   godownNotes: string | null;
+  tripNumber?: number;
+  isDirectFill?: boolean;
+  tripLogId?: string | null;
   createdAt: string;
   deliveryBoy: {
     id: string;
@@ -71,6 +76,7 @@ interface DeliveryRequestsClientProps {
   products: ProductItem[];
   userId: string;
   userRole: string;
+  initialSelectedDate?: string;
   onProceedToDeparture?: (payload: DepartureHandoffPayload) => void;
 }
 
@@ -79,13 +85,22 @@ export function DeliveryRequestsClient({
   products,
   userId,
   userRole,
+  initialSelectedDate,
   onProceedToDeparture,
 }: DeliveryRequestsClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  // Day-wise Calendar filter state
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const [selectedDate, setSelectedDate] = useState<string>(initialSelectedDate || todayKey);
+  const [dateFilterMode, setDateFilterMode] = useState<"DAY" | "ALL">("DAY");
+
   // Active Tab: "APPROVED" (Ready to Load), "FULFILLED" (Completed), "PENDING" (Awaiting Admin)
   const [activeTab, setActiveTab] = useState<"APPROVED" | "FULFILLED" | "PENDING">("APPROVED");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("deliveryRequests");
+  const REQ_TABS = ["APPROVED", "PENDING", "FULFILLED"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, REQ_TABS);
 
   // Modals
   const [loadingModalRequest, setLoadingModalRequest] = useState<GodownDeliveryRequest | null>(null);
@@ -146,14 +161,51 @@ export function DeliveryRequestsClient({
     });
   };
 
-  const approvedList = initialRequests.filter((r) => r.status === "APPROVED");
-  const fulfilledList = initialRequests.filter((r) => r.status === "FULFILLED");
-  const pendingList = initialRequests.filter((r) => r.status === "PENDING");
+  const getReqDateKey = (isoDate: string) => {
+    try {
+      return format(parseISO(isoDate), "yyyy-MM-dd");
+    } catch {
+      return isoDate.slice(0, 10);
+    }
+  };
+
+  const dateFilteredRequests =
+    dateFilterMode === "ALL"
+      ? initialRequests
+      : initialRequests.filter((r) => getReqDateKey(r.date) === selectedDate);
+
+  const approvedList = dateFilteredRequests.filter((r) => r.status === "APPROVED");
+  const fulfilledList = dateFilteredRequests.filter((r) => r.status === "FULFILLED");
+  const pendingList = dateFilteredRequests.filter((r) => r.status === "PENDING");
+
+  const otherDateActiveCount =
+    dateFilterMode === "DAY"
+      ? initialRequests.filter(
+          (r) =>
+            getReqDateKey(r.date) !== selectedDate &&
+            (r.status === "PENDING" || r.status === "APPROVED")
+        ).length
+      : 0;
+
+  // Day-wise summary details for selected scope
+  const dayTotalLoadedCylinders = fulfilledList.reduce((s, r) => s + (r.totalLoaded ?? r.totalRequested ?? 0), 0);
+  const dayTotalRequestedCylinders = dateFilteredRequests.reduce((s, r) => s + (r.totalRequested || 0), 0);
+  const dayTotalFuelLitres = fulfilledList.reduce((s, r) => s + (r.fuelLitres || 0), 0);
+  const dayTotalFuelAmount = fulfilledList.reduce((s, r) => s + (r.fuelAmount || 0), 0);
+  const dayProductTotals = new Map<string, number>();
+  for (const r of fulfilledList) {
+    const itemsList = r.fulfilledItems && r.fulfilledItems.length > 0
+      ? r.fulfilledItems.map((it) => ({ name: it.productName, qty: it.loadedQty }))
+      : r.items.map((it) => ({ name: it.productName, qty: it.requestedQty }));
+    for (const it of itemsList) {
+      dayProductTotals.set(it.name, (dayProductTotals.get(it.name) || 0) + (it.qty || 0));
+    }
+  }
 
   const displayedRequests =
-    activeTab === "APPROVED"
+    effectiveTab === "APPROVED"
       ? approvedList
-      : activeTab === "FULFILLED"
+      : effectiveTab === "FULFILLED"
       ? fulfilledList
       : pendingList;
 
@@ -269,48 +321,187 @@ export function DeliveryRequestsClient({
         </div>
       </div>
 
+      {/* Calendar & Day-Wise Summary Bar */}
+      <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              Day-Wise Filter:
+            </span>
+
+            <div className="flex items-center bg-zinc-50 border border-zinc-200 rounded-xl p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const prev = format(subDays(parseISO(selectedDate), 1), "yyyy-MM-dd");
+                  setSelectedDate(prev);
+                  setDateFilterMode("DAY");
+                }}
+                title="Previous Day"
+                className="p-1.5 text-zinc-600 hover:bg-white hover:text-zinc-900 rounded-lg transition"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <CalendarPicker
+                value={selectedDate}
+                onChange={(val) => {
+                  setSelectedDate(val);
+                  setDateFilterMode("DAY");
+                }}
+                align="left"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const next = format(addDays(parseISO(selectedDate), 1), "yyyy-MM-dd");
+                  setSelectedDate(next);
+                  setDateFilterMode("DAY");
+                }}
+                title="Next Day"
+                className="p-1.5 text-zinc-600 hover:bg-white hover:text-zinc-900 rounded-lg transition"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDate(todayKey);
+                setDateFilterMode("DAY");
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                dateFilterMode === "DAY" && selectedDate === todayKey
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+              }`}
+            >
+              Today
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDateFilterMode("ALL")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                dateFilterMode === "ALL"
+                  ? "bg-zinc-900 text-white border-zinc-900"
+                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+              }`}
+            >
+              All Dates ({initialRequests.length})
+            </button>
+          </div>
+
+          {otherDateActiveCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setDateFilterMode("ALL")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition self-start md:self-auto"
+            >
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+              {otherDateActiveCount} pending/ready on other dates — View All
+            </button>
+          )}
+        </div>
+
+        {/* Day-Wise Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-zinc-100 text-xs">
+          <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/70">
+            <span className="text-[10px] font-bold uppercase text-zinc-400 block">
+              {dateFilterMode === "DAY" ? format(parseISO(selectedDate), "dd MMM yyyy") : "All Dates"}
+            </span>
+            <span className="text-sm font-black text-zinc-900">
+              {dateFilteredRequests.length} Record{dateFilteredRequests.length !== 1 ? "s" : ""}
+            </span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100">
+            <span className="text-[10px] font-bold uppercase text-blue-600 block">Total Requested</span>
+            <span className="text-sm font-black text-blue-900">{dayTotalRequestedCylinders} cyls</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
+            <span className="text-[10px] font-bold uppercase text-emerald-600 block">Total Loaded</span>
+            <span className="text-sm font-black text-emerald-900">
+              {dayTotalLoadedCylinders} cyls ({fulfilledList.length} trips)
+            </span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-100">
+            <span className="text-[10px] font-bold uppercase text-amber-700 block">Fuel Recorded</span>
+            <span className="text-sm font-black text-amber-900">
+              {dayTotalFuelLitres > 0 ? `${dayTotalFuelLitres.toFixed(1)} L (₹${dayTotalFuelAmount.toFixed(0)})` : "₹0"}
+            </span>
+          </div>
+        </div>
+
+        {dayProductTotals.size > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] font-bold text-zinc-500 mr-1">
+              {dateFilterMode === "DAY" ? "Loaded this day:" : "Loaded total:"}
+            </span>
+            {Array.from(dayProductTotals.entries()).map(([pName, qty]) => (
+              <span
+                key={pName}
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
+              >
+                {pName}: <strong>{qty}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Tabs */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Vehicle Loading Requests" />
+      ) : (
+      <>
       <div className="flex items-center justify-between border-b border-zinc-200 pb-2 flex-wrap gap-2">
         <div className="flex gap-2 flex-wrap items-center">
-          <button
-            onClick={() => setActiveTab("APPROVED")}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-              activeTab === "APPROVED"
-                ? "bg-blue-600 text-white shadow-sm"
-                : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            Ready to Load ({approvedList.length})
-          </button>
+          {isTabAllowed("APPROVED") && (
+            <button
+              onClick={() => setActiveTab("APPROVED")}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
+                effectiveTab === "APPROVED"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+              }`}
+            >
+              <Truck className="w-4 h-4" />
+              Ready to Load ({approvedList.length})
+            </button>
+          )}
 
-          <button
-            onClick={() => setActiveTab("PENDING")}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-              activeTab === "PENDING"
-                ? "bg-amber-600 text-white shadow-sm"
-                : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            Pending Requests ({pendingList.length})
-          </button>
+          {isTabAllowed("PENDING") && (
+            <button
+              onClick={() => setActiveTab("PENDING")}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
+                effectiveTab === "PENDING"
+                  ? "bg-amber-600 text-white shadow-sm"
+                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+              }`}
+            >
+              <Clock className="w-4 h-4" />
+              Pending Requests ({pendingList.length})
+            </button>
+          )}
 
-          <button
-            onClick={() => setActiveTab("FULFILLED")}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-              activeTab === "FULFILLED"
-                ? "bg-zinc-900 text-white shadow-sm"
-                : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            Loaded History ({fulfilledList.length})
-          </button>
+          {isTabAllowed("FULFILLED") && (
+            <button
+              onClick={() => setActiveTab("FULFILLED")}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
+                effectiveTab === "FULFILLED"
+                  ? "bg-zinc-900 text-white shadow-sm"
+                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Loaded History ({fulfilledList.length})
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          {activeTab === "PENDING" && pendingList.length > 0 && (
+          {effectiveTab === "PENDING" && pendingList.length > 0 && (
             <button
               onClick={handleBulkApprove}
               disabled={isPending}
@@ -331,16 +522,16 @@ export function DeliveryRequestsClient({
         <div className="bg-white rounded-2xl border border-zinc-200 p-12 text-center text-zinc-500 shadow-sm">
           <Truck className="w-12 h-12 mx-auto text-zinc-300 mb-3" />
           <h3 className="text-sm font-bold text-zinc-800">
-            {activeTab === "APPROVED"
+            {effectiveTab === "APPROVED"
               ? "No count-request vehicles waiting to be loaded"
-              : activeTab === "FULFILLED"
+              : effectiveTab === "FULFILLED"
               ? "No loaded vehicle history found"
               : "No pending requests from delivery boys"}
           </h3>
           <p className="text-xs text-zinc-400 mt-1 max-w-md mx-auto">
-            {activeTab === "APPROVED"
+            {effectiveTab === "APPROVED"
               ? "Daily count requests are optional for delivery boys. Any approved requests appear here, or you can load and dispatch vehicles directly from Godown & Fleet."
-              : activeTab === "PENDING"
+              : effectiveTab === "PENDING"
               ? "Daily count requests are optional — delivery boys can record deliveries directly without submitting a count request."
               : "Switch tabs to view other records."}
           </p>
@@ -384,9 +575,19 @@ export function DeliveryRequestsClient({
                         {req.deliveryBoy.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div>
-                        <h4 className="font-bold text-zinc-900 text-sm leading-tight">
-                          {req.deliveryBoy.name}
-                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="font-bold text-zinc-900 text-sm leading-tight">
+                            {req.deliveryBoy.name}
+                          </h4>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{req.tripNumber || 1}
+                          </span>
+                          {req.isDirectFill && (
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                              Direct Fill
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-zinc-500 font-mono">
                           {req.deliveryBoy.vehicle
                             ? `${req.deliveryBoy.vehicle.vehicleNo} (${req.deliveryBoy.vehicle.vehicleName})`
@@ -481,7 +682,7 @@ export function DeliveryRequestsClient({
                     <Eye className="w-4 h-4" />
                   </button>
 
-                  {isApproved && (
+                  {isApproved && !req.tripLogId && !req.isDirectFill && (
                     <button
                       onClick={() => openLoadModal(req)}
                       className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-xs"
@@ -498,25 +699,32 @@ export function DeliveryRequestsClient({
                   )}
 
                   {req.status === "PENDING" && (
-                    <div className="flex-1 flex items-center gap-1.5">
-                      <button
-                        onClick={() => handleApproveRequest(req.id, req.deliveryBoy.name)}
-                        disabled={isPending}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50"
-                        title="Accept / Approve loading request"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Accept
-                      </button>
-                      <button
-                        onClick={() => openLoadModal(req)}
-                        disabled={isPending}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-xs disabled:opacity-50"
-                        title="Accept and load vehicle immediately"
-                      >
-                        <Truck className="w-3.5 h-3.5" />
-                        Accept & Load
-                      </button>
+                    req.isDirectFill || req.tripLogId ? (
+                      <div className="flex-1 flex items-center justify-end gap-1.5">
+                        <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg">
+                          Vehicle Already Loaded · Awaiting Approval
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleApproveRequest(req.id, req.deliveryBoy.name)}
+                          disabled={isPending}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50"
+                          title="Accept / Approve loading request"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Accept
+                        </button>
+                        <button
+                          onClick={() => openLoadModal(req)}
+                          disabled={isPending}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-xs disabled:opacity-50"
+                          title="Accept and load vehicle immediately"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          Accept & Load
+                        </button>
                       <button
                         onClick={() => {
                           setRejectModalRequest(req);
@@ -529,6 +737,7 @@ export function DeliveryRequestsClient({
                         <X className="w-4 h-4" />
                       </button>
                     </div>
+                    )
                   )}
                 </div>
               </div>
@@ -876,6 +1085,8 @@ export function DeliveryRequestsClient({
             </div>
           </form>
         </Modal>
+      )}
+      </>
       )}
     </div>
   );

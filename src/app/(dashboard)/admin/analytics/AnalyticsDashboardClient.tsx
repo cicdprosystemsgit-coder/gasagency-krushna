@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { useRouter } from "next/navigation";
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
@@ -50,6 +51,14 @@ function StatCard({ title, value, sub, color, icon }: {
 
 export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, topCustomers, plSummary, inventory, initialDateFrom = "", initialDateTo = "" }: Props) {
   const [activeTab, setActiveTab] = useState<"overview" | "delivery" | "customers" | "inventory">("overview");
+  const { filterTabs, resolveActive, noTabsPermitted } = useTabAccess("analytics");
+  const AN_TABS = ["overview", "delivery", "customers", "inventory"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, AN_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -294,25 +303,29 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       </div>
 
       {/* Tabs */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Analytics & Intelligence" />
+      ) : (
       <div className="flex gap-1 mb-4 p-1 rounded-lg" style={{ background: "#F4F4F5" }}>
-        {tabs.map((t) => (
+        {filterTabs(tabs).map((t) => (
           <button
             key={t.id}
             onClick={() => setActiveTab(t.id)}
             className="flex-1 py-1.5 rounded-md text-[12px] font-medium transition-all"
             style={{
-              background: activeTab === t.id ? "#FFFFFF" : "transparent",
-              color: activeTab === t.id ? "#18181B" : "#71717A",
-              boxShadow: activeTab === t.id ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
+              background: effectiveTab === t.id ? "#FFFFFF" : "transparent",
+              color: effectiveTab === t.id ? "#18181B" : "#71717A",
+              boxShadow: effectiveTab === t.id ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
             }}
           >
             {t.label}
           </button>
         ))}
       </div>
+      )}
 
       {/* Tab content */}
-      {activeTab === "overview" && (
+      {!noTabsPermitted && activeTab === "overview" && (
         <div className="grid lg:grid-cols-2 gap-4">
           {/* Product Sales */}
           <div className="card">
@@ -400,7 +413,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
         </div>
       )}
 
-      {activeTab === "delivery" && (
+      {!noTabsPermitted && effectiveTab === "delivery" && (
         <div className="card">
           <div className="card-section">
             <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Delivery Boy Performance (This Month)</p>
@@ -482,7 +495,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
         </div>
       )}
 
-      {activeTab === "customers" && (
+      {!noTabsPermitted && effectiveTab === "customers" && (
         <div className="card">
           <div className="card-section">
             <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Top 10 Customers (Last 3 Months)</p>
@@ -546,7 +559,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
         </div>
       )}
 
-      {activeTab === "inventory" && (
+      {!noTabsPermitted && effectiveTab === "inventory" && (
         <div className="card">
           <div className="card-section">
             <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Inventory Turnover (Last 3 Months)</p>

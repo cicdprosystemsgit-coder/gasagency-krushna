@@ -3,6 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { getLocalDayBounds, sortCatalogProducts } from "@/lib/stock-accounting";
+import { reconcileStaffDay } from "@/lib/cylinder-reconciliation";
 
 export interface DailySheetProductRow {
   productId: string;
@@ -144,12 +146,10 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
     }
 
     const agencyId = session.agencyId;
-    const targetDate = new Date(dateStr);
-    const dayStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
-    const dayEnd = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
+    const { dayStart, dayEnd, dateStr: normalizedDate } = getLocalDayBounds(dateStr);
 
     // 1. Fetch agency cylinder products
-    const products = await prisma.product.findMany({
+    const rawProducts = await prisma.product.findMany({
       where: { agencyId, isActive: true, isDeleted: false },
       select: {
         id: true,
@@ -159,75 +159,79 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
       },
       orderBy: { sortOrder: "asc" },
     });
+    const products = sortCatalogProducts(rawProducts);
+    const productNameById = new Map(products.map((p) => [p.id, p.name]));
+    const fallbackProduct = products.find((p) => p.isCylinder) || products[0] || null;
 
-    // 2. Fetch all internal vehicle trip logs for selected date
-    const tripLogs = await prisma.vehicleTripLog.findMany({
-      where: {
-        agencyId,
-        date: { gte: dayStart, lte: dayEnd },
-        isDeleted: false,
-      },
-      include: {
-        vehicle: {
-          select: {
-            id: true,
-            vehicleNo: true,
-            vehicleName: true,
-            vehicleType: true,
-            assignedToId: true,
-            assignedTo: { select: { id: true, name: true, phone: true } },
+    // 2. Fetch trips, vehicles, deliveries, closings & register in parallel
+    const [tripLogs, agencyVehicles, deliveryRecords, closingsToday, register] = await Promise.all([
+      prisma.vehicleTripLog.findMany({
+        where: {
+          agencyId,
+          date: { gte: dayStart, lte: dayEnd },
+          isDeleted: false,
+        },
+        include: {
+          vehicle: {
+            select: {
+              id: true,
+              vehicleNo: true,
+              vehicleName: true,
+              vehicleType: true,
+              assignedToId: true,
+              assignedTo: { select: { id: true, name: true, phone: true } },
+            },
+          },
+          recordedBy: { select: { name: true } },
+        },
+        orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.deliveryVehicle.findMany({
+        where: { agencyId },
+        include: {
+          assignedTo: { select: { id: true, name: true, phone: true } },
+        },
+      }),
+      prisma.deliveryRecord.findMany({
+        where: {
+          agencyId,
+          date: { gte: dayStart, lte: dayEnd },
+        },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              address: true,
+              customerCode: true,
+            },
+          },
+          product: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          deliveredBy: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+            },
           },
         },
-        recordedBy: { select: { name: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    // 3. Fetch all agency internal delivery vehicles
-    const agencyVehicles = await prisma.deliveryVehicle.findMany({
-      where: { agencyId },
-      include: {
-        assignedTo: { select: { id: true, name: true, phone: true } },
-      },
-    });
-
-    // 4. Fetch customer delivery records for real-time connection
-    const deliveryRecords = await prisma.deliveryRecord.findMany({
-      where: {
-        agencyId,
-        date: { gte: dayStart, lte: dayEnd },
-      },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-            address: true,
-            customerCode: true,
-          },
-        },
-        product: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        deliveredBy: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    // 5. Fetch existing DailyStockRegister to check if sheet was saved
-    const register = await prisma.dailyStockRegister.findFirst({
-      where: { agencyId, date: dayStart },
-    });
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.cylinderClosing.findMany({
+        where: { agencyId, dateKey: normalizedDate },
+        include: { items: { orderBy: { createdAt: "asc" } } },
+        orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.dailyStockRegister.findFirst({
+        where: { agencyId, date: dayStart },
+      }),
+    ]);
 
     // 6. Aggregate by Driver/Vehicle for Tab 1 & summary
     const driverTrips: DriverVehicleReconciliation[] = [];
@@ -371,7 +375,7 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
       }
       deliveriesByDriver.get(driverId)!.push(d);
 
-      const pendingEmpty = d.pendingQty > 0 ? d.pendingQty : Math.max(0, (d.deliveredQty || 0) - (d.returnedQty || 0));
+      const pendingEmpty = Math.max(0, (d.deliveredQty || 0) - (d.returnedQty || 0));
       const customerItem: CustomerPendingItem = {
         id: d.id,
         customerId: d.customerId,
@@ -397,8 +401,7 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
       }
     }
 
-    // 8. Build Comprehensive Delivery Boy Reconciliation (Sheet 2)
-    // Gather all distinct delivery boy identities active today
+    // 8. Build Comprehensive Delivery Boy Reconciliation (multi-trip & CylinderClosing safe)
     const driverMap = new Map<
       string,
       {
@@ -409,26 +412,31 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
         vehicleNo: string;
         vehicleName: string;
         vehicleType: string;
-        trip: typeof tripLogs[0] | null;
+        trips: typeof tripLogs;
       }
     >();
 
-    // From Trip Logs
+    // From Trip Logs (preserve ALL trips per delivery boy)
     for (const t of tripLogs) {
       const boyId = t.vehicle.assignedToId || `vehicle-${t.vehicle.id}`;
       const boyName = t.vehicle.assignedTo?.name || `Vehicle ${t.vehicle.vehicleNo}`;
       const boyPhone = t.vehicle.assignedTo?.phone || null;
 
-      driverMap.set(boyId, {
-        deliveryBoyId: boyId,
-        deliveryBoyName: boyName,
-        deliveryBoyPhone: boyPhone,
-        vehicleId: t.vehicle.id,
-        vehicleNo: t.vehicle.vehicleNo,
-        vehicleName: t.vehicle.vehicleName,
-        vehicleType: t.vehicle.vehicleType,
-        trip: t,
-      });
+      const existing = driverMap.get(boyId);
+      if (existing) {
+        existing.trips.push(t);
+      } else {
+        driverMap.set(boyId, {
+          deliveryBoyId: boyId,
+          deliveryBoyName: boyName,
+          deliveryBoyPhone: boyPhone,
+          vehicleId: t.vehicle.id,
+          vehicleNo: t.vehicle.vehicleNo,
+          vehicleName: t.vehicle.vehicleName,
+          vehicleType: t.vehicle.vehicleType,
+          trips: [t],
+        });
+      }
     }
 
     // From Deliveries (if delivery boy had no vehicle trip log recorded yet)
@@ -444,7 +452,7 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
           vehicleNo: assignedVehicle?.vehicleNo || "Assigned Vehicle",
           vehicleName: assignedVehicle?.vehicleName || "Delivery Vehicle",
           vehicleType: assignedVehicle?.vehicleType || "Vehicle",
-          trip: null,
+          trips: [],
         });
       }
     }
@@ -461,7 +469,7 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
             vehicleNo: v.vehicleNo,
             vehicleName: v.vehicleName,
             vehicleType: v.vehicleType,
-            trip: null,
+            trips: [],
           });
         }
       }
@@ -470,19 +478,14 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
     const deliveryBoyReconciliations: DeliveryBoyReconciliation[] = [];
 
     for (const [boyId, driverInfo] of Array.from(driverMap.entries())) {
-      const t = driverInfo.trip;
-      let tripItems: any[] = [];
-      if (t?.items) {
-        try {
-          tripItems = typeof t.items === "string" ? JSON.parse(t.items) : (t.items as any[]);
-        } catch {
-          tripItems = [];
-        }
-      }
-
+      const boyTrips = driverInfo.trips;
       const boyDeliveries = deliveriesByDriver.get(boyId) || [];
+      const boyClosings = closingsToday.filter(
+        (c) => c.deliveryBoyId === boyId || (driverInfo.vehicleId && c.vehicleId === driverInfo.vehicleId)
+      );
+
       const customerDeliveries: CustomerPendingItem[] = boyDeliveries.map((d) => {
-        const pending = d.pendingQty > 0 ? d.pendingQty : Math.max(0, (d.deliveredQty || 0) - (d.returnedQty || 0));
+        const pending = Math.max(0, (d.deliveredQty || 0) - (d.returnedQty || 0));
         return {
           id: d.id,
           customerId: d.customerId,
@@ -506,88 +509,42 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
 
       const pendingCustomers = customerDeliveries.filter((c) => c.pendingEmptyQty > 0);
 
-      // Map loaded, unsold and empty return from trip
-      const prodLoadedMap = new Map<string, number>();
-      const prodUnsoldMap = new Map<string, number>();
-      const prodEmptyTripMap = new Map<string, number>();
+      const reconciled = reconcileStaffDay({
+        staffId: boyId,
+        trips: boyTrips,
+        countRequests: [],
+        deliveries: boyDeliveries,
+        closings: boyClosings,
+        fallbackProduct,
+        productNameById,
+      });
 
-      if (Array.isArray(tripItems) && tripItems.length > 0) {
-        for (const it of tripItems) {
-          prodLoadedMap.set(it.productId, Number(it.loaded) || 0);
-          prodUnsoldMap.set(it.productId, Number(it.unsoldReturned) || 0);
-          prodEmptyTripMap.set(it.productId, Number(it.emptyReturned) || 0);
-        }
-      } else if (t && t.cylindersLoaded > 0) {
-        const defaultProdId = products[0]?.id || "default";
-        prodLoadedMap.set(defaultProdId, t.cylindersLoaded);
-        prodUnsoldMap.set(defaultProdId, t.cylindersReturned || 0);
-        prodEmptyTripMap.set(defaultProdId, t.cylindersDelivered || 0);
-      }
-
-      // Delivered and Empties from Customer Delivery records
-      const prodDeliveredRecordsMap = new Map<string, number>();
-      const prodEmptiesRecordsMap = new Map<string, number>();
-      const prodCustomerPendingMap = new Map<string, number>();
-
-      for (const c of customerDeliveries) {
-        prodDeliveredRecordsMap.set(c.productId, (prodDeliveredRecordsMap.get(c.productId) || 0) + c.deliveredQty);
-        prodEmptiesRecordsMap.set(c.productId, (prodEmptiesRecordsMap.get(c.productId) || 0) + c.returnedQty);
-        prodCustomerPendingMap.set(c.productId, (prodCustomerPendingMap.get(c.productId) || 0) + c.pendingEmptyQty);
-      }
-
-      // Collect all cylinder products plus touched products
-      const touchedProductIds = new Set<string>();
-      for (const p of products) {
-        if (p.isCylinder) touchedProductIds.add(p.id);
-      }
-      for (const pId of Array.from(prodLoadedMap.keys())) touchedProductIds.add(pId);
-      for (const pId of Array.from(prodDeliveredRecordsMap.keys())) touchedProductIds.add(pId);
-
-      const boyProducts: DeliveryBoyProductBreakdown[] = [];
-
-      for (const pId of Array.from(touchedProductIds)) {
-        const prodInfo = products.find((p) => p.id === pId);
-        const pName = prodInfo?.name || "Cylinder";
-        const loaded = prodLoadedMap.get(pId) || 0;
-        const fullRet = prodUnsoldMap.get(pId) || 0;
-
-        const delivRec = prodDeliveredRecordsMap.get(pId) || 0;
-        const emptyTrip = prodEmptyTripMap.get(pId) || 0;
-        const delivered = delivRec > 0 ? delivRec : (emptyTrip > 0 ? emptyTrip : Math.max(0, loaded - fullRet));
-
-        const emptyRet = emptyTrip > 0 ? emptyTrip : (prodEmptiesRecordsMap.get(pId) || 0);
-        const custPending = prodCustomerPendingMap.get(pId) || 0;
-
-        // Total Accounted: Full Return (unsold) + Empty Return + Customer Pending
-        const totalAccounted = fullRet + emptyRet + custPending;
-        const short = loaded - totalAccounted;
-
+      const boyProducts: DeliveryBoyProductBreakdown[] = reconciled.products.map((p) => {
+        const totalAcc = p.unsoldReturnedQty + p.emptyReturnedQty + p.customerEmptyPendingQty + p.damagedQty;
+        const short = p.loadedQty - totalAcc;
         let prodStatus: "BALANCED" | "SHORT" | "SURPLUS" = "BALANCED";
         if (short > 0) prodStatus = "SHORT";
         else if (short < 0) prodStatus = "SURPLUS";
-
-        if (loaded > 0 || delivered > 0 || fullRet > 0 || emptyRet > 0 || custPending > 0) {
-          boyProducts.push({
-            productId: pId,
-            productName: pName,
-            loadedQty: loaded,
-            deliveredQty: delivered,
-            fullReturnQty: fullRet,
-            emptyReturnQty: emptyRet,
-            customerPendingQty: custPending,
-            totalAccountedQty: totalAccounted,
-            shortQty: short,
-            status: prodStatus,
-          });
-        }
-      }
+        return {
+          productId: p.productId,
+          productName: p.productName,
+          loadedQty: p.loadedQty,
+          deliveredQty: p.deliveredQty,
+          fullReturnQty: p.unsoldReturnedQty,
+          emptyReturnQty: p.emptyReturnedQty,
+          customerPendingQty: p.customerEmptyPendingQty,
+          totalAccountedQty: totalAcc,
+          shortQty: short,
+          status: prodStatus,
+        };
+      });
 
       const totalLoaded = boyProducts.reduce((s, p) => s + p.loadedQty, 0);
       const totalDelivered = boyProducts.reduce((s, p) => s + p.deliveredQty, 0);
       const totalFullReturned = boyProducts.reduce((s, p) => s + p.fullReturnQty, 0);
       const totalEmptyReturned = boyProducts.reduce((s, p) => s + p.emptyReturnQty, 0);
       const totalCustomerPending = boyProducts.reduce((s, p) => s + p.customerPendingQty, 0);
-      const totalAccounted = totalFullReturned + totalEmptyReturned + totalCustomerPending;
+      const totalAccounted = boyProducts.reduce((s, p) => s + p.totalAccountedQty, 0);
       const totalShort = totalLoaded - totalAccounted;
 
       let boyStatus: "BALANCED" | "SHORT" | "SURPLUS" = "BALANCED";
@@ -597,6 +554,20 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
       const totalCashCollected = customerDeliveries.reduce((s, c) => s + c.cashCollected, 0);
       const totalCreditAmount = customerDeliveries.reduce((s, c) => s + c.creditAmount, 0);
 
+      const firstTrip = boyTrips[0];
+      const latestTrip = boyTrips[boyTrips.length - 1];
+      const hasActiveTrip = boyTrips.some(
+        (tr) => tr.tripStatus === "OUT_FOR_DELIVERY" || tr.tripStatus === "LOADED"
+      );
+      const resolvedTripStatus =
+        boyTrips.length > 0
+          ? hasActiveTrip
+            ? "OUT_FOR_DELIVERY"
+            : latestTrip.tripStatus
+          : customerDeliveries.length > 0
+          ? "DELIVERED"
+          : "NO_TRIP";
+
       deliveryBoyReconciliations.push({
         deliveryBoyId: boyId,
         deliveryBoyName: driverInfo.deliveryBoyName,
@@ -605,10 +576,10 @@ export async function getDailySheetData(dateStr: string): Promise<DailySheetData
         vehicleNo: driverInfo.vehicleNo,
         vehicleName: driverInfo.vehicleName,
         vehicleType: driverInfo.vehicleType,
-        tripId: t?.id || null,
-        tripStatus: t?.tripStatus || (customerDeliveries.length > 0 ? "DELIVERED" : "NO_TRIP"),
-        departureTime: t?.departureTime ? new Date(t.departureTime).toISOString() : null,
-        returnTime: t?.returnTime ? new Date(t.returnTime).toISOString() : null,
+        tripId: latestTrip?.id || null,
+        tripStatus: resolvedTripStatus,
+        departureTime: firstTrip?.departureTime ? new Date(firstTrip.departureTime).toISOString() : null,
+        returnTime: latestTrip?.returnTime ? new Date(latestTrip.returnTime).toISOString() : null,
         totalLoaded,
         totalDelivered,
         totalFullReturned,

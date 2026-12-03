@@ -14,6 +14,7 @@ import {
   Receipt,
   Banknote,
   Package,
+  ShieldCheck,
 } from "lucide-react";
 
 interface MobileBottomNavProps {
@@ -35,6 +36,7 @@ export function MobileBottomNav({ role, onOpenMobileMenu }: MobileBottomNavProps
       ADMIN: "/admin",
       MANAGER: "/manager",
       GODOWN_KEEPER: "/godown-keeper",
+      CASHIER: "/cashier",
       STAFF: "/staff",
       DELIVERY_BOY: "/delivery-boy",
     };
@@ -66,6 +68,14 @@ export function MobileBottomNav({ role, onOpenMobileMenu }: MobileBottomNavProps
         { label: "Godown", href: `${base}/godown`, icon: <Warehouse className="w-5 h-5" /> },
         { label: "Inventory", href: `${base}/inventory`, icon: <Boxes className="w-5 h-5" /> },
         { label: "Salary", href: `${base}/my-salary`, icon: <Banknote className="w-5 h-5" /> },
+      ];
+    }
+    if (role === "CASHIER") {
+      return [
+        { label: "Home", href: base, icon: <LayoutDashboard className="w-5 h-5" /> },
+        { label: "Verify", href: `${base}/verification`, icon: <ShieldCheck className="w-5 h-5" /> },
+        { label: "Txns", href: `${base}/office-transactions`, icon: <Receipt className="w-5 h-5" /> },
+        { label: "Receipts", href: `${base}/payment-receipts`, icon: <Banknote className="w-5 h-5" /> },
       ];
     }
     if (role === "STAFF") {

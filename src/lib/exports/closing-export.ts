@@ -11,6 +11,7 @@ export interface ExportableClosingEmployee {
   deliveryBoy: { id: string; name: string };
   totalDelivered: number;
   pendingQty: number;
+  pendingAmount?: number;
   returnedQty: number;
   udhariAmount: number;
   cashCollected: number;
@@ -36,6 +37,7 @@ export interface ExportableClosing {
   totalUdhari: number;
   totalCollection: number;
   pendingDeliveries: number;
+  pendingAmount?: number;
   returnedCylinders: number;
   grandExpected: number;
   cashOnHand: number;
@@ -167,6 +169,9 @@ export async function exportSingleClosingPDF(closing: ExportableClosing): Promis
       { label: "Cash Handover", value: pdfCurrency(closing.cashOnHand), tone: "positive" },
       { label: "Online Payments", value: pdfCurrency(closing.totalOnlinePayment), tone: "neutral" },
       { label: "Udhari (Credit)", value: pdfCurrency(closing.totalUdhari), tone: "warning" },
+      ...((closing.pendingAmount || 0) > 0
+        ? [{ label: "Pending Payment", value: pdfCurrency(closing.pendingAmount || 0), tone: "warning" as const }]
+        : []),
       {
         label: "Cash Variance",
         value: varianceText,

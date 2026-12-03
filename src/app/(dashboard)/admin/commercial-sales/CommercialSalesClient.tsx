@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useEffect } from "react";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -102,6 +103,14 @@ export function CommercialSalesClient({
 }: CommercialSalesClientProps) {
   // Tabs state
   const [activeTab, setActiveTab] = useState<TabType>("sales");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("commercialSales");
+  const CS_TABS = ["sales", "cylinders"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, CS_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
 
   // Sales tab states
   const [sales, setSales] = useState(initialSales);
@@ -548,32 +557,40 @@ export function CommercialSalesClient({
   return (
     <>
       {/* Premium Segmented Tab Selector */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Commercial Sales" />
+      ) : (
       <div className="flex bg-slate-100 p-1.5 rounded-2xl w-fit mb-6 border border-slate-200/40">
-        <button
-          onClick={() => setActiveTab("sales")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
-            activeTab === "sales"
-              ? "bg-white text-slate-800 shadow-sm"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <ShoppingCart className="w-4 h-4" />
-          Sales Operations
-        </button>
-        <button
-          onClick={() => setActiveTab("cylinders")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
-            activeTab === "cylinders"
-              ? "bg-white text-slate-800 shadow-sm"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          Customer Cylinder Info
-        </button>
+        {isTabAllowed("sales") && (
+          <button
+            onClick={() => setActiveTab("sales")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
+              effectiveTab === "sales"
+                ? "bg-white text-slate-800 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <ShoppingCart className="w-4 h-4" />
+            Sales Operations
+          </button>
+        )}
+        {isTabAllowed("cylinders") && (
+          <button
+            onClick={() => setActiveTab("cylinders")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
+              effectiveTab === "cylinders"
+                ? "bg-white text-slate-800 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            Customer Cylinder Info
+          </button>
+        )}
       </div>
+      )}
 
-      {activeTab === "sales" ? (
+      {!noTabsPermitted && effectiveTab === "sales" ? (
         <>
           {/* Date + Totals bar */}
           <div className="flex flex-col md:flex-row md:items-center justify-between bg-white rounded-3xl border border-slate-100 shadow-sm px-6 py-5 mb-6 gap-4 hover:shadow-md transition duration-300">

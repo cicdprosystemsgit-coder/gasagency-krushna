@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useTransition, useEffect, Fragment } from "react";
+import Link from "next/link";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
   Calendar,
   ChevronLeft,
@@ -80,6 +82,14 @@ export function StockRegisterClient({
 }: StockRegisterClientProps) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [activeTab, setActiveTab] = useState<"summary" | "staff" | "cash" | "delivery_udhari" | "product_history">("summary");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("stock");
+  const SR_TABS = ["summary", "staff", "cash", "delivery_udhari", "product_history"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, SR_TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [categories, setCategories] = useState(initialData.categories);
   const [staffBalances, setStaffBalances] = useState(initialData.staffBalances);
   const [expenses, setExpenses] = useState(initialData.expenses);
@@ -89,7 +99,25 @@ export function StockRegisterClient({
     .filter((d) => d.shortageAddedToUdhari)
     .reduce((sum, d) => sum + (d.shortageAmount || 0), 0);
   const totalOutstandingUdhariSum = deliveryBoyUdhariList.reduce((sum, d) => sum + (d.totalOutstandingUdhari || 0), 0);
-  const hasShortages = totalShortageToday > 0;
+  const totalVehicleShortToday = categories.reduce(
+    (s, c) => s + Math.max(0, c.shortCylindersToday ?? 0),
+    0
+  );
+  const totalCustomerPendingToday = categories.reduce(
+    (s, c) => s + (c.customerPendingToday ?? 0),
+    0
+  );
+  const staffShortCount = staffBalances.filter((sb) => (sb.shortCylindersToday ?? 0) > 0).length;
+  const rolePrefix =
+    userRole === "MANAGER"
+      ? "/manager"
+      : userRole === "GODOWN_KEEPER"
+      ? "/godown-keeper"
+      : userRole === "STAFF"
+      ? "/staff"
+      : "/admin";
+
+  const hasShortages = totalShortageToday > 0 || totalVehicleShortToday > 0;
   const [isPending, startTransition] = useTransition();
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -393,81 +421,145 @@ export function StockRegisterClient({
       )}
 
       {/* Tabs Bar */}
+      {noTabsPermitted ? (
+        <NoTabsPermittedBanner pageName="Daily Stock Register" />
+      ) : (
       <div className="flex border-b border-zinc-200 gap-1 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab("summary")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === "summary"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          1. Cylinder Stock Balance (दैनिक गोषवारा)
-        </button>
-        <button
-          onClick={() => setActiveTab("staff")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === "staff"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <User className="w-4 h-4" />
-          2. Staff Empty Balance (खाली सिलेंडर जमा बाकी)
-          {staffBalances.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-100 text-blue-800 font-bold">
-              {staffBalances.length}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab("cash")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === "cash"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <Banknote className="w-4 h-4" />
-          3. Cash Denominations &amp; Expenses (रोकड व खर्च)
-        </button>
-        <button
-          onClick={() => setActiveTab("delivery_udhari")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === "delivery_udhari"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <Receipt className="w-4 h-4" />
-          4. Delivery Boy Udhari &amp; Cash (डिलिव्हरी बॉय रोख व उधारी)
-          {deliveryBoyUdhariList.length > 0 && (
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                hasShortages ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"
-              }`}
-            >
-              {deliveryBoyUdhariList.length}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab("product_history")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === "product_history"
-              ? "border-blue-600 text-blue-600"
-              : "border-transparent text-zinc-500 hover:text-zinc-800"
-          }`}
-        >
-          <History className="w-4 h-4" />
-          5. Per-Product Movement History (उत्पादन इतिहास व लेजर)
-        </button>
+        {isTabAllowed("summary") && (
+          <button
+            onClick={() => setActiveTab("summary")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              effectiveTab === "summary"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            1. Cylinder Stock Balance (दैनिक गोषवारा)
+          </button>
+        )}
+        {isTabAllowed("staff") && (
+          <button
+            onClick={() => setActiveTab("staff")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              effectiveTab === "staff"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <User className="w-4 h-4" />
+            2. Staff Empty &amp; Short Balance (जमा बाकी व शॉर्ट)
+            {staffBalances.length > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  staffShortCount > 0 ? "bg-rose-100 text-rose-800" : "bg-blue-100 text-blue-800"
+                }`}
+              >
+                {staffShortCount > 0 ? `${staffShortCount} Short` : staffBalances.length}
+              </span>
+            )}
+          </button>
+        )}
+        {isTabAllowed("cash") && (
+          <button
+            onClick={() => setActiveTab("cash")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              effectiveTab === "cash"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Banknote className="w-4 h-4" />
+            3. Cash Denominations &amp; Expenses (रोकड व खर्च)
+          </button>
+        )}
+        {isTabAllowed("delivery_udhari") && (
+          <button
+            onClick={() => setActiveTab("delivery_udhari")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              effectiveTab === "delivery_udhari"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Receipt className="w-4 h-4" />
+            4. Delivery Boy Udhari &amp; Cash (डिलिव्हरी बॉय रोख व उधारी)
+            {deliveryBoyUdhariList.length > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  hasShortages ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"
+                }`}
+              >
+                {deliveryBoyUdhariList.length}
+              </span>
+            )}
+          </button>
+        )}
+        {isTabAllowed("product_history") && (
+          <button
+            onClick={() => setActiveTab("product_history")}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              effectiveTab === "product_history"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <History className="w-4 h-4" />
+            5. Per-Product Movement History (उत्पादन इतिहास व लेजर)
+          </button>
+        )}
       </div>
+      )}
 
       {/* TAB 1: CYLINDER STOCK BALANCE SUMMARY (EXCEL SHEET 1 & 2 REPLICA) */}
-      {activeTab === "summary" && (
+      {!noTabsPermitted && effectiveTab === "summary" && (
         <div className="space-y-6">
+          {/* Vehicle Short / Customer Pending Cylinder Alert Strip */}
+          {(totalVehicleShortToday > 0 || totalCustomerPendingToday > 0) && (
+            <div className="p-4 bg-amber-50/80 border border-amber-200 text-amber-950 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="p-2.5 bg-amber-100 text-rose-700 rounded-xl shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-amber-950 flex items-center gap-2 flex-wrap">
+                    Delivery Reconciliation Notice (डिलिव्हरी शॉर्ट व बाकी सिलेंडर)
+                    {totalVehicleShortToday > 0 && (
+                      <span className="text-[10px] bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full font-bold">
+                        {totalVehicleShortToday} Short Cylinder{totalVehicleShortToday > 1 ? "s" : ""}
+                      </span>
+                    )}
+                    {totalCustomerPendingToday > 0 && (
+                      <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-bold">
+                        {totalCustomerPendingToday} Customer Empty Pending
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    {categories
+                      .filter((c) => (c.shortCylindersToday ?? 0) > 0 || (c.customerPendingToday ?? 0) > 0)
+                      .map((c) => `${c.label}: ${c.shortCylindersToday ?? 0} Short, ${c.customerPendingToday ?? 0} Cust Pending`)
+                      .join(" • ")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("staff")}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-[11px] font-bold cursor-pointer"
+                >
+                  View Staff Ledger
+                </button>
+                <Link
+                  href={`${rolePrefix}/daily-sheet?date=${encodeURIComponent(selectedDate)}`}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold"
+                >
+                  Manage Daily Sheet
+                </Link>
+              </div>
+            </div>
+          )}
           {/* Low Stock Warning Banner */}
           {lowStockCategories.length > 0 && (
             <div className="p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
@@ -667,6 +759,56 @@ export function StockRegisterClient({
                     ))}
                   </tr>
 
+                  {/* Row 5c: Vehicle Unsold Full Returned & Customer Pending / Short Cylinders */}
+                  <tr className="hover:bg-zinc-50/80 bg-sky-50/25">
+                    <td className="px-4 py-3 font-semibold text-sky-900">
+                      Vehicle Unsold Full Returned (परत फुल) / Cust Pending Empty
+                    </td>
+                    {categories.map((c) => (
+                      <Fragment key={`veh-unsold-${c.categoryKey}`}>
+                        <td className="px-3 py-2 text-center font-bold text-sky-700 border-l border-zinc-200">
+                          {c.vehicleUnsoldReturnedToday ? `+${c.vehicleUnsoldReturnedToday}` : "0"}
+                        </td>
+                        <td className="px-3 py-2 text-center font-bold text-amber-700">
+                          {c.isCylinder ? (c.customerPendingToday ?? 0) : "—"}
+                        </td>
+                      </Fragment>
+                    ))}
+                  </tr>
+
+                  <tr className={`hover:bg-zinc-50/80 ${totalVehicleShortToday > 0 ? "bg-rose-50/40" : ""}`}>
+                    <td className="px-4 py-3 font-bold text-rose-900 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                      Delivery Short Cylinders (डिलिव्हरी शॉर्ट सिलेंडर)
+                    </td>
+                    {categories.map((c) => {
+                      const sh = c.shortCylindersToday ?? 0;
+                      const dmg = c.damagedToday ?? 0;
+                      return (
+                        <Fragment key={`veh-short-${c.categoryKey}`}>
+                          <td
+                            colSpan={2}
+                            className="px-3 py-2 text-center border-l border-zinc-200 font-bold"
+                          >
+                            {sh > 0 ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px]">
+                                -{sh} Short{dmg > 0 ? ` (${dmg} Dmg)` : ""}
+                              </span>
+                            ) : sh < 0 ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px]">
+                                +{Math.abs(sh)} Surplus
+                              </span>
+                            ) : (
+                              <span className="text-emerald-700 text-[11px]">
+                                0 Balanced{dmg > 0 ? ` (${dmg} Dmg)` : ""}
+                              </span>
+                            )}
+                          </td>
+                        </Fragment>
+                      );
+                    })}
+                  </tr>
+
                   {/* Row 6: Computer Calculated Closing Stock */}
                   <tr className="bg-zinc-100/90 font-bold border-t-2 border-zinc-300">
                     <td className="px-4 py-3 font-bold text-zinc-900">
@@ -854,21 +996,35 @@ export function StockRegisterClient({
         </div>
       )}
 
-      {/* TAB 2: STAFF EMPTY CYLINDER TALLY LEDGER (SHEET 1 LEFT REPLICA) */}
-      {activeTab === "staff" && (
+      {/* TAB 2: STAFF EMPTY & SHORT CYLINDER TALLY LEDGER (SHEET 1 LEFT REPLICA) */}
+      {!noTabsPermitted && effectiveTab === "staff" && (
         <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs space-y-4">
           <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                Staff Empty Cylinder Credit/Debit Ledger (खाली सिलेंडर जमा बाकी)
+                Staff Empty &amp; Short Cylinder Tally Ledger (खाली व शॉर्ट सिलेंडर जमा बाकी)
               </h3>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Tracks cylinders issued to each delivery boy vs. delivered and empties brought back.
+                Synced with Trips, Customer Deliveries &amp; Cylinder Closing: Short = Loaded − (Unsold Full + Empty Ret + Customer Pending + Damaged).
               </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`${rolePrefix}/cylinder-closing?date=${encodeURIComponent(selectedDate)}`}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              >
+                Manage Cylinder Closing
+              </Link>
+              <Link
+                href={`${rolePrefix}/daily-sheet?date=${encodeURIComponent(selectedDate)}`}
+                className="px-3 py-1.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-100 text-zinc-800 text-xs font-bold"
+              >
+                Manage Daily Sheet
+              </Link>
             </div>
           </div>
 
-          <div className="overflow-x-auto p-4">
+          <div className="p-4">
             {staffBalances.length === 0 ? (
               <div className="py-12 text-center text-zinc-400 border border-dashed border-zinc-200 rounded-xl bg-zinc-50">
                 <User className="w-8 h-8 mx-auto mb-2 opacity-40 text-zinc-400" />
@@ -878,63 +1034,169 @@ export function StockRegisterClient({
                 </p>
               </div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-zinc-100 text-zinc-600 font-bold uppercase tracking-wider text-[11px]">
-                    <th className="px-4 py-3">Staff Name (नाव)</th>
-                    <th className="px-4 py-3 text-center">Morning Issued (फुल दिले)</th>
-                    <th className="px-4 py-3 text-center">Delivered (वाटप)</th>
-                    <th className="px-4 py-3 text-center">Empties Returned (जमा)</th>
-                    <th className="px-4 py-3 text-center">Pending with Staff (बाकी)</th>
-                    <th className="px-4 py-3 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-200">
-                  {staffBalances.map((sb) => (
-                    <tr key={sb.staffId} className="hover:bg-zinc-50 font-medium">
-                      <td className="px-4 py-3 font-bold text-zinc-900">{sb.staffName}</td>
-                      <td className="px-4 py-3 text-center font-semibold text-blue-700">
-                        {sb.cylindersIssuedToday}
-                      </td>
-                      <td className="px-4 py-3 text-center font-bold text-emerald-700">
-                        {sb.cylindersDeliveredToday}
-                      </td>
-                      <td className="px-4 py-3 text-center font-bold text-blue-800">
-                        {sb.emptiesReturnedToday}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span
-                          className={`px-2.5 py-1 rounded-full font-bold text-xs ${
-                            sb.pendingWithStaff > 0
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-emerald-100 text-emerald-800"
-                          }`}
-                        >
-                          {sb.pendingWithStaff}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {sb.pendingWithStaff === 0 ? (
-                          <span className="text-[11px] text-emerald-600 font-semibold flex items-center justify-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Reconciled
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-rose-600 font-semibold flex items-center justify-center gap-1">
-                            <AlertTriangle className="w-3.5 h-3.5" /> {sb.pendingWithStaff} Empties Due
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <>
+                {/* Mobile Vertical Cards (< 768px) */}
+                <div className="block md:hidden space-y-3">
+                  {staffBalances.map((sb) => {
+                    const shortVal = sb.shortCylindersToday ?? 0;
+                    return (
+                      <div
+                        key={`mob-sb-${sb.staffId}`}
+                        className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                          shortVal > 0 ? "border-rose-300 bg-rose-50/30" : "border-zinc-200 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="font-bold text-zinc-900 text-sm">{sb.staffName}</p>
+                            {sb.closingStatus && (
+                              <span className="text-[10px] font-semibold text-indigo-700">
+                                Closing: {sb.closingStatus.replace(/_/g, " ")}
+                              </span>
+                            )}
+                          </div>
+                          {shortVal > 0 ? (
+                            <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[11px]">
+                              -{shortVal} Short
+                            </span>
+                          ) : shortVal < 0 ? (
+                            <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[11px]">
+                              +{Math.abs(shortVal)} Surplus
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[11px]">
+                              Balanced
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-center bg-zinc-50 rounded-lg p-2">
+                          <div><span className="block text-[10px] text-zinc-400">Issued</span><strong className="text-blue-700">{sb.cylindersIssuedToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Delivered</span><strong className="text-emerald-700">{sb.cylindersDeliveredToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Unsold Full</span><strong className="text-sky-700">{sb.fullReturnedToday ?? 0}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Empties Ret</span><strong className="text-purple-700">{sb.emptiesReturnedToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Cust Pending</span><strong className="text-amber-700">{sb.customerPendingToday ?? 0}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Short</span><strong className={shortVal > 0 ? "text-rose-700" : "text-emerald-700"}>{shortVal}</strong></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-zinc-100 text-zinc-600 font-bold uppercase tracking-wider text-[11px]">
+                        <th className="px-4 py-3">Staff Name (नाव)</th>
+                        <th className="px-3 py-3 text-center">Loaded (लोड)</th>
+                        <th className="px-3 py-3 text-center">Delivered (वाटप)</th>
+                        <th className="px-3 py-3 text-center">Unsold Full (परत फुल)</th>
+                        <th className="px-3 py-3 text-center">Empties Ret (जमा खाली)</th>
+                        <th className="px-3 py-3 text-center">Cust Pending (ग्राहक बाकी)</th>
+                        <th className="px-3 py-3 text-center">Short Cylinders (शॉर्ट)</th>
+                        <th className="px-3 py-3 text-center">Status &amp; Sheet</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200">
+                      {staffBalances.map((sb) => {
+                        const shortVal = sb.shortCylindersToday ?? 0;
+                        const prodEntries = Object.entries(sb.breakdownByProduct || {});
+                        return (
+                          <tr
+                            key={sb.staffId}
+                            className={`hover:bg-zinc-50 font-medium ${shortVal > 0 ? "bg-rose-50/30" : ""}`}
+                          >
+                            <td className="px-4 py-3">
+                              <div className="font-bold text-zinc-900">{sb.staffName}</div>
+                              {prodEntries.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {prodEntries.map(([pName, pv]) => (
+                                    <span
+                                      key={pName}
+                                      className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                                        pv.short > 0
+                                          ? "bg-rose-50 text-rose-700 border-rose-200 font-bold"
+                                          : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                                      }`}
+                                    >
+                                      {pName}: L:{pv.issued} D:{pv.delivered} E:{pv.returned}
+                                      {pv.short > 0 ? ` (Short ${pv.short})` : ""}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 text-center font-semibold text-blue-700">
+                              {sb.cylindersIssuedToday}
+                            </td>
+                            <td className="px-3 py-3 text-center font-bold text-emerald-700">
+                              {sb.cylindersDeliveredToday}
+                            </td>
+                            <td className="px-3 py-3 text-center font-bold text-sky-700">
+                              {sb.fullReturnedToday ?? 0}
+                            </td>
+                            <td className="px-3 py-3 text-center font-bold text-purple-800">
+                              {sb.emptiesReturnedToday}
+                            </td>
+                            <td className="px-3 py-3 text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${
+                                  (sb.customerPendingToday ?? 0) > 0
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "text-zinc-400"
+                                }`}
+                              >
+                                {sb.customerPendingToday ?? 0}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-center">
+                              <span
+                                className={`px-2.5 py-1 rounded-full font-extrabold text-xs ${
+                                  shortVal > 0
+                                    ? "bg-rose-100 text-rose-800 border border-rose-200"
+                                    : shortVal < 0
+                                    ? "bg-indigo-100 text-indigo-800"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {shortVal > 0 ? `-${shortVal} Short` : shortVal < 0 ? `+${Math.abs(shortVal)}` : 0}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                {shortVal > 0 ? (
+                                  <span className="text-[11px] text-rose-600 font-bold flex items-center justify-center gap-1">
+                                    <AlertTriangle className="w-3.5 h-3.5" /> {shortVal} Short
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-emerald-600 font-semibold flex items-center justify-center gap-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Reconciled
+                                  </span>
+                                )}
+                                <Link
+                                  href={`${rolePrefix}/cylinder-closing?date=${encodeURIComponent(selectedDate)}`}
+                                  className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                >
+                                  {sb.closingStatus
+                                    ? sb.closingStatus.replace(/_/g, " ")
+                                    : "Open Closing Sheet"}
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
       )}
 
       {/* TAB 3: CASH DENOMINATIONS & GODOWN EXPENSES (SHEET 2 REPLICA) */}
-      {activeTab === "cash" && (
+      {!noTabsPermitted && effectiveTab === "cash" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Cash Notes Denomination Calculator */}
           <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-xs space-y-4">
@@ -1055,7 +1317,7 @@ export function StockRegisterClient({
       )}
 
       {/* TAB 4: DELIVERY BOY CASH & UDHARI RECONCILIATION */}
-      {activeTab === "delivery_udhari" && (
+      {!noTabsPermitted && effectiveTab === "delivery_udhari" && (
         <div className="space-y-6">
           {/* KPI Header Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1256,7 +1518,7 @@ export function StockRegisterClient({
       )}
 
       {/* TAB 5: PER-PRODUCT MOVEMENT HISTORY AUDIT */}
-      {activeTab === "product_history" && (
+      {!noTabsPermitted && effectiveTab === "product_history" && (
         <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs space-y-5 p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
             <div>

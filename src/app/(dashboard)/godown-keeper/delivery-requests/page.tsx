@@ -35,7 +35,7 @@ export default async function GodownDeliveryRequestsPage() {
       status: { in: ["APPROVED", "FULFILLED", "PENDING"] },
     },
     orderBy: { date: "desc" },
-    take: 100,
+    take: 250,
     include: {
       requestedBy: {
         select: {
@@ -72,6 +72,9 @@ export default async function GodownDeliveryRequestsPage() {
     fulfilledBy: r.fulfilledBy?.name || null,
     fulfilledAt: r.fulfilledAt ? r.fulfilledAt.toISOString() : null,
     godownNotes: r.godownNotes,
+    tripNumber: r.tripNumber ?? 1,
+    isDirectFill: !!r.isDirectFill,
+    tripLogId: r.tripLogId ?? null,
     createdAt: r.createdAt.toISOString(),
     deliveryBoy: {
       id: r.requestedBy.id,

@@ -10,6 +10,7 @@ import {
   PackageX, Sparkles, ShoppingBag, Landmark, ArrowRight, ArrowLeft, Filter, X, CalendarDays, Wallet
 } from "lucide-react";
 import { createOfficeTransaction, deleteOfficeTransaction, verifyRegulatorNumber } from "@/app/actions/office-transactions";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import type { Product } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
@@ -202,6 +203,14 @@ export function OfficeTransactionsClient({
   const [transactions, setTransactions] = useState(initialTransactions);
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<typeof TABS[number]>("Inventory");
+  const { filterStringTabs, resolveActive, noTabsPermitted } = useTabAccess("transactions");
+  const visibleTabs = filterStringTabs(TABS);
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, TABS);
+  useEffect(() => {
+    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
+      setActiveTab(effectiveTab);
+    }
+  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [modalOpen, setModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -590,8 +599,11 @@ export function OfficeTransactionsClient({
       {/* Top Navigation & KPI Summary Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-2">
+          {noTabsPermitted ? (
+            <NoTabsPermittedBanner pageName="Office Transactions" />
+          ) : (
           <div className="flex gap-1 bg-slate-100/80 p-1 rounded-xl">
-            {TABS.map((tab) => (
+            {visibleTabs.map((tab) => (
               <button
                 key={tab}
                 onClick={() => {
@@ -601,13 +613,14 @@ export function OfficeTransactionsClient({
                 }}
                 className={cn(
                   "px-4 py-2 rounded-lg text-xs font-bold transition-all",
-                  activeTab === tab ? "bg-white text-slate-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"
+                  effectiveTab === tab ? "bg-white text-slate-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"
                 )}
               >
                 {tab}
               </button>
             ))}
           </div>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -720,6 +733,7 @@ export function OfficeTransactionsClient({
               <option value="PhonePe">PhonePe</option>
               <option value="GPay">GPay</option>
               <option value="Paytm">Paytm</option>
+              <option value="Paybook">Paybook</option>
             </select>
 
             {/* Reset Filters Button */}
@@ -1354,6 +1368,7 @@ export function OfficeTransactionsClient({
                     { val: "PhonePe", label: "PhonePe", icon: "📱" },
                     { val: "GPay", label: "GPay", icon: "🔵" },
                     { val: "Paytm", label: "Paytm", icon: "💙" },
+                    { val: "Paybook", label: "Paybook", icon: "📖" },
                     ...(selectedCustomer?.type === "COMMERCIAL"
                       ? [{ val: "CREDIT", label: "Credit", icon: "📒" }]
                       : []),

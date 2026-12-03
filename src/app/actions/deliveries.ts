@@ -3,6 +3,38 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { getLocalDayBounds } from "@/lib/stock-accounting";
+
+async function resolveActiveTripLogIdTx(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  agencyId: string,
+  deliveredById: string,
+  deliveryDate: Date
+): Promise<string | null> {
+  const vehicle = await tx.deliveryVehicle.findFirst({
+    where: { agencyId, assignedToId: deliveredById },
+    select: { id: true },
+  });
+  if (!vehicle) return null;
+
+  const { dayStart, dayEnd } = getLocalDayBounds(deliveryDate);
+  const tripsToday = await tx.vehicleTripLog.findMany({
+    where: {
+      agencyId,
+      vehicleId: vehicle.id,
+      isDeleted: false,
+      date: { gte: dayStart, lte: dayEnd },
+    },
+    orderBy: [{ tripNumber: "desc" }, { createdAt: "desc" }],
+    select: { id: true, tripStatus: true },
+  });
+  if (tripsToday.length === 0) return null;
+
+  const activeTrip = tripsToday.find(
+    (t) => t.tripStatus === "OUT_FOR_DELIVERY" || t.tripStatus === "LOADED"
+  );
+  return activeTrip ? activeTrip.id : tripsToday[0].id;
+}
 
 interface ParsedDeliveryInput {
   productId: string;
@@ -10,9 +42,12 @@ interface ParsedDeliveryInput {
   returnedQty: number;
   pendingQty: number;
   paymentMode: string;
-  partialCollectionMode: string;
+  partialCollectionMode: string | null;
   effectiveCash: number;
   effectiveCredit: number;
+  extraCharges: number;
+  pendingAmount: number;
+  status: string;
   finalNotes: string | null;
   deliveryDate: Date;
   deliveryLat: number | null;
@@ -30,9 +65,15 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
   // paymentMode can be: CASH | CREDIT | PARTIAL | PhonePe | GPay | Paytm | Others | <custom>
   const paymentMode = (formData.get("paymentMode") as string) || "CASH";
   const cashCollectedRaw = Number(formData.get("cashCollected")) || 0;
-  const creditAmountRaw = Number(formData.get("creditAmount")) || 0;
-  // partialCollectionMode: how the cash part of a PARTIAL payment was collected
-  const partialCollectionMode = (formData.get("partialCollectionMode") as string) || "CASH";
+  const creditAmountRawStr = formData.get("creditAmount");
+  const creditAmountHasExplicitValue =
+    creditAmountRawStr !== null && String(creditAmountRawStr).trim() !== "";
+  const creditAmountRaw = Number(creditAmountRawStr) || 0;
+  const extraCharges = Number(formData.get("extraCharges")) || 0;
+  const pendingQty = Number(formData.get("pendingQty")) || 0;
+  const pendingAmountRaw = Number(formData.get("pendingAmount")) || 0;
+  // partialCollectionMode: how the cash/online part of a PARTIAL payment was collected
+  const partialCollectionMode = ((formData.get("partialCollectionMode") as string) || "CASH").trim();
 
   // ── Resolve effective cash / credit amounts per payment mode ──────────────
   let effectiveCash = 0;
@@ -47,23 +88,27 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
     } else if (creditAmountRaw > 0) {
       effectiveCredit = creditAmountRaw;
     } else {
-      // Fall back to product saleRate × qty
-      effectiveCredit = productSaleRate > 0 ? productSaleRate * deliveredQty : 0;
+      // Fall back to (product saleRate × qty) + extraCharges
+      effectiveCredit = productSaleRate > 0 ? productSaleRate * deliveredQty + extraCharges : extraCharges;
     }
   } else if (paymentMode === "PARTIAL") {
-    // Split payment: some cash collected + some on credit
+    // Split payment:
+    // - DOMESTIC: effectiveCash = cashCollected, effectiveCredit = online portion
+    // - COMMERCIAL: effectiveCash = cash/online collected via partialCollectionMode, effectiveCredit = udhari/credit
     effectiveCash = cashCollectedRaw;
     effectiveCredit = creditAmountRaw;
-    // If credit part not provided, try to derive from product rate minus cash
-    if (effectiveCredit <= 0) {
-      const totalValue = productSaleRate > 0 ? productSaleRate * deliveredQty : 0;
+    // Derive remainder ONLY if creditAmount was left blank (do not override an explicit "0")
+    if (!creditAmountHasExplicitValue && effectiveCredit <= 0) {
+      const totalValue = productSaleRate > 0 ? productSaleRate * deliveredQty + extraCharges : extraCharges;
       effectiveCredit = Math.max(0, totalValue - effectiveCash);
     }
   } else {
-    // CASH / PhonePe / GPay / Paytm / Others — full payment received
+    // CASH / PhonePe / GPay / Paytm / Paybook / Others — full payment received
     effectiveCash = cashCollectedRaw;
     effectiveCredit = 0;
   }
+
+  const status = deliveredQty === 0 && pendingQty > 0 ? "PENDING" : "DELIVERED";
 
   const deliveryLatRaw = formData.get("deliveryLat");
   const deliveryLngRaw = formData.get("deliveryLng");
@@ -81,15 +126,17 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
     ? new Date()
     : null;
 
-  const extraCharges = Number(formData.get("extraCharges")) || 0;
   const rawNotes = (formData.get("notes") as string) || "";
   const noteParts: string[] = [];
   if (rawNotes.trim()) noteParts.push(rawNotes.trim());
-  if (paymentMode === "PARTIAL" && partialCollectionMode.trim()) {
-    noteParts.push(`Partial via ${partialCollectionMode.trim()}`);
+  if (paymentMode === "PARTIAL" && partialCollectionMode) {
+    noteParts.push(`Partial via ${partialCollectionMode}`);
   }
   if (extraCharges > 0) {
     noteParts.push(`Extra/Delivery Charges: ₹${extraCharges.toFixed(2)}`);
+  }
+  if (pendingAmountRaw > 0) {
+    noteParts.push(`Pending Payment: ₹${pendingAmountRaw.toFixed(2)}`);
   }
   const finalNotes = noteParts.length > 0 ? noteParts.join(" | ") : null;
 
@@ -97,11 +144,14 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
     productId,
     deliveredQty,
     returnedQty: Number(formData.get("returnedQty")) || 0,
-    pendingQty: Number(formData.get("pendingQty")) || 0,
+    pendingQty,
     paymentMode,
-    partialCollectionMode,
+    partialCollectionMode: paymentMode === "PARTIAL" ? partialCollectionMode : null,
     effectiveCash,
     effectiveCredit,
+    extraCharges,
+    pendingAmount: Math.max(0, pendingAmountRaw),
+    status,
     finalNotes,
     deliveryDate: new Date(formData.get("date") as string),
     deliveryLat,
@@ -115,11 +165,26 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
 }
 
 function revalidateDeliveryPaths(paymentMode: string) {
+  revalidatePath("/delivery-boy");
+  revalidatePath("/delivery-boy/my-deliveries");
+  revalidatePath("/delivery-boy/delivery-ledger");
+  revalidatePath("/delivery-boy/cylinder-closing");
+  revalidatePath("/delivery-boy/daily-closing");
+  revalidatePath("/manager/daily-closing");
+  revalidatePath("/admin/daily-closing");
+  revalidatePath("/admin/daily-sheet");
+  revalidatePath("/manager/daily-sheet");
+  revalidatePath("/godown-keeper/daily-sheet");
+  revalidatePath("/admin/stock");
+  revalidatePath("/manager/stock");
+  revalidatePath("/godown-keeper/stock");
+  revalidatePath("/staff/stock");
+  revalidatePath("/godown-keeper/cylinder-closing");
+  revalidatePath("/manager/cylinder-closing");
+  revalidatePath("/admin/cylinder-closing");
   revalidatePath("/admin/commercial-sales");
   revalidatePath("/manager/commercial-sales");
   revalidatePath("/staff/commercial-sales");
-  revalidatePath("/delivery-boy/my-deliveries");
-  revalidatePath("/delivery-boy/delivery-ledger");
 
   if (paymentMode === "CREDIT" || paymentMode === "PARTIAL") {
     revalidatePath("/admin/credit-ledger");
@@ -157,6 +222,13 @@ export async function createDeliveryRecord(formData: FormData) {
 
   // ── Transactionally create delivery + optional credit ledger entry ────────
   const [delivery] = await prisma.$transaction(async (tx) => {
+    const activeTripLogId = await resolveActiveTripLogIdTx(
+      tx,
+      session.agencyId!,
+      session.userId,
+      parsed.deliveryDate
+    );
+
     const d = await tx.deliveryRecord.create({
       data: {
         customerId,
@@ -166,12 +238,16 @@ export async function createDeliveryRecord(formData: FormData) {
         pendingQty: parsed.pendingQty,
         cashCollected: parsed.effectiveCash,
         paymentMode: parsed.paymentMode,
+        partialCollectionMode: parsed.partialCollectionMode,
         creditAmount: parsed.effectiveCredit,
+        extraCharges: parsed.extraCharges,
+        pendingAmount: parsed.pendingAmount,
         notes: parsed.finalNotes,
         date: parsed.deliveryDate,
         deliveredById: session.userId,
         agencyId: session.agencyId!,
-        status: "DELIVERED",
+        tripLogId: activeTripLogId,
+        status: parsed.status,
         deliveryLat: parsed.deliveryLat,
         deliveryLng: parsed.deliveryLng,
         deliveryAccuracy: parsed.deliveryAccuracy,
@@ -205,6 +281,7 @@ export async function createDeliveryRecord(formData: FormData) {
           date: parsed.deliveryDate,
           addedById: session.userId,
           agencyId: session.agencyId!,
+          deliveryRecordId: d.id,
         },
       });
     }
@@ -255,6 +332,12 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
   const parsed = parseDeliveryFormData(formData, product.saleRate);
 
   const deliveries = await prisma.$transaction(async (tx) => {
+    const activeTripLogId = await resolveActiveTripLogIdTx(
+      tx,
+      session.agencyId!,
+      session.userId,
+      parsed.deliveryDate
+    );
     const created = [];
     for (const cId of customerIds) {
       const d = await tx.deliveryRecord.create({
@@ -266,12 +349,16 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
           pendingQty: parsed.pendingQty,
           cashCollected: parsed.effectiveCash,
           paymentMode: parsed.paymentMode,
+          partialCollectionMode: parsed.partialCollectionMode,
           creditAmount: parsed.effectiveCredit,
+          extraCharges: parsed.extraCharges,
+          pendingAmount: parsed.pendingAmount,
           notes: parsed.finalNotes,
           date: parsed.deliveryDate,
           deliveredById: session.userId,
           agencyId: session.agencyId!,
-          status: "DELIVERED",
+          tripLogId: activeTripLogId,
+          status: parsed.status,
           deliveryLat: parsed.deliveryLat,
           deliveryLng: parsed.deliveryLng,
           deliveryAccuracy: parsed.deliveryAccuracy,
@@ -304,6 +391,7 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
             date: parsed.deliveryDate,
             addedById: session.userId,
             agencyId: session.agencyId!,
+            deliveryRecordId: d.id,
           },
         });
       }
@@ -315,4 +403,70 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
 
   revalidateDeliveryPaths(parsed.paymentMode);
   return { deliveries };
+}
+
+export async function collectPendingEmptyCylinder(payload: {
+  deliveryId: string;
+  collectedQty: number;
+}) {
+  const session = await getSession();
+  if (!session || !session.agencyId) return { error: "Unauthorized" };
+
+  const qty = Math.floor(Number(payload.collectedQty) || 0);
+  if (qty <= 0) return { error: "Collected empty quantity must be at least 1." };
+
+  const existing = await prisma.deliveryRecord.findFirst({
+    where: {
+      id: payload.deliveryId,
+      agencyId: session.agencyId,
+    },
+    select: {
+      id: true,
+      deliveredById: true,
+      deliveredQty: true,
+      returnedQty: true,
+      paymentMode: true,
+      notes: true,
+      customer: { select: { name: true } },
+    },
+  });
+
+  if (!existing) return { error: "Delivery record not found." };
+  if (
+    session.role === "DELIVERY_BOY" &&
+    existing.deliveredById !== session.userId
+  ) {
+    return { error: "You can only collect pending empties for your own deliveries." };
+  }
+
+  const remainingDue = Math.max(0, (existing.deliveredQty || 0) - (existing.returnedQty || 0));
+  if (remainingDue <= 0) {
+    return { error: "All empty cylinders for this delivery are already collected." };
+  }
+  if (qty > remainingDue) {
+    return { error: `Cannot collect ${qty}; only ${remainingDue} empty cylinder(s) pending.` };
+  }
+
+  const stamp = new Date().toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+  });
+  const noteEntry = `Collected ${qty} pending empty (${stamp}) by ${session.name || session.role}`;
+  const updatedNotes = existing.notes ? `${existing.notes} | ${noteEntry}` : noteEntry;
+
+  await prisma.deliveryRecord.update({
+    where: { id: existing.id },
+    data: {
+      returnedQty: { increment: qty },
+      notes: updatedNotes,
+    },
+  });
+
+  revalidateDeliveryPaths(existing.paymentMode || "CASH");
+  return {
+    success: true,
+    customerName: existing.customer.name,
+    collectedQty: qty,
+    remainingPending: remainingDue - qty,
+  };
 }

@@ -44,6 +44,7 @@ import {
   type DeliveryBoyReconciliation,
   type CustomerPendingItem,
 } from "@/app/actions/daily-sheet";
+import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 
 interface Props {
   initialData: DailySheetData;
@@ -55,6 +56,9 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
   const router = useRouter();
   const [data, setData] = useState<DailySheetData>(initialData);
   const [activeTab, setActiveTab] = useState<"calculator" | "deliveryBoys" | "customerPending" | "notes">("calculator");
+  const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("dailySheet");
+  const DS_TABS = ["calculator", "deliveryBoys", "customerPending", "notes"] as const;
+  const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, DS_TABS);
   const [notes, setNotes] = useState(initialData.notes || "");
   const [isPending, startTransition] = useTransition();
 
@@ -319,71 +323,79 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
         {/* Multi-Tab Selector */}
         <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 w-full sm:w-fit backdrop-blur-xs">
           {/* Tab 1: Calculator */}
-          <button
-            onClick={() => setActiveTab("calculator")}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-              activeTab === "calculator"
-                ? "bg-white text-blue-600 shadow-xs border border-slate-200/50"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-            }`}
-          >
-            <Calculator className="w-4 h-4" />
-            <span>1. Cylinder Calculator</span>
-          </button>
+          {isTabAllowed("calculator") && (
+            <button
+              onClick={() => setActiveTab("calculator")}
+              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
+                effectiveTab === "calculator"
+                  ? "bg-white text-blue-600 shadow-xs border border-slate-200/50"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+              }`}
+            >
+              <Calculator className="w-4 h-4" />
+              <span>1. Cylinder Calculator</span>
+            </button>
+          )}
 
           {/* Tab 2: Delivery Boys & Vehicles (Sheet 2) */}
-          <button
-            onClick={() => setActiveTab("deliveryBoys")}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-              activeTab === "deliveryBoys"
-                ? "bg-white text-emerald-600 shadow-xs border border-slate-200/50"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            <span>2. Delivery Boy Records</span>
-            {deliveryBoyReconciliations && deliveryBoyReconciliations.length > 0 && (
-              <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                {deliveryBoyReconciliations.length}
-              </span>
-            )}
-            {summary.totalBoyShortage > 0 && (
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 animate-pulse">
-                {summary.totalBoyShortage} Short
-              </span>
-            )}
-          </button>
+          {isTabAllowed("deliveryBoys") && (
+            <button
+              onClick={() => setActiveTab("deliveryBoys")}
+              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
+                effectiveTab === "deliveryBoys"
+                  ? "bg-white text-emerald-600 shadow-xs border border-slate-200/50"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+              }`}
+            >
+              <Truck className="w-4 h-4" />
+              <span>2. Delivery Boy Records</span>
+              {deliveryBoyReconciliations && deliveryBoyReconciliations.length > 0 && (
+                <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  {deliveryBoyReconciliations.length}
+                </span>
+              )}
+              {summary.totalBoyShortage > 0 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 animate-pulse">
+                  {summary.totalBoyShortage} Short
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Tab 3: Customer Pending Empties */}
-          <button
-            onClick={() => setActiveTab("customerPending")}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-              activeTab === "customerPending"
-                ? "bg-white text-amber-600 shadow-xs border border-slate-200/50"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>3. Customer Pending</span>
-            {allPendingCustomers && allPendingCustomers.length > 0 && (
-              <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                {allPendingCustomers.length}
-              </span>
-            )}
-          </button>
+          {isTabAllowed("customerPending") && (
+            <button
+              onClick={() => setActiveTab("customerPending")}
+              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
+                effectiveTab === "customerPending"
+                  ? "bg-white text-amber-600 shadow-xs border border-slate-200/50"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>3. Customer Pending</span>
+              {allPendingCustomers && allPendingCustomers.length > 0 && (
+                <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                  {allPendingCustomers.length}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Tab 4: Audit & Closing Notes */}
-          <button
-            onClick={() => setActiveTab("notes")}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-              activeTab === "notes"
-                ? "bg-white text-purple-600 shadow-xs border border-slate-200/50"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>4. Closing &amp; Notes</span>
-          </button>
+          {isTabAllowed("notes") && (
+            <button
+              onClick={() => setActiveTab("notes")}
+              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
+                effectiveTab === "notes"
+                  ? "bg-white text-purple-600 shadow-xs border border-slate-200/50"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+              }`}
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>4. Closing &amp; Notes</span>
+            </button>
+          )}
 
           {/* Extensibility Tag: Ready for future tabs */}
           <div
@@ -528,8 +540,9 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
         </div>
       </div>
 
+      {noTabsPermitted && <NoTabsPermittedBanner pageName="Daily Sheet" />}
       {/* ── TAB 1: MASTER 5-COLUMN PRODUCT CALCULATOR ────────────────────────── */}
-      {activeTab === "calculator" && (
+      {effectiveTab === "calculator" && (
         <div className="space-y-6">
           <div className="rounded-xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
@@ -734,7 +747,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       )}
 
       {/* ── TAB 2: DELIVERY BOY & VEHICLE RECONCILIATION (SHEET 2) ─────────────── */}
-      {activeTab === "deliveryBoys" && (
+      {effectiveTab === "deliveryBoys" && (
         <div className="space-y-5">
           {/* Controls Bar: Search & Filter */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
@@ -1276,7 +1289,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       )}
 
       {/* ── TAB 3: CUSTOMER PENDING EMPTIES MASTER REGISTER ──────────────────── */}
-      {activeTab === "customerPending" && (
+      {effectiveTab === "customerPending" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -1430,7 +1443,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       )}
 
       {/* ── TAB 4: CLOSING NOTES & AUDIT ─────────────────────────────────────── */}
-      {activeTab === "notes" && (
+      {effectiveTab === "notes" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
             <div>

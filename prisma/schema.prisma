@@ -247,6 +247,15 @@ model Agency {
 
   // Cylinder Closings (Delivery Boy -> Godown Keeper -> Admin/Manager)
   cylinderClosings        CylinderClosing[]
+
+  // Godown Keeper Day-End Physical Stock Reports (informational audit only)
+  godownDayEndReports     GodownDayEndReport[]
+
+  // Cashier Payment & Cash Verification Reports
+  cashierVerificationReports CashierVerificationReport[]
+
+  // Per-User RBAC & Tab Overrides
+  userPermissions         UserPermission[]
 }
 
 model User {
@@ -366,6 +375,21 @@ model User {
   deliveryBoyCylinderClosings CylinderClosing[] @relation("CC_DeliveryBoy")
   godownCylinderClosings      CylinderClosing[] @relation("CC_GodownKeeper")
   confirmedCylinderClosings   CylinderClosing[] @relation("CC_ConfirmedBy")
+
+  // Godown Day-End Reports
+  submittedGodownDayEnds      GodownDayEndReport[] @relation("GDE_SubmittedBy")
+  managerVerifiedGodownDayEnds GodownDayEndReport[] @relation("GDE_ManagerVerifiedBy")
+  adminConfirmedGodownDayEnds  GodownDayEndReport[] @relation("GDE_AdminConfirmedBy")
+
+  // Cashier Payment & Cash Verification
+  cashierVerifiedDailyClosings    DailyClosing[]              @relation("DC_CashierVerifiedBy")
+  cashierVerifiedEmployeeClosings DailyClosingEmployee[]      @relation("DCE_CashierVerifiedBy")
+  submittedCashierReports         CashierVerificationReport[] @relation("CVR_SubmittedBy")
+  managerReviewedCashierReports   CashierVerificationReport[] @relation("CVR_ManagerReviewedBy")
+  adminApprovedCashierReports     CashierVerificationReport[] @relation("CVR_AdminApprovedBy")
+
+  // Per-User RBAC & Tab Overrides
+  userPermissions                 UserPermission[]
 }
 
 model Product {
@@ -605,8 +629,11 @@ model DeliveryRecord {
   returnedQty   Int      @default(0)
   pendingQty    Int      @default(0)
   cashCollected Float    @default(0)
-  paymentMode   String   @default("CASH")  // CASH | CREDIT | PARTIAL | PhonePe | GPay | Paytm | Others
-  creditAmount  Float    @default(0)       // Udhari amount — used for CREDIT and PARTIAL payment modes
+  paymentMode   String   @default("CASH")  // CASH | CREDIT | PARTIAL | PhonePe | GPay | Paytm | Paybook | Others
+  partialCollectionMode String?            // Mode used for cash/online portion of PARTIAL payment
+  creditAmount  Float    @default(0)       // Udhari amount — used for CREDIT/Commercial PARTIAL, or Online amt for Domestic PARTIAL
+  extraCharges  Float    @default(0)
+  pendingAmount Float    @default(0)       // Pending/unpaid customer balance tracked separately when delivery/payment is pending
   status        String   @default("DELIVERED")
   notes         String?
   deliveredById String
@@ -616,6 +643,8 @@ model DeliveryRecord {
   deliveryLat   Float?
   deliveryLng   Float?
   deliveryAccuracy Float?
+  tripLogId     String?  // Linked VehicleTripLog ID for multi-trip attribution
+  creditLedgerEntry CreditLedgerEntry?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -624,6 +653,8 @@ model DeliveryRecord {
   customerCardUrl     String?   // Cloudinary URL — customer gas card entry
   additionalImageUrl  String?   // Cloudinary URL — optional extra proof photo
   photosCapturedAt    DateTime? // When photos were taken (set on first upload)
+
+  @@index([tripLogId])
 }
 
 model CommercialSale {
@@ -690,6 +721,8 @@ model CreditLedgerEntry {
   agency      Agency   @relation(fields: [agencyId], references: [id])
   officeTransactionId String?            @unique
   officeTransaction   OfficeTransaction? @relation(fields: [officeTransactionId], references: [id], onDelete: Cascade)
+  deliveryRecordId    String?            @unique
+  deliveryRecord      DeliveryRecord?    @relation(fields: [deliveryRecordId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -798,9 +831,11 @@ model DailyClosing {
   totalDeliveries     Int                    @default(0)
   totalCashCollected  Float                  @default(0)
   totalOnlinePayment  Float                  @default(0)
+  onlineBreakdown     Json?                  @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
   totalUdhari         Float                  @default(0)
   totalCollection     Float                  @default(0)  // cash + online
   pendingDeliveries   Int                    @default(0)
+  pendingAmount       Float                  @default(0)
   returnedCylinders   Int                    @default(0)
   kmBasedExtra        Float                  @default(0)
   grandExpected       Float                  @default(0)
@@ -815,6 +850,12 @@ model DailyClosing {
   status              ApprovalStatus         @default(PENDING)
   managerApprovedAt   DateTime?
   adminApprovedAt     DateTime?
+  cashierStatus       String                 @default("PENDING") // PENDING | CASHIER_VERIFIED | CASHIER_EDITED | CORRECTION_NEEDED
+  cashierVerifiedById String?
+  cashierVerifiedBy   User?                  @relation("DC_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
+  cashierVerifiedAt   DateTime?
+  cashierNotes        String?
+  cashierReport       CashierVerificationReport?
   agencyId            String
   agency              Agency                 @relation(fields: [agencyId], references: [id])
   employeeClosings    DailyClosingEmployee[]
@@ -841,7 +882,10 @@ model DailyClosingEmployee {
   returnedQty     Int          @default(0)
   udhariAmount    Float        @default(0)
   cashCollected   Float        @default(0)
-  onlineAmount    Float        @default(0)   // GPay/PhonePe/Paytm
+  onlineAmount    Float        @default(0)   // GPay/PhonePe/Paytm/Paybook/Custom
+  onlineBreakdown Json?        @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
+  pendingAmount   Float        @default(0)
+  pendingDetails  Json?        @default("[]") // [{ deliveryId, customerName, productName, pendingQty, pendingAmount, paymentMode }]
   kmBasedExtra    Float        @default(0)   // additional due to distance pricing
   expectedTotal   Float        @default(0)   // system-calculated
   actualCashGiven Float        @default(0)   // physically given to manager
@@ -856,13 +900,21 @@ model DailyClosingEmployee {
   editedByManagerId     String?
   editedAt              DateTime?
 
-  // Multi-step Closing Flow (Delivery Boy -> Manager -> Admin)
+  // Multi-step Closing Flow (Delivery Boy -> Manager -> Cashier -> Admin)
   submissionStatus      String    @default("PENDING") // PENDING, SUBMITTED_TO_MANAGER, VERIFIED_BY_MANAGER, APPROVED
   submittedAt           DateTime?
   managerVerifiedAt     DateTime?
   adminConfirmedAt      DateTime?
   shortageAddedToUdhari Boolean   @default(false)
   salaryAdvanceId       String?
+
+  // Cashier verification metadata
+  cashierVerified       Boolean   @default(false)
+  cashierVerifiedById   String?
+  cashierVerifiedBy     User?     @relation("DCE_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
+  cashierVerifiedAt     DateTime?
+  cashierEdited         Boolean   @default(false)
+  cashierNotes          String?
 
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
@@ -904,6 +956,8 @@ model VehicleTripLog {
   vehicleId            String
   vehicle              DeliveryVehicle @relation(fields: [vehicleId], references: [id])
   date                 DateTime
+  tripNumber           Int             @default(1) // Sequential trip # for that vehicle & date (1, 2, 3...)
+  deliveryRequestId    String?         // Linked DeliveryCountRequest ID
   cylindersLoaded      Int             @default(0)
   cylindersReturned    Int             @default(0)
   cylindersDelivered   Int             @default(0)
@@ -926,6 +980,8 @@ model VehicleTripLog {
   deletedAt            DateTime?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
+
+  @@index([deliveryRequestId])
 }
 
 /// Stores the configured monthly salary for each employee (set by admin)
@@ -1379,6 +1435,22 @@ model RolePermission {
 
   @@unique([agencyId, role, resource, action])
   @@index([agencyId])
+}
+
+model UserPermission {
+  id         String   @id @default(cuid())
+  agencyId   String
+  agency     Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource   String   // e.g. "approvals", "godown", "stock"
+  action     String   // e.g. "read", "create", "tab:salary"
+  isAllowed  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([agencyId, userId, resource, action])
+  @@index([agencyId, userId])
 }
 
 model LeaveBalance {
@@ -1907,6 +1979,9 @@ model DeliveryCountRequest {
   fulfilledBy     User?                 @relation("DCR_FulfilledBy", fields: [fulfilledById], references: [id])
   fulfilledItems  Json?                 // Array of { productId: string, productName: string, loadedQty: number }
   totalLoaded     Int?
+  tripNumber      Int                   @default(1) // Sequential trip # for that delivery boy & date
+  isDirectFill    Boolean               @default(false) // True when Godown Keeper/Manager/Admin directly loaded vehicle without prior request
+  tripLogId       String?               @unique // 1-to-1 link to VehicleTripLog
   fuelLitres      Float?
   fuelAmount      Float?
   fuelType        String?               // Petrol | Diesel | CNG
@@ -1990,7 +2065,9 @@ model CylinderClosing {
   deliveryBoy         User                  @relation("CC_DeliveryBoy", fields: [deliveryBoyId], references: [id])
   vehicleId           String?
   vehicle             DeliveryVehicle?      @relation(fields: [vehicleId], references: [id])
-  tripLogIds          Json                  @default("[]") // Linked VehicleTripLog IDs for that date
+  tripNumber          Int                   @default(1) // Trip # for that delivery boy & date (1, 2, 3...)
+  tripLogId           String?               // Primary linked VehicleTripLog ID for this closing
+  tripLogIds          Json                  @default("[]") // Linked VehicleTripLog IDs for this trip/date
 
   // Aggregated totals
   totalLoaded         Int                   @default(0)
@@ -2028,10 +2105,11 @@ model CylinderClosing {
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
-  @@unique([agencyId, deliveryBoyId, dateKey])
+  @@unique([agencyId, deliveryBoyId, dateKey, tripNumber])
   @@index([agencyId, dateKey])
   @@index([agencyId, status])
   @@index([deliveryBoyId])
+  @@index([tripLogId])
 }
 
 model CylinderClosingItem {
@@ -2075,5 +2153,126 @@ model CylinderClosingItem {
   @@index([closingId])
   @@index([productId])
 }
+
+/// Informational Day-End physical cylinder stock declaration submitted by Godown Keeper
+/// (Does NOT mutate GodownInventory, GodownRecord, or live stock ledgers)
+model GodownDayEndReport {
+  id                     String    @id @default(cuid())
+  agencyId               String
+  agency                 Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  date                   DateTime
+  dateKey                String    // YYYY-MM-DD
+
+  // Declared physical stock rows across Godown / Delivery Vehicles / Other Locations
+  // [{ id, locationType, vehicleId?, locationLabel, productId, productName, filledQty, emptyQty, damagedQty, notes? }]
+  entries                Json      @default("[]")
+
+  // Read-only snapshot of live available stock at submission time
+  // [{ productId, productName, godownFilled, godownEmpty, vehicleFilled, vehicleEmpty, officeStock, totalFilled, totalEmpty }]
+  systemSnapshot         Json      @default("[]")
+
+  // Aggregated summary totals
+  totalDeclaredFilled    Int       @default(0)
+  totalDeclaredEmpty     Int       @default(0)
+  totalDeclaredDamaged   Int       @default(0)
+  godownFilledTotal      Int       @default(0)
+  godownEmptyTotal       Int       @default(0)
+  vehicleFilledTotal     Int       @default(0)
+  vehicleEmptyTotal      Int       @default(0)
+  otherFilledTotal       Int       @default(0)
+  otherEmptyTotal        Int       @default(0)
+  systemFilledTotal      Int       @default(0)
+  systemEmptyTotal       Int       @default(0)
+  filledVariance         Int       @default(0)
+  emptyVariance          Int       @default(0)
+
+  // Operational readiness & lock checklist
+  checklist              Json      @default("{}")
+  keeperNotes            String?
+  proofPhotoUrl          String?
+
+  // Multi-tier review status synced with Manager & Admin
+  status                 String    @default("PENDING") // PENDING | MANAGER_VERIFIED | APPROVED | CORRECTION_NEEDED
+  submittedById          String
+  submittedBy            User      @relation("GDE_SubmittedBy", fields: [submittedById], references: [id])
+  submittedAt            DateTime  @default(now())
+
+  managerVerifiedById    String?
+  managerVerifiedBy      User?     @relation("GDE_ManagerVerifiedBy", fields: [managerVerifiedById], references: [id])
+  managerNote            String?
+  managerVerifiedAt      DateTime?
+
+  adminConfirmedById     String?
+  adminConfirmedBy       User?     @relation("GDE_AdminConfirmedBy", fields: [adminConfirmedById], references: [id])
+  adminNote              String?
+  adminConfirmedAt       DateTime?
+
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([agencyId, dateKey])
+  @@index([agencyId, status])
+  @@index([agencyId, date])
+}
+
+/// Cashier Payment & Cash Verification Report synced with Manager & Admin
+model CashierVerificationReport {
+  id                     String       @id @default(cuid())
+  agencyId               String
+  agency                 Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  dailyClosingId         String       @unique
+  dailyClosing           DailyClosing @relation(fields: [dailyClosingId], references: [id], onDelete: Cascade)
+  date                   DateTime
+  dateKey                String       // YYYY-MM-DD
+
+  // Verified Financial Summary Totals
+  verifiedCashOnHand     Float        @default(0)
+  verifiedExpectedCash   Float        @default(0)
+  verifiedOnlineTotal    Float        @default(0)
+  verifiedUdhariTotal    Float        @default(0)
+  verifiedPendingTotal   Float        @default(0)
+  officeCashTotal        Float        @default(0)
+  officeOnlineTotal      Float        @default(0)
+  officeCreditTotal      Float        @default(0)
+  grandVerifiedTotal     Float        @default(0)
+  shortageAmount         Float        @default(0)
+  excessAmount           Float        @default(0)
+
+  // Per-Method Breakdown & Verification Checkmarks
+  cashDenominations      Json?        @default("[]")
+  onlineBreakdown        Json?        @default("[]")
+  paymentMethodChecks    Json         @default("{}")
+  employeeChecks         Json         @default("[]")
+  officeChecks           Json         @default("{}")
+
+  // Manager Baseline Snapshot & Edit Audit Trail
+  managerSnapshot        Json?        @default("{}")
+  hadEdits               Boolean      @default(false)
+  editReason             String?
+
+  // Multi-tier Sync Review Status (Cashier -> Manager -> Admin)
+  status                 String       @default("SUBMITTED") // SUBMITTED | MANAGER_ACKNOWLEDGED | ADMIN_APPROVED | CORRECTION_NEEDED
+  submittedById          String
+  submittedBy            User         @relation("CVR_SubmittedBy", fields: [submittedById], references: [id])
+  submittedAt            DateTime     @default(now())
+  cashierNotes           String?
+
+  managerReviewedById    String?
+  managerReviewedBy      User?        @relation("CVR_ManagerReviewedBy", fields: [managerReviewedById], references: [id])
+  managerReviewedAt      DateTime?
+  managerNote            String?
+
+  adminApprovedById      String?
+  adminApprovedBy        User?        @relation("CVR_AdminApprovedBy", fields: [adminApprovedById], references: [id])
+  adminApprovedAt        DateTime?
+  adminNote              String?
+
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  @@index([agencyId, dateKey])
+  @@index([agencyId, status])
+}
+
 
 

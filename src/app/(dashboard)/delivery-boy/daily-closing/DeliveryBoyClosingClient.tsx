@@ -26,7 +26,7 @@ import { DailyClosingEmployeePanel } from "@/components/daily-closing/DailyClosi
 import { CashDenominationCounter, CashDenominationItem } from "@/components/daily-closing/CashDenominationCounter";
 import { OnlinePaymentBreakdownCard } from "@/components/daily-closing/OnlinePaymentBreakdownCard";
 import { PaymentModeBadge } from "@/components/daily-closing/PaymentModeBadge";
-import type { OnlinePaymentBreakdownItem } from "@/lib/daily-closing-helpers";
+import type { OnlinePaymentBreakdownItem, PendingDeliveryDetailItem } from "@/lib/daily-closing-helpers";
 
 interface EmployeeClosing {
   id: string;
@@ -35,6 +35,8 @@ interface EmployeeClosing {
   cashVerified: boolean;
   totalDelivered: number;
   pendingQty: number;
+  pendingAmount?: number;
+  pendingDetails?: PendingDeliveryDetailItem[] | null;
   returnedQty: number;
   udhariAmount: number;
   cashCollected: number;
@@ -59,6 +61,8 @@ interface TodayClosingData {
   date: string;
   totalDelivered: number;
   pendingQty: number;
+  pendingAmount?: number;
+  pendingDetails?: PendingDeliveryDetailItem[];
   returnedQty: number;
   cashCollected: number;
   onlineAmount: number;
@@ -85,6 +89,10 @@ interface TodayClosingData {
     dailyClosingId: string;
     submissionStatus: string;
     actualCashGiven: number;
+    onlineAmount?: number;
+    udhariAmount?: number;
+    pendingAmount?: number;
+    onlineBreakdown?: OnlinePaymentBreakdownItem[] | null;
     cashDenominations?: CashDenominationItem[] | null;
     shortageAmount: number;
     excessAmount: number;
@@ -125,8 +133,19 @@ export function DeliveryBoyClosingClient({
   const [cashDenominations, setCashDenominations] = useState<CashDenominationItem[]>(
     (existing?.cashDenominations as CashDenominationItem[]) || []
   );
+  const [onlineBreakdown, setOnlineBreakdown] = useState<OnlinePaymentBreakdownItem[]>(
+    (existing?.onlineBreakdown as OnlinePaymentBreakdownItem[]) ||
+      (todayData.onlineBreakdown as OnlinePaymentBreakdownItem[]) ||
+      []
+  );
   const [returnedQty, setReturnedQty] = useState<string>(
     String(todayData.returnedQty || 0)
+  );
+  const [udhariAmountInput, setUdhariAmountInput] = useState<string>(
+    String(existing?.udhariAmount ?? todayData.udhariAmount ?? 0)
+  );
+  const [pendingAmountInput, setPendingAmountInput] = useState<string>(
+    String(existing?.pendingAmount ?? todayData.pendingAmount ?? 0)
   );
   const [notes, setNotes] = useState<string>(existing?.notes || "");
 
@@ -134,9 +153,17 @@ export function DeliveryBoyClosingClient({
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const liveOnlineAmount =
+    onlineBreakdown.length > 0
+      ? Math.round(onlineBreakdown.reduce((sum, i) => sum + (Number(i.amount) || 0), 0) * 100) / 100
+      : todayData.onlineAmount;
+  const liveUdhariAmount = Math.max(0, parseFloat(udhariAmountInput) || 0);
+  const livePendingAmount = Math.max(0, parseFloat(pendingAmountInput) || 0);
+  const liveExpectedCash = todayData.expectedTotal - liveOnlineAmount - liveUdhariAmount;
+
   const cashNum = parseFloat(actualCashGiven) || 0;
-  const shortage = todayData.expectedCash > cashNum ? todayData.expectedCash - cashNum : 0;
-  const excess = cashNum > todayData.expectedCash ? cashNum - todayData.expectedCash : 0;
+  const shortage = liveExpectedCash > cashNum ? liveExpectedCash - cashNum : 0;
+  const excess = cashNum > liveExpectedCash ? cashNum - liveExpectedCash : 0;
 
   const currentStatus = existing?.submissionStatus || "PENDING";
   const isLocked = currentStatus === "VERIFIED_BY_MANAGER" || currentStatus === "APPROVED";
@@ -163,6 +190,10 @@ export function DeliveryBoyClosingClient({
         date: selectedDate,
         actualCashGiven: cashNum,
         cashDenominations,
+        onlineBreakdown,
+        onlineAmount: liveOnlineAmount,
+        udhariAmount: liveUdhariAmount,
+        pendingAmount: livePendingAmount,
         returnedQty: parseInt(returnedQty, 10) || 0,
         notes: notes.trim(),
       });
@@ -368,31 +399,86 @@ export function DeliveryBoyClosingClient({
           </div>
 
           <div className="p-3.5 bg-purple-50/50 rounded-xl border border-purple-100">
-            <p className="text-[10px] font-bold text-purple-700 uppercase tracking-wider">Online (UPI / QR)</p>
-            <p className="text-xl font-black text-purple-900 mt-1">{formatCurrency(todayData.onlineAmount)}</p>
-            <p className="text-[11px] text-zinc-500 mt-0.5">Received directly in agency account</p>
+            <p className="text-[10px] font-bold text-purple-700 uppercase tracking-wider">Online (UPI / Paybook)</p>
+            <p className="text-xl font-black text-purple-900 mt-1">{formatCurrency(liveOnlineAmount)}</p>
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              {Math.abs(liveOnlineAmount - todayData.onlineAmount) > 0.5
+                ? `System deliveries: ${formatCurrency(todayData.onlineAmount)}`
+                : "Received directly in agency account"}
+            </p>
           </div>
 
           <div className="p-3.5 bg-amber-50/50 rounded-xl border border-amber-100">
             <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Customer Udhari (Credit)</p>
-            <p className="text-xl font-black text-amber-900 mt-1">{formatCurrency(todayData.udhariAmount)}</p>
-            <p className="text-[11px] text-zinc-500 mt-0.5">Customer balance booked to ledger</p>
+            <p className="text-xl font-black text-amber-900 mt-1">{formatCurrency(liveUdhariAmount)}</p>
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              {livePendingAmount > 0
+                ? `Pending payment: ${formatCurrency(livePendingAmount)}`
+                : "Customer balance booked to ledger"}
+            </p>
           </div>
 
           <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200">
             <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Expected Cash Handover</p>
-            <p className="text-xl font-black text-emerald-800 mt-1 font-mono">{formatCurrency(todayData.expectedCash)}</p>
-            <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">Cash collected to hand to manager</p>
+            <p className="text-xl font-black text-emerald-800 mt-1 font-mono">{formatCurrency(liveExpectedCash)}</p>
+            <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+              {liveExpectedCash < 0
+                ? "Online overpayments exceed cash orders"
+                : "Cash collected to hand to manager"}
+            </p>
           </div>
         </div>
 
-        {/* Online Payment Types Breakdown */}
-        {(todayData.onlineAmount > 0 || (todayData.onlineBreakdown && todayData.onlineBreakdown.length > 0)) && (
+        {/* Pending Deliveries & Payments Alert */}
+        {(todayData.pendingQty > 0 ||
+          (todayData.pendingAmount || 0) > 0 ||
+          (todayData.pendingDetails && todayData.pendingDetails.length > 0)) && (
+          <div className="px-5 pt-4">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-amber-900">Pending Deliveries &amp; Pending Payments Today</span>
+                <div className="flex items-center gap-3 text-amber-800 font-semibold">
+                  <span>Pending Qty: <b>{todayData.pendingQty}</b></span>
+                  {(todayData.pendingAmount || 0) > 0 && (
+                    <span>Pending Payment: <b>{formatCurrency(todayData.pendingAmount || 0)}</b></span>
+                  )}
+                </div>
+              </div>
+              {todayData.pendingDetails && todayData.pendingDetails.length > 0 && (
+                <div className="divide-y divide-amber-200/50 bg-white rounded-lg border border-amber-100">
+                  {todayData.pendingDetails.map((pd) => (
+                    <div key={pd.deliveryId} className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      <div>
+                        <span className="font-bold text-zinc-800">{pd.customerName}</span>
+                        <span className="text-zinc-500 ml-1.5">· {pd.productName} ({pd.paymentMode})</span>
+                      </div>
+                      <div className="flex items-center gap-2 font-semibold">
+                        {pd.pendingQty > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            {pd.pendingQty} cyl pending
+                          </span>
+                        )}
+                        {pd.pendingAmount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">
+                            Due: {formatCurrency(pd.pendingAmount)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Read-only view when locked */}
+        {isLocked && (
           <div className="px-5 pt-4">
             <OnlinePaymentBreakdownCard
-              items={todayData.onlineBreakdown}
-              totalOnlineAmount={todayData.onlineAmount}
-              title="Today's Online Payment Types Breakdown"
+              items={onlineBreakdown}
+              totalOnlineAmount={liveOnlineAmount}
+              title="Verified Payment Methods Breakdown"
             />
           </div>
         )}
@@ -525,6 +611,62 @@ export function DeliveryBoyClosingClient({
                 </div>
               )}
             </div>
+
+            {/* Editable Credit / Udhari & Pending Payment Inputs */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-amber-700 uppercase tracking-wider mb-1.5">
+                  Customer Credit / Udhari Given (₹)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-600 font-bold text-sm">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={isLocked || isPending}
+                    value={udhariAmountInput}
+                    onChange={(e) => setUdhariAmountInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full pl-8 pr-4 py-2.5 border border-amber-200 rounded-xl text-sm font-bold text-amber-900 bg-amber-50/30 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-zinc-100 disabled:text-zinc-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-rose-700 uppercase tracking-wider mb-1.5">
+                  Pending Payment Due Later (₹)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-rose-500 font-bold text-sm">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={isLocked || isPending}
+                    value={pendingAmountInput}
+                    onChange={(e) => setPendingAmountInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full pl-8 pr-4 py-2.5 border border-rose-200 rounded-xl text-sm font-bold text-rose-900 bg-rose-50/20 focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:bg-zinc-100 disabled:text-zinc-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Editable Online / Digital Payment Methods Counter (matches Cash Denominations) */}
+            {!isLocked && (
+              <div className="md:col-span-2">
+                <OnlinePaymentBreakdownCard
+                  items={onlineBreakdown}
+                  totalOnlineAmount={liveOnlineAmount}
+                  title="Online & Digital Payment Methods Counter (PhonePe, GPay, Paytm, Paybook, Others)"
+                  editable={!isPending}
+                  defaultExpanded={true}
+                  onChange={(updatedItems) => {
+                    setOnlineBreakdown(updatedItems);
+                  }}
+                />
+              </div>
+            )}
 
             {/* Cash Denominations (Notes & Coins Count) */}
             <div className="md:col-span-2">
@@ -804,6 +946,8 @@ export function DeliveryBoyClosingClient({
                 cylinderBreakdown: detailClosing.cylinderBreakdown || [],
                 totalDelivered: detailClosing.totalDelivered,
                 pendingQty: detailClosing.pendingQty,
+                pendingAmount: detailClosing.pendingAmount || 0,
+                pendingDetails: detailClosing.pendingDetails || [],
                 returnedQty: detailClosing.returnedQty,
                 udhariAmount: detailClosing.udhariAmount,
                 cashCollected: detailClosing.cashCollected,

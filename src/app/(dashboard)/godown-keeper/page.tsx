@@ -79,9 +79,14 @@ export default async function GodownKeeperDashboard() {
           where: { agencyId, status: "ACTIVE" }
         })
       : Promise.resolve(0),
-    // Delivery load requests (APPROVED and PENDING) waiting for godown action
+    // Delivery load requests (APPROVED and PENDING) waiting for godown action (excluding already-loaded direct fills)
     prisma.deliveryCountRequest.findMany({
-      where: { agencyId, status: { in: ["APPROVED", "PENDING"] } },
+      where: {
+        agencyId,
+        status: { in: ["APPROVED", "PENDING"] },
+        isDirectFill: false,
+        tripLogId: null,
+      },
       include: {
         requestedBy: {
           select: {
@@ -149,6 +154,14 @@ export default async function GodownKeeperDashboard() {
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-100 hover:shadow-lg transition-all"
             >
               <Warehouse className="w-4 h-4" /> {t("goToOperations")}
+            </Link>
+          )}
+          {hasGodown && (
+            <Link
+              href="/godown-keeper/day-end"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-md transition-all"
+            >
+              <CheckCircle2 className="w-4 h-4" /> Godown Day End
             </Link>
           )}
           {hasGodown && (
@@ -389,7 +402,12 @@ export default async function GodownKeeperDashboard() {
                   return (
                     <div key={`mob-gk-${tr.id}`} className="p-3.5 flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
-                        <p className="font-mono font-extrabold text-zinc-800 dark:text-zinc-100">{tr.vehicle.vehicleNo}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-mono font-extrabold text-zinc-800 dark:text-zinc-100">{tr.vehicle.vehicleNo}</p>
+                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{tr.tripNumber || 1}
+                          </span>
+                        </div>
                         <p className="text-[11px] text-zinc-500 truncate">{tr.vehicle.assignedTo?.name ?? "—"} · <strong className="text-blue-600">{tr.cylindersLoaded} cyl</strong></p>
                       </div>
                       <span className="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0" style={{ background: style.bg, color: style.text }}>
@@ -424,7 +442,12 @@ export default async function GodownKeeperDashboard() {
                           <tr key={t.id} className="hover:bg-zinc-50/50 transition-colors">
                             <td className="px-6 py-4">
                               <div className="min-w-0">
-                                <p className="font-mono font-extrabold text-xs text-zinc-800">{t.vehicle.vehicleNo}</p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="font-mono font-extrabold text-xs text-zinc-800">{t.vehicle.vehicleNo}</p>
+                                  <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                    Trip #{t.tripNumber || 1}
+                                  </span>
+                                </div>
                                 <p className="text-[10px] text-zinc-400 truncate">{t.vehicle.vehicleName}</p>
                               </div>
                             </td>

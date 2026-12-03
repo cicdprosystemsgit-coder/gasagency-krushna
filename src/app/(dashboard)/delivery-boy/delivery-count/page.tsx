@@ -67,6 +67,8 @@ export default async function DeliveryCountPage() {
     fulfilledBy: r.fulfilledBy?.name || null,
     fulfilledAt: r.fulfilledAt ? r.fulfilledAt.toISOString() : null,
     godownNotes: r.godownNotes,
+    tripNumber: r.tripNumber ?? 1,
+    isDirectFill: !!r.isDirectFill,
     createdAt: r.createdAt.toISOString(),
   }));
 

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import { Package } from "lucide-react";
 import { DeliveryLedgerExport } from "@/components/delivery/DeliveryLedgerExport";
+import { resolveDeliveryPayment } from "@/lib/daily-closing-helpers";
 
 function PaymentBadge({ mode }: { mode: string }) {
   const cfg: Record<string, { label: string; bg: string; color: string }> = {
@@ -47,54 +48,17 @@ export default async function DeliveryLedgerPage() {
 
   const totals = deliveries.reduce(
     (acc, d) => {
-      const isDom = d.customer.type === "DOMESTIC";
-      const isPartial = d.paymentMode === "PARTIAL";
-      const isCredit = d.paymentMode === "CREDIT";
-      const isCash = d.paymentMode === "CASH";
-      const isOnline = ["PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(d.paymentMode);
-
-      let cashVal = 0;
-      let onlineVal = 0;
-      let creditVal = 0;
-
-      if (isCash) {
-        cashVal = d.cashCollected;
-      } else if (isCredit) {
-        creditVal = d.creditAmount || 0;
-      } else if (isPartial) {
-        cashVal = d.cashCollected;
-        if (isDom) {
-          onlineVal = d.creditAmount || 0;
-        } else {
-          creditVal = d.creditAmount || 0;
-        }
-      } else if (isOnline) {
-        onlineVal = d.cashCollected;
-      }
-
-      acc.cash += cashVal;
-      acc.online += onlineVal;
-      acc.udhari += creditVal;
+      const resolved = resolveDeliveryPayment(d);
+      acc.cash += resolved.cashVal;
+      acc.online += resolved.onlineVal;
+      acc.udhari += resolved.creditVal;
       return acc;
     },
     { cash: 0, online: 0, udhari: 0 }
   );
 
   const exportRows = deliveries.map((d) => {
-    const isDom = d.customer.type === "DOMESTIC";
-    const isPartial = d.paymentMode === "PARTIAL";
-    const isCredit = d.paymentMode === "CREDIT";
-    const isCash = d.paymentMode === "CASH";
-    const isOnline = ["PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(d.paymentMode);
-    let cashVal = 0, onlineVal = 0, creditVal = 0;
-    if (isCash) cashVal = d.cashCollected;
-    else if (isCredit) creditVal = d.creditAmount || 0;
-    else if (isPartial) {
-      cashVal = d.cashCollected;
-      if (isDom) onlineVal = d.creditAmount || 0;
-      else creditVal = d.creditAmount || 0;
-    } else if (isOnline) onlineVal = d.cashCollected;
-
+    const resolved = resolveDeliveryPayment(d);
     return {
       id: d.id,
       date: new Date(d.date).toISOString(),
@@ -104,10 +68,10 @@ export default async function DeliveryLedgerPage() {
       deliveredQty: d.deliveredQty,
       returnedQty: d.returnedQty,
       pendingQty: d.pendingQty,
-      paymentMode: d.paymentMode || "CASH",
-      cashVal,
-      onlineVal,
-      creditVal,
+      paymentMode: resolved.modeLabel || d.paymentMode || "CASH",
+      cashVal: resolved.cashVal,
+      onlineVal: resolved.onlineVal,
+      creditVal: resolved.creditVal,
     };
   });
 
@@ -146,19 +110,10 @@ export default async function DeliveryLedgerPage() {
           ) : (
             <>
               {deliveries.map((d) => {
-                const isDom = d.customer.type === "DOMESTIC";
-                const isPartial = d.paymentMode === "PARTIAL";
-                const isCredit = d.paymentMode === "CREDIT";
-                const isCash = d.paymentMode === "CASH";
-                const isOnline = ["PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(d.paymentMode);
-                let cashVal = 0, onlineVal = 0, creditVal = 0;
-                if (isCash) cashVal = d.cashCollected;
-                else if (isCredit) creditVal = d.creditAmount || 0;
-                else if (isPartial) {
-                  cashVal = d.cashCollected;
-                  if (isDom) onlineVal = d.creditAmount || 0;
-                  else creditVal = d.creditAmount || 0;
-                } else if (isOnline) onlineVal = d.cashCollected;
+                const resolved = resolveDeliveryPayment(d);
+                const cashVal = resolved.cashVal;
+                const onlineVal = resolved.onlineVal;
+                const creditVal = resolved.creditVal;
 
                 return (
                   <div key={`mob-ldg-${d.id}`} className="p-3.5 space-y-2">
@@ -216,30 +171,10 @@ export default async function DeliveryLedgerPage() {
               {deliveries.length === 0 ? (
                 <tr><td colSpan={8} className="px-5 py-14 text-center text-slate-400">No delivery history yet</td></tr>
               ) : deliveries.map((d) => {
-                const isDom = d.customer.type === "DOMESTIC";
-                const isPartial = d.paymentMode === "PARTIAL";
-                const isCredit = d.paymentMode === "CREDIT";
-                const isCash = d.paymentMode === "CASH";
-                const isOnline = ["PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(d.paymentMode);
-
-                let cashVal = 0;
-                let onlineVal = 0;
-                let creditVal = 0;
-
-                if (isCash) {
-                  cashVal = d.cashCollected;
-                } else if (isCredit) {
-                  creditVal = d.creditAmount || 0;
-                } else if (isPartial) {
-                  cashVal = d.cashCollected;
-                  if (isDom) {
-                    onlineVal = d.creditAmount || 0;
-                  } else {
-                    creditVal = d.creditAmount || 0;
-                  }
-                } else if (isOnline) {
-                  onlineVal = d.cashCollected;
-                }
+                const resolved = resolveDeliveryPayment(d);
+                const cashVal = resolved.cashVal;
+                const onlineVal = resolved.onlineVal;
+                const creditVal = resolved.creditVal;
 
                 return (
                   <tr key={d.id} className="table-row border-b border-slate-50 last:border-0">

@@ -43,21 +43,37 @@ interface DeliverySummaryRow {
   status: string;
 }
 
+interface TripBaselineItem {
+  tripNumber: number;
+  tripLogId: string;
+  tripStatus: string;
+  cylindersLoaded: number;
+  cylindersReturned?: number;
+  cylindersDelivered?: number;
+  departureTime: string | null;
+  returnTime?: string | null;
+  items: CylinderClosingItemDTO[];
+  deliveriesSummary: DeliverySummaryRow[];
+}
+
 interface DeliveryBoyCylinderClosingClientProps {
   selectedDate: string;
   baseline: {
     vehicle: { id: string; vehicleNo: string; vehicleName: string } | null;
     tripLogs: Array<{
       id: string;
+      tripNumber?: number;
       tripStatus: string;
       cylindersLoaded: number;
       departureTime: string | null;
     }>;
     tripLogIds: string[];
     items: CylinderClosingItemDTO[];
+    tripsBaselines?: TripBaselineItem[];
     deliveriesSummary: DeliverySummaryRow[];
   };
   existingClosing: CylinderClosingDTO | null;
+  existingClosings?: CylinderClosingDTO[];
   pastClosings: CylinderClosingDTO[];
   products: Array<{ id: string; name: string; isCylinder?: boolean }>;
 }
@@ -66,16 +82,60 @@ export function DeliveryBoyCylinderClosingClient({
   selectedDate,
   baseline,
   existingClosing,
+  existingClosings = [],
   pastClosings,
   products,
 }: DeliveryBoyCylinderClosingClientProps) {
   const router = useRouter();
-  const initialItems = existingClosing?.items?.length
-    ? existingClosing.items.map((it) => ({ ...it }))
-    : baseline.items.map((it) => ({ ...it }));
+  const closingsForDay = useMemo(
+    () =>
+      existingClosings.length > 0
+        ? existingClosings
+        : existingClosing
+        ? [existingClosing]
+        : [],
+    [existingClosings, existingClosing]
+  );
 
-  const [items, setItems] = useState<CylinderClosingItemDTO[]>(initialItems);
-  const [notes, setNotes] = useState(existingClosing?.deliveryBoyNotes || "");
+  const tripNumbers = useMemo(() => {
+    const nums = new Set<number>();
+    for (const tb of baseline.tripsBaselines || []) nums.add(tb.tripNumber || 1);
+    for (const c of closingsForDay) nums.add(c.tripNumber || 1);
+    if (nums.size === 0) nums.add(1);
+    return Array.from(nums).sort((a, b) => a - b);
+  }, [baseline.tripsBaselines, closingsForDay]);
+
+  const initialTripNo = useMemo(() => {
+    const pendingTrip = tripNumbers.find((n) => {
+      const c = closingsForDay.find((cl) => (cl.tripNumber || 1) === n);
+      return !c || c.status === "PENDING" || c.status === "SUBMITTED_TO_GODOWN";
+    });
+    return pendingTrip ?? tripNumbers[0] ?? 1;
+  }, [tripNumbers, closingsForDay]);
+
+  const [activeTripNumber, setActiveTripNumber] = useState<number>(initialTripNo);
+
+  const activeClosing = useMemo(
+    () => closingsForDay.find((c) => (c.tripNumber || 1) === activeTripNumber) || null,
+    [closingsForDay, activeTripNumber]
+  );
+  const activeTripBaseline = useMemo(
+    () => (baseline.tripsBaselines || []).find((tb) => tb.tripNumber === activeTripNumber) || null,
+    [baseline.tripsBaselines, activeTripNumber]
+  );
+
+  const buildItemsForTrip = (tripNo: number) => {
+    const c = closingsForDay.find((cl) => (cl.tripNumber || 1) === tripNo);
+    if (c?.items?.length) return c.items.map((it) => ({ ...it }));
+    const tb = (baseline.tripsBaselines || []).find((t) => t.tripNumber === tripNo);
+    if (tb?.items?.length) return tb.items.map((it) => ({ ...it }));
+    return baseline.items.map((it) => ({ ...it }));
+  };
+
+  const [items, setItems] = useState<CylinderClosingItemDTO[]>(() => buildItemsForTrip(initialTripNo));
+  const [notes, setNotes] = useState(
+    closingsForDay.find((c) => (c.tripNumber || 1) === initialTripNo)?.deliveryBoyNotes || ""
+  );
   const [showDeliveriesList, setShowDeliveriesList] = useState(false);
   const [detailClosing, setDetailClosing] = useState<CylinderClosingDTO | null>(null);
 
@@ -83,9 +143,21 @@ export function DeliveryBoyCylinderClosingClient({
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const currentStatus = existingClosing?.status || "PENDING";
+  const handleSelectTrip = (tripNo: number) => {
+    setActiveTripNumber(tripNo);
+    setItems(buildItemsForTrip(tripNo));
+    const c = closingsForDay.find((cl) => (cl.tripNumber || 1) === tripNo);
+    setNotes(c?.deliveryBoyNotes || "");
+    setErrorMsg("");
+    setSuccessMsg("");
+  };
+
+  const currentStatus = activeClosing?.status || "PENDING";
   const isLocked =
     currentStatus === "VERIFIED_BY_GODOWN" || currentStatus === "CONFIRMED";
+
+  const activeDeliveries =
+    activeTripBaseline?.deliveriesSummary ?? baseline.deliveriesSummary;
 
   const totals = useMemo(
     () =>
@@ -94,6 +166,14 @@ export function DeliveryBoyCylinderClosingClient({
         isLocked ? currentStatus : "SUBMITTED_TO_GODOWN"
       ),
     [items, currentStatus, isLocked]
+  );
+
+  const dayTotalLoaded = useMemo(
+    () =>
+      baseline.tripsBaselines && baseline.tripsBaselines.length > 0
+        ? baseline.tripsBaselines.reduce((s, tb) => s + tb.cylindersLoaded, 0)
+        : baseline.tripLogs.reduce((s, t) => s + t.cylindersLoaded, 0),
+    [baseline]
   );
 
   const changeDateBy = (days: number) => {
@@ -113,13 +193,18 @@ export function DeliveryBoyCylinderClosingClient({
     }
 
     startTransition(async () => {
+      const targetTripLogId =
+        activeClosing?.tripLogId || activeTripBaseline?.tripLogId || null;
       const res = await submitDeliveryBoyCylinderClosing({
         date: selectedDate,
-        vehicleId: existingClosing?.vehicleId || baseline.vehicle?.id || null,
-        tripLogIds:
-          existingClosing?.tripLogIds?.length
-            ? existingClosing.tripLogIds
-            : baseline.tripLogIds,
+        tripNumber: activeTripNumber,
+        tripLogId: targetTripLogId,
+        vehicleId: activeClosing?.vehicleId || baseline.vehicle?.id || null,
+        tripLogIds: targetTripLogId
+          ? [targetTripLogId]
+          : activeClosing?.tripLogIds?.length
+          ? activeClosing.tripLogIds
+          : baseline.tripLogIds,
         deliveryBoyNotes: notes,
         items,
       });
@@ -128,7 +213,7 @@ export function DeliveryBoyCylinderClosingClient({
         setErrorMsg(res.error);
       } else {
         setSuccessMsg(
-          "Cylinder closing submitted to Godown Keeper! Godown Keeper will verify each product and forward to Admin/Manager for confirmation."
+          `Trip #${activeTripNumber} cylinder closing submitted to Godown Keeper! Godown Keeper will verify each product and forward to Admin/Manager for confirmation.`
         );
         setTimeout(() => {
           window.location.reload();
@@ -191,14 +276,73 @@ export function DeliveryBoyCylinderClosingClient({
           </div>
         </div>
 
+        {/* Multi-Trip Selector Strip */}
+        {(tripNumbers.length > 1 || (baseline.tripsBaselines && baseline.tripsBaselines.length > 0)) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                Select Trip:
+              </span>
+              {tripNumbers.map((tripNo) => {
+                const c = closingsForDay.find((cl) => (cl.tripNumber || 1) === tripNo);
+                const tb = (baseline.tripsBaselines || []).find((t) => t.tripNumber === tripNo);
+                const isSelected = activeTripNumber === tripNo;
+                return (
+                  <button
+                    key={tripNo}
+                    type="button"
+                    onClick={() => handleSelectTrip(tripNo)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      isSelected
+                        ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                        : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <span>Trip #{tripNo}</span>
+                    {tb && (
+                      <span className={`text-[10px] font-semibold ${isSelected ? "text-blue-100" : "text-zinc-500"}`}>
+                        ({tb.cylindersLoaded} loaded)
+                      </span>
+                    )}
+                    {c && (
+                      <span
+                        className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                          isSelected
+                            ? "bg-white/20 text-white"
+                            : c.status === "CONFIRMED"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : c.status === "VERIFIED_BY_GODOWN"
+                            ? "bg-purple-100 text-purple-700"
+                            : "bg-blue-100 text-blue-700"
+                        }`}
+                      >
+                        {c.status === "CONFIRMED"
+                          ? "Confirmed"
+                          : c.status === "VERIFIED_BY_GODOWN"
+                          ? "Verified"
+                          : "Submitted"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {tripNumbers.length > 1 && (
+              <span className="text-[11px] font-semibold text-zinc-600 bg-zinc-100 px-2.5 py-1 rounded-lg">
+                All Trips Today: <b>{dayTotalLoaded}</b> Loaded · <b>{baseline.deliveriesSummary.reduce((s, d) => s + d.deliveredQty, 0)}</b> Delivered
+              </span>
+            )}
+          </div>
+        )}
+
         <CylinderClosingStepper
           status={currentStatus}
-          submittedAt={existingClosing?.submittedAt}
-          godownVerifiedAt={existingClosing?.godownVerifiedAt}
-          godownKeeperName={existingClosing?.godownKeeper?.name}
-          confirmedAt={existingClosing?.confirmedAt}
-          confirmedByName={existingClosing?.confirmedBy?.name}
-          confirmedByRole={existingClosing?.confirmedByRole}
+          submittedAt={activeClosing?.submittedAt}
+          godownVerifiedAt={activeClosing?.godownVerifiedAt}
+          godownKeeperName={activeClosing?.godownKeeper?.name}
+          confirmedAt={activeClosing?.confirmedAt}
+          confirmedByName={activeClosing?.confirmedBy?.name}
+          confirmedByRole={activeClosing?.confirmedByRole}
         />
       </div>
 
@@ -210,12 +354,15 @@ export function DeliveryBoyCylinderClosingClient({
               <Truck className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-zinc-900">
-                Vehicle & Cylinder Return Sheet — {formatDate(selectedDate)}
+              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2 flex-wrap">
+                <span>Vehicle &amp; Cylinder Return Sheet — {formatDate(selectedDate)}</span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                  Trip #{activeTripNumber}
+                </span>
               </h3>
               <p className="text-xs text-zinc-500">
                 {baseline.vehicle
-                  ? `${baseline.vehicle.vehicleNo} (${baseline.vehicle.vehicleName}) · ${baseline.tripLogs.length} dispatch trip(s)`
+                  ? `${baseline.vehicle.vehicleNo} (${baseline.vehicle.vehicleName}) · ${baseline.tripLogs.length} dispatch trip(s) today`
                   : "No assigned vehicle found — using delivery records"}
               </p>
             </div>
@@ -292,7 +439,7 @@ export function DeliveryBoyCylinderClosingClient({
           />
 
           {/* Auto-fetched Deliveries & Pending Customer List (Collapsible) */}
-          {baseline.deliveriesSummary.length > 0 && (
+          {activeDeliveries.length > 0 && (
             <div className="rounded-xl border border-zinc-200 overflow-hidden">
               <button
                 type="button"
@@ -300,7 +447,7 @@ export function DeliveryBoyCylinderClosingClient({
                 className="w-full px-4 py-2.5 bg-zinc-50 flex items-center justify-between text-xs font-bold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
               >
                 <span>
-                  Today&apos;s Customer Delivery & Pending Records ({baseline.deliveriesSummary.length})
+                  Trip #{activeTripNumber} Customer Delivery &amp; Pending Records ({activeDeliveries.length})
                 </span>
                 {showDeliveriesList ? (
                   <ChevronUp className="w-4 h-4 text-zinc-500" />
@@ -322,7 +469,7 @@ export function DeliveryBoyCylinderClosingClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {baseline.deliveriesSummary.map((d) => (
+                      {activeDeliveries.map((d) => (
                         <tr key={d.id}>
                           <td className="px-3.5 py-2 font-semibold text-zinc-800">
                             {d.customerName}
@@ -442,7 +589,12 @@ export function DeliveryBoyCylinderClosingClient({
               ) : (
                 pastClosings.map((c) => (
                   <tr key={c.id} className="hover:bg-zinc-50/50">
-                    <td className="px-4 py-3 font-bold text-zinc-800">{formatDate(c.date)}</td>
+                    <td className="px-4 py-3 font-bold text-zinc-800">
+                      <span>{formatDate(c.date)}</span>
+                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        Trip #{c.tripNumber || 1}
+                      </span>
+                    </td>
                     <td className="px-3 py-3 text-center font-semibold">{c.totalLoaded}</td>
                     <td className="px-3 py-3 text-center font-bold text-blue-700">{c.totalDelivered}</td>
                     <td className="px-3 py-3 text-center font-bold text-amber-700">{c.totalPending}</td>

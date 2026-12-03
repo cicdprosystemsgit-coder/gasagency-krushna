@@ -55,27 +55,55 @@ export default async function MyDeliveriesPage() {
     }),
   ]);
 
-  let todayTrip = null;
+  let todayTrip: any = null;
   if (assignedVehicle) {
-    todayTrip = await prisma.vehicleTripLog.findFirst({
+    const todayTrips = await prisma.vehicleTripLog.findMany({
       where: {
         agencyId: session.agencyId!,
         vehicleId: assignedVehicle.id,
         isDeleted: false,
         date: { gte: todayStart, lte: todayEnd },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
     });
+    if (todayTrips.length > 0) {
+      const mergedItems = new Map<string, { productId: string; productName?: string; loaded: number }>();
+      let totalLoaded = 0;
+      for (const tr of todayTrips) {
+        totalLoaded += tr.cylindersLoaded || 0;
+        const arr = Array.isArray(tr.items) ? (tr.items as any[]) : [];
+        for (const it of arr) {
+          if (!it?.productId) continue;
+          const prev = mergedItems.get(it.productId);
+          mergedItems.set(it.productId, {
+            productId: it.productId,
+            productName: it.productName || prev?.productName,
+            loaded: (prev?.loaded || 0) + (Number(it.loaded) || 0),
+          });
+        }
+      }
+      const latest = todayTrips[todayTrips.length - 1];
+      const hasActive = todayTrips.some(
+        (tr) => tr.tripStatus === "OUT_FOR_DELIVERY" || tr.tripStatus === "LOADED"
+      );
+      todayTrip = {
+        ...latest,
+        cylindersLoaded: totalLoaded,
+        tripStatus: hasActive ? "OUT_FOR_DELIVERY" : latest.tripStatus,
+        items: Array.from(mergedItems.values()),
+      };
+    }
   }
 
-  const todayDeliveryCount = await prisma.deliveryCountRequest.findFirst({
+  const todayCountRequests = await prisma.deliveryCountRequest.findMany({
     where: {
       agencyId: session.agencyId!,
       requestedById: session.userId,
       date: { gte: todayStart, lte: todayEnd },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ tripNumber: "desc" }, { createdAt: "desc" }],
   });
+  const todayDeliveryCount = todayCountRequests[0] || null;
 
   const serializedDeliveries = deliveries.map((d) => ({
     ...d,

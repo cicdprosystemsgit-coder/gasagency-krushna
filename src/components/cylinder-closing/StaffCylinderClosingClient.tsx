@@ -137,6 +137,8 @@ export function StaffCylinderClosingClient({
       const res = await createStaffCylinderClosing({
         deliveryBoyId: awaitingModal.boy.deliveryBoyId,
         date: selectedDate,
+        tripNumber: awaitingModal.boy.tripNumber || 1,
+        tripLogId: awaitingModal.boy.tripLogId ?? null,
         vehicleId: awaitingModal.boy.vehicleId,
         tripLogIds: awaitingModal.boy.tripLogIds,
         notes: awaitingModal.notes,
@@ -148,7 +150,13 @@ export function StaffCylinderClosingClient({
         const createdClosing = res.closing;
         setClosings((prev) => [createdClosing, ...prev]);
         setAwaiting((prev) =>
-          prev.filter((b) => b.deliveryBoyId !== awaitingModal.boy.deliveryBoyId)
+          prev.filter(
+            (b) =>
+              !(
+                b.deliveryBoyId === awaitingModal.boy.deliveryBoyId &&
+                (b.tripNumber || 1) === (awaitingModal.boy.tripNumber || 1)
+              )
+          )
         );
         setAwaitingModal(null);
 
@@ -158,6 +166,8 @@ export function StaffCylinderClosingClient({
           deliveryBoyId: createdClosing.deliveryBoyId,
           deliveryBoyName: createdClosing.deliveryBoy.name,
           vehicleId: createdClosing.vehicleId,
+          tripNumber: createdClosing.tripNumber || 1,
+          tripLogId: createdClosing.tripLogId ?? null,
           tripLogIds: createdClosing.tripLogIds || [],
           godownNotes: createdClosing.godownNotes,
           items: createdClosing.items.map((it) => ({
@@ -330,11 +340,16 @@ export function StaffCylinderClosingClient({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {awaiting.map((boy) => (
               <div
-                key={boy.deliveryBoyId}
+                key={`${boy.deliveryBoyId}-${boy.tripNumber || 1}`}
                 className="bg-white p-3.5 rounded-xl border border-amber-200/80 flex items-center justify-between gap-3 shadow-2xs"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-zinc-900 truncate">{boy.deliveryBoyName}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-xs font-bold text-zinc-900 truncate">{boy.deliveryBoyName}</p>
+                    <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                      Trip #{boy.tripNumber || 1}
+                    </span>
+                  </div>
                   <p className="text-[10px] text-zinc-500 font-mono truncate">
                     {boy.vehicleLabel || "No vehicle assigned"}
                   </p>
@@ -477,7 +492,12 @@ export function StaffCylinderClosingClient({
                   return (
                     <tr key={c.id} className="hover:bg-zinc-50/60">
                       <td className="px-4 py-3">
-                        <p className="font-bold text-zinc-900">{formatDate(c.date)}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-zinc-900">{formatDate(c.date)}</p>
+                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            Trip #{c.tripNumber || 1}
+                          </span>
+                        </div>
                         <p className="text-[10px] text-zinc-400 font-mono">
                           {c.vehicle ? `${c.vehicle.vehicleNo} · ${c.vehicle.vehicleName}` : "No vehicle"}
                         </p>

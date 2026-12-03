@@ -47,11 +47,15 @@ const RESOURCE_TO_NAV: Record<string, { section: string; label: string; href: st
   monthlyRecords:   { section: "Operations",  label: "Monthly Records",     href: "/monthly-records",     icon: <FileSpreadsheet className="w-4 h-4" /> },
   inventory:        { section: "Operations",  label: "Office Stock",        href: "/inventory",           icon: <Boxes className="w-4 h-4" /> },
   godown:           { section: "Operations",  label: "Godown & Fleet",      href: "/godown",              icon: <Warehouse className="w-4 h-4" /> },
+  godownDayEnd:     { section: "Operations",  label: "Godown Day End",      href: "/day-end",             icon: <ShieldCheck className="w-4 h-4" /> },
   deliveryRequests: { section: "Operations",  label: "Vehicle Loading",     href: "/delivery-requests",   icon: <Truck className="w-4 h-4" /> },
+  deliveryCount:    { section: "Operations",  label: "Daily Count Request", href: "/delivery-count",      icon: <ClipboardCheck className="w-4 h-4" /> },
   vehicles:         { section: "Operations",  label: "Vehicle Management",  href: "/vehicle-management",  icon: <Car className="w-4 h-4" /> },
   deliveries:       { section: "Operations",  label: "Cylinder Deliveries", href: "/deliveries",          icon: <Truck className="w-4 h-4" /> },
+  myDeliveries:     { section: "Operations",  label: "My Deliveries",       href: "/my-deliveries",       icon: <Truck className="w-4 h-4" /> },
   deliveryPlan:     { section: "Operations",  label: "Delivery Plan",       href: "/delivery-plan",       icon: <Truck className="w-4 h-4" /> },
   deliveryLedger:   { section: "Operations",  label: "Delivery Ledger",     href: "/delivery-ledger",     icon: <BookOpen className="w-4 h-4" /> },
+  monthlyReport:    { section: "Operations",  label: "Monthly Report",      href: "/monthly-report",      icon: <BarChart3 className="w-4 h-4" /> },
 
   // Accounts
   customers:        { section: "Accounts",    label: "Customer Management", href: "/customer-management", icon: <Users className="w-4 h-4" /> },
@@ -62,8 +66,13 @@ const RESOURCE_TO_NAV: Record<string, { section: string; label: string; href: st
   gstInvoices:      { section: "Accounts",    label: "GST Invoicing",       href: "/gst-invoicing",       icon: <FileText className="w-4 h-4" /> },
 
   // Finance
-  accounts:          { section: "Finance",     label: "Finance Dashboard",   href: "/accounts/dashboard",  icon: <LayoutDashboard className="w-4 h-4" /> },
-  salaries:          { section: "Finance",     label: "Salaries & Drawings", href: "/salaries",            icon: <Wallet className="w-4 h-4" /> },
+  accounts:            { section: "Finance",     label: "Finance Dashboard",      href: "/accounts/dashboard",      icon: <LayoutDashboard className="w-4 h-4" /> },
+  personalAccounts:    { section: "Finance",     label: "Personal Accounts",      href: "/accounts",                icon: <Wallet className="w-4 h-4" /> },
+  agencyAccount:       { section: "Finance",     label: "Agency Accounts",        href: "/accounts/agency-account", icon: <Activity className="w-4 h-4" /> },
+  fundTransfer:        { section: "Finance",     label: "Fund Transfer",          href: "/accounts/transfer",       icon: <ArrowRightLeft className="w-4 h-4" /> },
+  taxSummary:          { section: "Finance",     label: "Tax & ITR Summary",      href: "/accounts/tax-summary",    icon: <Percent className="w-4 h-4" /> },
+  cashierVerification: { section: "Finance",     label: "Cash & Payment Verify",  href: "/verification",            icon: <ShieldCheck className="w-4 h-4" /> },
+  salaries:            { section: "Finance",     label: "Salaries & Drawings",    href: "/salaries",                icon: <Wallet className="w-4 h-4" /> },
   mySalary:          { section: "Finance",     label: "My Salary",           href: "/my-salary",           icon: <Banknote className="w-4 h-4" /> },
   expenses:          { section: "Finance",     label: "Expenses & Vehicles", href: "/expenses",            icon: <BarChart3 className="w-4 h-4" /> },
   myExpenses:        { section: "Finance",     label: "My Expenses",         href: "/expenses",            icon: <Receipt className="w-4 h-4" /> },
@@ -93,12 +102,14 @@ const RESOURCE_TO_NAV: Record<string, { section: string; label: string; href: st
   branding:         { section: "Enterprise",  label: "Branding Config",     href: "/settings",            icon: <Palette className="w-4 h-4" /> },
   accessManagement: { section: "Enterprise",  label: "Access & Security",   href: "/security?tab=rbac",   icon: <ShieldCheck className="w-4 h-4" /> },
   apiKeys:          { section: "Enterprise",  label: "API Gateway",         href: "/api-keys",            icon: <KeyRound className="w-4 h-4" /> },
+  apiDocs:          { section: "Enterprise",  label: "API Documentation",   href: "/api-docs",            icon: <FileText className="w-4 h-4" /> },
   security:         { section: "Enterprise",  label: "Security / 2FA",      href: "/security",            icon: <ShieldCheck className="w-4 h-4" /> },
 };
 
 function getCustomRoleNavSections(
   permissions: { resource: string; action: string; isAllowed: boolean }[],
-  base: string
+  base: string,
+  role: string
 ): NavSection[] {
   // Filter resources that have at least read allowed
   const allowedResources = new Set(
@@ -109,26 +120,34 @@ function getCustomRoleNavSections(
 
   const dashboard = { label: "Dashboard", href: base, icon: <LayoutDashboard className="w-4 h-4" /> };
   const sections: NavSection[] = [{ items: [dashboard] }];
+  const seenHrefs = new Set<string>([base]);
 
   // Group by section
   const sectionGroups: Record<string, NavItem[]> = {};
 
   for (const resource of Array.from(allowedResources)) {
-    const navItem = RESOURCE_TO_NAV[resource];
+    const navItem =
+      role === "CASHIER" && resource === "dailyClosings"
+        ? { section: "Cashier Desk", label: "Cash & Payment Verify", href: "/verification", icon: <ShieldCheck className="w-4 h-4" /> }
+        : RESOURCE_TO_NAV[resource];
     if (navItem) {
+      const fullHref = `${base}${navItem.href}`;
+      if (seenHrefs.has(fullHref)) continue;
+      seenHrefs.add(fullHref);
+
       if (!sectionGroups[navItem.section]) {
         sectionGroups[navItem.section] = [];
       }
       sectionGroups[navItem.section].push({
         label: navItem.label,
-        href: `${base}${navItem.href}`,
+        href: fullHref,
         icon: navItem.icon,
       });
     }
   }
 
   // Add the grouped sections
-  const SECTION_ORDER = ["Operations", "Accounts", "Finance", "People", "Intelligence", "Enterprise"];
+  const SECTION_ORDER = ["Cashier Desk", "Operations", "Accounts", "Finance", "People", "Intelligence", "Enterprise"];
   for (const sectName of SECTION_ORDER) {
     const items = sectionGroups[sectName];
     if (items && items.length > 0) {
@@ -139,14 +158,22 @@ function getCustomRoleNavSections(
     }
   }
 
-  // Always append personal account section
-  sections.push({
-    label: "My Account",
-    items: [
-      { label: "My Profile", href: `${base}/profile`, icon: <User className="w-4 h-4" /> },
-      { label: "My Salary", href: `${base}/my-salary`, icon: <Banknote className="w-4 h-4" /> },
-    ],
+  // Always append personal account section (skipping any href already rendered)
+  const myAccountItems = [
+    { label: "My Profile", href: `${base}/profile`, icon: <User className="w-4 h-4" /> },
+    { label: "My Salary", href: `${base}/my-salary`, icon: <Banknote className="w-4 h-4" /> },
+  ].filter((item) => {
+    if (seenHrefs.has(item.href)) return false;
+    seenHrefs.add(item.href);
+    return true;
   });
+
+  if (myAccountItems.length > 0) {
+    sections.push({
+      label: "My Account",
+      items: myAccountItems,
+    });
+  }
 
   return sections;
 }
@@ -159,7 +186,7 @@ function getNavSections(
   const dashboard = { label: "Dashboard", href: base, icon: <LayoutDashboard className="w-4 h-4" /> };
 
   if (customRolePermissions && customRolePermissions.length > 0) {
-    return getCustomRoleNavSections(customRolePermissions, base);
+    return getCustomRoleNavSections(customRolePermissions, base, role);
   }
 
   if (role === "ADMIN" || role === "MANAGER") {
@@ -263,6 +290,7 @@ function getNavSections(
           { label: "Monthly Records",   href: `${base}/monthly-records`,    icon: <FileSpreadsheet className="w-4 h-4" />, featureKey: "stock"  },
           { label: "Stock Register",    href: `${base}/stock`,             icon: <ClipboardCheck className="w-4 h-4" />, featureKey: "stock"  },
           { label: "Godown & Fleet",    href: `${base}/godown`,            icon: <Warehouse className="w-4 h-4" />, featureKey: "godown"     },
+          { label: "Godown Day End",    href: `${base}/day-end`,           icon: <ShieldCheck className="w-4 h-4" />, featureKey: "godown"   },
           { label: "Vehicle Loading",   href: `${base}/delivery-requests`, icon: <Truck className="w-4 h-4" />                                },
           { label: "Cylinder Closing",  href: `${base}/cylinder-closing`,  icon: <Package className="w-4 h-4" />                              },
           { label: "Inventory",         href: `${base}/inventory`,         icon: <Boxes className="w-4 h-4" />,     featureKey: "inventory"  },
@@ -277,6 +305,33 @@ function getNavSections(
           { label: "My Salary",       href: `${base}/my-salary`,       icon: <Banknote className="w-4 h-4" />    },
           { label: "My Attendance",   href: `${base}/my-attendance`,   icon: <Clock className="w-4 h-4" />       },
           { label: "Leave Management",href: `${base}/leave-management`, icon: <CalendarDays className="w-4 h-4" />, featureKey: "leave_management" },
+        ],
+      },
+    ];
+  }
+
+  if (role === "CASHIER") {
+    return [
+      { items: [dashboard] },
+      {
+        label: "Cashier Desk",
+        items: [
+          { label: "Cash & Payment Verify", href: `${base}/verification`,        icon: <ShieldCheck className="w-4 h-4" /> },
+          { label: "Office Transactions",   href: `${base}/office-transactions`, icon: <Receipt className="w-4 h-4" />,    featureKey: "office_transactions" },
+          { label: "Payment Receipts",      href: `${base}/payment-receipts`,    icon: <Banknote className="w-4 h-4" />,   featureKey: "payment_receipts" },
+          { label: "Credit Ledger",         href: `${base}/credit-ledger`,       icon: <CreditCard className="w-4 h-4" />, featureKey: "credit_ledger" },
+          { label: "Daily Sheet",           href: `${base}/daily-sheet`,         icon: <Calculator className="w-4 h-4" />, featureKey: "stock" },
+        ],
+      },
+      {
+        label: "My Account",
+        items: [
+          { label: "My Profile",          href: `${base}/profile`,          icon: <User className="w-4 h-4" />        },
+          { label: "2-Step Verification", href: `${base}/security`,         icon: <ShieldCheck className="w-4 h-4" /> },
+          { label: "My Expenses",         href: `${base}/expenses`,         icon: <Receipt className="w-4 h-4" />     },
+          { label: "My Salary",           href: `${base}/my-salary`,        icon: <Banknote className="w-4 h-4" />    },
+          { label: "My Attendance",       href: `${base}/my-attendance`,    icon: <Clock className="w-4 h-4" />       },
+          { label: "Leave Management",    href: `${base}/leave-management`, icon: <CalendarDays className="w-4 h-4" />, featureKey: "leave_management" },
         ],
       },
     ];
@@ -380,14 +435,14 @@ function filterSections(sections: NavSection[], enabledFeatures: string[]): NavS
 function getBase(role: string) {
   const map: Record<string, string> = {
     ADMIN: "/admin", MANAGER: "/manager",
-    GODOWN_KEEPER: "/godown-keeper", STAFF: "/staff", DELIVERY_BOY: "/delivery-boy",
+    GODOWN_KEEPER: "/godown-keeper", CASHIER: "/cashier", STAFF: "/staff", DELIVERY_BOY: "/delivery-boy",
   };
   return map[role] ?? "/";
 }
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "Admin", MANAGER: "Manager",
-  GODOWN_KEEPER: "Godown Keeper", STAFF: "Staff", DELIVERY_BOY: "Delivery Boy",
+  GODOWN_KEEPER: "Godown Keeper", CASHIER: "Cashier", STAFF: "Staff", DELIVERY_BOY: "Delivery Boy",
 };
 
 export function Sidebar({

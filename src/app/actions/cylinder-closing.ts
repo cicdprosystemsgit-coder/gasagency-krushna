@@ -29,16 +29,23 @@ function normalizeDateBounds(dateStr: string) {
 
 function revalidateCylinderClosingPaths() {
   const paths = [
+    "/delivery-boy",
     "/delivery-boy/cylinder-closing",
     "/godown-keeper/cylinder-closing",
     "/manager/cylinder-closing",
     "/admin/cylinder-closing",
+    "/admin/daily-closing",
+    "/manager/daily-closing",
     "/godown-keeper/godown",
     "/manager/godown",
     "/admin/godown",
     "/godown-keeper/stock",
     "/manager/stock",
     "/admin/stock",
+    "/staff/stock",
+    "/admin/daily-sheet",
+    "/manager/daily-sheet",
+    "/godown-keeper/daily-sheet",
     "/stock",
   ];
   for (const p of paths) revalidatePath(p);
@@ -89,6 +96,8 @@ function serializeClosing(c: any): CylinderClosingDTO {
     deliveryBoy: c.deliveryBoy,
     vehicleId: c.vehicleId ?? null,
     vehicle: c.vehicle ?? null,
+    tripNumber: Number(c.tripNumber) || 1,
+    tripLogId: c.tripLogId ?? null,
     tripLogIds: Array.isArray(c.tripLogIds) ? c.tripLogIds : [],
     totalLoaded: c.totalLoaded,
     totalDelivered: c.totalDelivered,
@@ -140,62 +149,35 @@ function serializeClosing(c: any): CylinderClosingDTO {
   };
 }
 
-/** Builds live auto-fetched loaded/delivered/pending/empty baseline per delivery boy for a date. */
-async function buildBoyLiveBaseline(
-  agencyId: string,
-  deliveryBoyId: string,
-  dateStr: string
-) {
-  const { start, end } = normalizeDateBounds(dateStr);
+function parseTripItemsJson(rawItems: unknown): any[] {
+  if (typeof rawItems === "string") {
+    try {
+      const p = JSON.parse(rawItems);
+      return Array.isArray(p) ? p : [];
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(rawItems) ? (rawItems as any[]) : [];
+}
 
-  const [assignedVehicle, deliveries, fulfilledRequests] = await Promise.all([
-    prisma.deliveryVehicle.findFirst({
-      where: { agencyId, assignedToId: deliveryBoyId },
-      select: { id: true, vehicleNo: true, vehicleName: true },
-    }),
-    prisma.deliveryRecord.findMany({
-      where: {
-        agencyId,
-        deliveredById: deliveryBoyId,
-        date: { gte: start, lte: end },
-      },
-      include: {
-        product: { select: { id: true, name: true, isCylinder: true } },
-        customer: { select: { id: true, name: true, customerCode: true, type: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.deliveryCountRequest.findMany({
-      where: {
-        agencyId,
-        requestedById: deliveryBoyId,
-        status: "FULFILLED",
-        date: { gte: start, lte: end },
-      },
-      select: { id: true, fulfilledItems: true, totalLoaded: true },
-    }),
-  ]);
-
-  const tripLogs = await prisma.vehicleTripLog.findMany({
-    where: {
-      agencyId,
-      isDeleted: false,
-      date: { gte: start, lte: end },
-      ...(assignedVehicle
-        ? {
-            OR: [
-              { vehicleId: assignedVehicle.id },
-              { vehicle: { assignedToId: deliveryBoyId } },
-            ],
-          }
-        : { vehicle: { assignedToId: deliveryBoyId } }),
-    },
-    include: {
-      vehicle: { select: { id: true, vehicleNo: true, vehicleName: true } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-
+function buildItemsSlice(params: {
+  tripLogsSlice: Array<{
+    id: string;
+    tripNumber: number;
+    tripStatus: string;
+    items: unknown;
+  }>;
+  requestsSlice: Array<{ fulfilledItems: unknown }>;
+  deliveriesSlice: Array<{
+    productId: string;
+    productName: string | null;
+    deliveredQty: number;
+    pendingQty: number;
+    returnedQty: number;
+    product?: { name: string } | null;
+  }>;
+}): CylinderClosingItemDTO[] {
   const productBucket = new Map<
     string,
     {
@@ -205,6 +187,9 @@ async function buildBoyLiveBaseline(
       deliveredQty: number;
       pendingQty: number;
       expectedEmptyQty: number;
+      returnedFilledFromTrip: number;
+      returnedEmptyFromTrip: number;
+      hasTripReturnData: boolean;
     }
   >();
 
@@ -217,33 +202,35 @@ async function buildBoyLiveBaseline(
         deliveredQty: 0,
         pendingQty: 0,
         expectedEmptyQty: 0,
+        returnedFilledFromTrip: 0,
+        returnedEmptyFromTrip: 0,
+        hasTripReturnData: false,
       });
     }
     return productBucket.get(productId)!;
   };
 
-  if (tripLogs.length > 0) {
-    for (const trip of tripLogs) {
-      let tripItems: any[] = [];
-      if (typeof trip.items === "string") {
-        try {
-          tripItems = JSON.parse(trip.items);
-        } catch {
-          tripItems = [];
-        }
-      } else if (Array.isArray(trip.items)) {
-        tripItems = trip.items as any[];
-      }
+  if (params.tripLogsSlice.length > 0) {
+    for (const trip of params.tripLogsSlice) {
+      const tripItems = parseTripItemsJson(trip.items);
+      const isReturned = trip.tripStatus === "RETURNED" || trip.tripStatus === "PARTIAL_RETURN";
       for (const it of tripItems) {
         if (!it?.productId) continue;
         const loaded = Number(it.loaded) || 0;
-        if (loaded <= 0) continue;
+        const unsoldRet = Number(it.unsoldReturned) || 0;
+        const emptyRet = Number(it.emptyReturned) || 0;
+        if (loaded <= 0 && (!isReturned || (unsoldRet <= 0 && emptyRet <= 0))) continue;
         const b = ensureBucket(it.productId, it.productName || "Cylinder");
         b.loadedQty += loaded;
+        if (isReturned) {
+          b.hasTripReturnData = true;
+          b.returnedFilledFromTrip += unsoldRet;
+          b.returnedEmptyFromTrip += emptyRet;
+        }
       }
     }
-  } else if (fulfilledRequests.length > 0) {
-    for (const req of fulfilledRequests) {
+  } else if (params.requestsSlice.length > 0) {
+    for (const req of params.requestsSlice) {
       const fItems = Array.isArray(req.fulfilledItems) ? (req.fulfilledItems as any[]) : [];
       for (const it of fItems) {
         if (!it?.productId) continue;
@@ -255,16 +242,20 @@ async function buildBoyLiveBaseline(
     }
   }
 
-  for (const d of deliveries) {
+  for (const d of params.deliveriesSlice) {
     const b = ensureBucket(d.productId, d.product?.name || d.productName || "Cylinder");
     b.deliveredQty += d.deliveredQty || 0;
     b.pendingQty += d.pendingQty || 0;
     b.expectedEmptyQty += d.returnedQty || 0;
   }
 
-  const items: CylinderClosingItemDTO[] = Array.from(productBucket.values()).map((b) => {
-    const filledReturn = Math.max(0, b.loadedQty - b.deliveredQty);
-    const emptyReturn = b.expectedEmptyQty;
+  return Array.from(productBucket.values()).map((b) => {
+    const filledReturn = b.hasTripReturnData
+      ? b.returnedFilledFromTrip
+      : Math.max(0, b.loadedQty - b.deliveredQty);
+    const emptyReturn = b.hasTripReturnData
+      ? b.returnedEmptyFromTrip
+      : b.expectedEmptyQty;
     const defaultFlow: CylinderFlowTypeValue =
       filledReturn > 0
         ? "UNSOLD_FILLED_RETURN"
@@ -295,22 +286,99 @@ async function buildBoyLiveBaseline(
       finalDamagedQty: 0,
     };
   });
+}
 
-  const vehicleInfo =
-    tripLogs[0]?.vehicle || assignedVehicle || null;
+/** Builds live auto-fetched per-trip and consolidated loaded/delivered/pending/empty baselines per delivery boy for a date. */
+async function buildBoyLiveBaseline(
+  agencyId: string,
+  deliveryBoyId: string,
+  dateStr: string
+) {
+  const { start, end } = normalizeDateBounds(dateStr);
 
-  return {
-    vehicle: vehicleInfo,
-    tripLogs: tripLogs.map((t) => ({
-      id: t.id,
-      tripStatus: t.tripStatus,
-      cylindersLoaded: t.cylindersLoaded,
-      departureTime: t.departureTime ? t.departureTime.toISOString() : null,
-    })),
-    tripLogIds: tripLogs.map((t) => t.id),
-    items,
-    deliveriesSummary: deliveries.map((d) => ({
+  const [assignedVehicle, deliveries, fulfilledRequests] = await Promise.all([
+    prisma.deliveryVehicle.findFirst({
+      where: { agencyId, assignedToId: deliveryBoyId },
+      select: { id: true, vehicleNo: true, vehicleName: true },
+    }),
+    prisma.deliveryRecord.findMany({
+      where: {
+        agencyId,
+        deliveredById: deliveryBoyId,
+        date: { gte: start, lte: end },
+      },
+      include: {
+        product: { select: { id: true, name: true, isCylinder: true } },
+        customer: { select: { id: true, name: true, customerCode: true, type: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.deliveryCountRequest.findMany({
+      where: {
+        agencyId,
+        requestedById: deliveryBoyId,
+        status: "FULFILLED",
+        date: { gte: start, lte: end },
+      },
+      select: { id: true, tripNumber: true, tripLogId: true, fulfilledItems: true, totalLoaded: true },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+    }),
+  ]);
+
+  const tripLogs = await prisma.vehicleTripLog.findMany({
+    where: {
+      agencyId,
+      isDeleted: false,
+      date: { gte: start, lte: end },
+      ...(assignedVehicle
+        ? {
+            OR: [
+              { vehicleId: assignedVehicle.id },
+              { vehicle: { assignedToId: deliveryBoyId } },
+            ],
+          }
+        : { vehicle: { assignedToId: deliveryBoyId } }),
+    },
+    include: {
+      vehicle: { select: { id: true, vehicleNo: true, vehicleName: true } },
+    },
+    orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
+  });
+
+  // Partition deliveries by tripLogId (falling back cleanly to chronological windows for legacy/unlinked deliveries)
+  const deliveriesByTripId = new Map<string, typeof deliveries>();
+  for (const t of tripLogs) deliveriesByTripId.set(t.id, []);
+
+  const tripNumberById = new Map<string, number>();
+  tripLogs.forEach((t, idx) => {
+    tripNumberById.set(t.id, t.tripNumber || idx + 1);
+  });
+
+  for (const d of deliveries) {
+    if (d.tripLogId && deliveriesByTripId.has(d.tripLogId)) {
+      deliveriesByTripId.get(d.tripLogId)!.push(d);
+    } else if (tripLogs.length === 1) {
+      deliveriesByTripId.get(tripLogs[0].id)!.push(d);
+    } else if (tripLogs.length > 1) {
+      let matchedTrip = tripLogs[0];
+      for (let i = tripLogs.length - 1; i >= 0; i--) {
+        const anchor = tripLogs[i].departureTime || tripLogs[i].createdAt;
+        if (d.createdAt >= anchor) {
+          matchedTrip = tripLogs[i];
+          break;
+        }
+      }
+      deliveriesByTripId.get(matchedTrip.id)!.push(d);
+    }
+  }
+
+  const mapDeliverySummaryRow = (d: (typeof deliveries)[number]) => {
+    const resolvedTripId =
+      d.tripLogId && tripNumberById.has(d.tripLogId) ? d.tripLogId : null;
+    return {
       id: d.id,
+      tripLogId: resolvedTripId,
+      tripNumber: resolvedTripId ? tripNumberById.get(resolvedTripId)! : null,
       customerName: d.customer?.name || "Customer",
       customerCode: d.customer?.customerCode || null,
       customerType: d.customer?.type || "DOMESTIC",
@@ -321,7 +389,57 @@ async function buildBoyLiveBaseline(
       returnedQty: d.returnedQty,
       paymentMode: d.paymentMode,
       status: d.status,
+    };
+  };
+
+  const tripsBaselines = tripLogs.map((t, idx) => {
+    const tripNo = t.tripNumber || idx + 1;
+    const tripDeliveries = deliveriesByTripId.get(t.id) || [];
+    const reqSlice = fulfilledRequests.filter(
+      (r) => r.tripLogId === t.id || (!r.tripLogId && (r.tripNumber || 1) === tripNo)
+    );
+    return {
+      tripNumber: tripNo,
+      tripLogId: t.id,
+      tripStatus: t.tripStatus,
+      cylindersLoaded: t.cylindersLoaded,
+      cylindersReturned: t.cylindersReturned,
+      cylindersDelivered: t.cylindersDelivered,
+      departureTime: t.departureTime ? t.departureTime.toISOString() : null,
+      returnTime: t.returnTime ? t.returnTime.toISOString() : null,
+      items: buildItemsSlice({
+        tripLogsSlice: [{ ...t, tripNumber: tripNo }],
+        requestsSlice: reqSlice,
+        deliveriesSlice: tripDeliveries,
+      }),
+      deliveriesSummary: tripDeliveries.slice().reverse().map(mapDeliverySummaryRow),
+    };
+  });
+
+  const items = buildItemsSlice({
+    tripLogsSlice: tripLogs.map((t, idx) => ({ ...t, tripNumber: t.tripNumber || idx + 1 })),
+    requestsSlice: fulfilledRequests,
+    deliveriesSlice: deliveries,
+  });
+
+  const vehicleInfo = tripLogs[0]?.vehicle || assignedVehicle || null;
+
+  return {
+    vehicle: vehicleInfo,
+    tripLogs: tripLogs.map((t, idx) => ({
+      id: t.id,
+      tripNumber: t.tripNumber || idx + 1,
+      tripStatus: t.tripStatus,
+      cylindersLoaded: t.cylindersLoaded,
+      cylindersReturned: t.cylindersReturned,
+      cylindersDelivered: t.cylindersDelivered,
+      departureTime: t.departureTime ? t.departureTime.toISOString() : null,
+      returnTime: t.returnTime ? t.returnTime.toISOString() : null,
     })),
+    tripLogIds: tripLogs.map((t) => t.id),
+    items,
+    tripsBaselines,
+    deliveriesSummary: deliveries.slice().reverse().map(mapDeliverySummaryRow),
   };
 }
 
@@ -333,15 +451,13 @@ export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
 
   const { cleanKey } = normalizeDateBounds(dateStr);
 
-  const [baseline, existingClosing, pastClosings, products] = await Promise.all([
+  const [baseline, existingClosingsForDate, pastClosings, products] = await Promise.all([
     buildBoyLiveBaseline(session.agencyId, session.userId, cleanKey),
-    prisma.cylinderClosing.findUnique({
+    prisma.cylinderClosing.findMany({
       where: {
-        agencyId_deliveryBoyId_dateKey: {
-          agencyId: session.agencyId,
-          deliveryBoyId: session.userId,
-          dateKey: cleanKey,
-        },
+        agencyId: session.agencyId,
+        deliveryBoyId: session.userId,
+        dateKey: cleanKey,
       },
       include: {
         deliveryBoy: { select: { id: true, name: true, phone: true } },
@@ -350,6 +466,7 @@ export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
         confirmedBy: { select: { id: true, name: true, role: true } },
         items: { orderBy: { createdAt: "asc" } },
       },
+      orderBy: [{ tripNumber: "asc" }, { createdAt: "asc" }],
     }),
     prisma.cylinderClosing.findMany({
       where: { agencyId: session.agencyId, deliveryBoyId: session.userId },
@@ -360,8 +477,8 @@ export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
         confirmedBy: { select: { id: true, name: true, role: true } },
         items: { orderBy: { createdAt: "asc" } },
       },
-      orderBy: { date: "desc" },
-      take: 30,
+      orderBy: [{ date: "desc" }, { tripNumber: "desc" }, { createdAt: "desc" }],
+      take: 40,
     }),
     prisma.product.findMany({
       where: { agencyId: session.agencyId, isDeleted: false, isActive: true },
@@ -370,10 +487,13 @@ export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
     }),
   ]);
 
+  const serializedForDate = existingClosingsForDate.map(serializeClosing);
+
   return {
     dateKey: cleanKey,
     baseline,
-    existingClosing: existingClosing ? serializeClosing(existingClosing) : null,
+    existingClosing: serializedForDate[0] ?? null,
+    existingClosings: serializedForDate,
     pastClosings: pastClosings.map(serializeClosing),
     products,
   };
@@ -381,6 +501,8 @@ export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
 
 export async function submitDeliveryBoyCylinderClosing(payload: {
   date: string;
+  tripNumber?: number;
+  tripLogId?: string | null;
   vehicleId?: string | null;
   tripLogIds?: string[];
   deliveryBoyNotes?: string;
@@ -392,6 +514,8 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
   }
 
   const { cleanKey, start } = normalizeDateBounds(payload.date);
+  const tripNumber = Math.max(1, Number(payload.tripNumber) || 1);
+  const tripLogId = payload.tripLogId || payload.tripLogIds?.[0] || null;
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return { error: "Please include at least one cylinder product row before submitting." };
   }
@@ -409,10 +533,11 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
 
   const existing = await prisma.cylinderClosing.findUnique({
     where: {
-      agencyId_deliveryBoyId_dateKey: {
+      agencyId_deliveryBoyId_dateKey_tripNumber: {
         agencyId: session.agencyId,
         deliveryBoyId: session.userId,
         dateKey: cleanKey,
+        tripNumber,
       },
     },
     select: { id: true, status: true },
@@ -420,7 +545,7 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
 
   if (existing && (existing.status === "VERIFIED_BY_GODOWN" || existing.status === "CONFIRMED")) {
     return {
-      error: "This cylinder closing has already been verified by Godown Keeper and cannot be changed.",
+      error: `Trip #${tripNumber} cylinder closing has already been verified by Godown Keeper and cannot be changed.`,
     };
   }
 
@@ -450,12 +575,20 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
   const saved = await prisma.$transaction(async (tx) => {
     let closingId = existing?.id;
 
+    const effectiveTripIds = payload.tripLogIds?.length
+      ? payload.tripLogIds
+      : tripLogId
+      ? [tripLogId]
+      : [];
+
     if (closingId) {
       await tx.cylinderClosing.update({
         where: { id: closingId },
         data: {
           vehicleId: payload.vehicleId || null,
-          tripLogIds: payload.tripLogIds || [],
+          tripNumber,
+          tripLogId,
+          tripLogIds: effectiveTripIds,
           ...aggregates,
           status: CylinderClosingStatus.SUBMITTED_TO_GODOWN,
           deliveryBoyNotes: payload.deliveryBoyNotes?.trim() || null,
@@ -471,7 +604,9 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
           agencyId,
           deliveryBoyId: session.userId,
           vehicleId: payload.vehicleId || null,
-          tripLogIds: payload.tripLogIds || [],
+          tripNumber,
+          tripLogId,
+          tripLogIds: effectiveTripIds,
           ...aggregates,
           status: CylinderClosingStatus.SUBMITTED_TO_GODOWN,
           deliveryBoyNotes: payload.deliveryBoyNotes?.trim() || null,
@@ -577,42 +712,77 @@ export async function getCylinderClosingsOverview(dateStr: string) {
       }),
     ]);
 
-  const submittedIdsForDate = new Set(
-    closings.filter((c) => c.dateKey === cleanKey).map((c) => c.deliveryBoyId)
+  const closingsForDate = closings.filter((c) => c.dateKey === cleanKey);
+  const closedBoyKeys = new Set(
+    closingsForDate.map((c) => `${c.deliveryBoyId}::${c.tripNumber || 1}`)
+  );
+  const closedTripLogIds = new Set(
+    closingsForDate.flatMap((c) => {
+      const arr = Array.isArray(c.tripLogIds) ? (c.tripLogIds as string[]) : [];
+      return c.tripLogId ? [c.tripLogId, ...arr] : arr;
+    })
   );
   const deliveredBoyIds = new Set(deliveriesForDate.map((d) => d.deliveredById));
   const tripVehicleIds = new Set(tripLogsForDate.map((t) => t.vehicleId));
 
   const awaitingCandidates = activeDeliveryBoys.filter(
     (boy) =>
-      !submittedIdsForDate.has(boy.id) &&
-      (deliveredBoyIds.has(boy.id) ||
-        (boy.assignedVehicle && tripVehicleIds.has(boy.assignedVehicle.id)))
+      deliveredBoyIds.has(boy.id) ||
+      (boy.assignedVehicle && tripVehicleIds.has(boy.assignedVehicle.id)) ||
+      closingsForDate.some((c) => c.deliveryBoyId === boy.id)
   );
 
-  const awaitingBoys: AwaitingDeliveryBoyDTO[] = await Promise.all(
-    awaitingCandidates.map(async (boy) => {
-      const b = await buildBoyLiveBaseline(agencyId, boy.id, cleanKey);
+  const awaitingBoys: AwaitingDeliveryBoyDTO[] = [];
+  for (const boy of awaitingCandidates) {
+    const b = await buildBoyLiveBaseline(agencyId, boy.id, cleanKey);
+    const vehicleLabel = b.vehicle
+      ? `${b.vehicle.vehicleNo} · ${b.vehicle.vehicleName}`
+      : boy.assignedVehicle
+      ? `${boy.assignedVehicle.vehicleNo} · ${boy.assignedVehicle.vehicleName}`
+      : null;
+
+    if (b.tripsBaselines.length > 0) {
+      for (const tb of b.tripsBaselines) {
+        const isAlreadyClosed =
+          closedTripLogIds.has(tb.tripLogId) ||
+          closedBoyKeys.has(`${boy.id}::${tb.tripNumber}`);
+        if (isAlreadyClosed) continue;
+        const totals = computeClosingAggregates(tb.items, "PENDING");
+        awaitingBoys.push({
+          deliveryBoyId: boy.id,
+          deliveryBoyName: boy.name,
+          deliveryBoyPhone: boy.phone,
+          vehicleId: b.vehicle?.id || boy.assignedVehicle?.id || null,
+          vehicleLabel,
+          tripNumber: tb.tripNumber,
+          tripLogId: tb.tripLogId,
+          tripLogIds: [tb.tripLogId],
+          totalLoaded: totals.totalLoaded,
+          totalDelivered: totals.totalDelivered,
+          totalPending: totals.totalPending,
+          expectedEmptyQty: tb.items.reduce((s, it) => s + it.expectedEmptyQty, 0),
+          items: tb.items,
+        });
+      }
+    } else if (!closedBoyKeys.has(`${boy.id}::1`)) {
       const totals = computeClosingAggregates(b.items, "PENDING");
-      return {
+      awaitingBoys.push({
         deliveryBoyId: boy.id,
         deliveryBoyName: boy.name,
         deliveryBoyPhone: boy.phone,
         vehicleId: b.vehicle?.id || boy.assignedVehicle?.id || null,
-        vehicleLabel: b.vehicle
-          ? `${b.vehicle.vehicleNo} · ${b.vehicle.vehicleName}`
-          : boy.assignedVehicle
-          ? `${boy.assignedVehicle.vehicleNo} · ${boy.assignedVehicle.vehicleName}`
-          : null,
+        vehicleLabel,
+        tripNumber: 1,
+        tripLogId: null,
         tripLogIds: b.tripLogIds,
         totalLoaded: totals.totalLoaded,
         totalDelivered: totals.totalDelivered,
         totalPending: totals.totalPending,
         expectedEmptyQty: b.items.reduce((s, it) => s + it.expectedEmptyQty, 0),
         items: b.items,
-      };
-    })
-  );
+      });
+    }
+  }
 
   return {
     dateKey: cleanKey,
@@ -630,6 +800,8 @@ async function syncClosingToTripLogsTx(
     agencyId: string;
     dateKey: string;
     vehicleId: string | null;
+    tripNumber?: number;
+    tripLogId?: string | null;
     tripLogIds: unknown;
     totalDamaged: number;
     filledVariance: number;
@@ -639,9 +811,12 @@ async function syncClosingToTripLogsTx(
   stage: CylinderClosingStatusType
 ) {
   const { start, end } = normalizeDateBounds(closing.dateKey);
-  const linkedIds = Array.isArray(closing.tripLogIds)
+  const rawLinked = Array.isArray(closing.tripLogIds)
     ? (closing.tripLogIds as string[]).filter(Boolean)
     : [];
+  const linkedIds = closing.tripLogId
+    ? Array.from(new Set([closing.tripLogId, ...rawLinked]))
+    : rawLinked;
 
   const tripLogs = linkedIds.length
     ? await tx.vehicleTripLog.findMany({
@@ -655,6 +830,7 @@ async function syncClosingToTripLogsTx(
           agencyId: closing.agencyId,
           isDeleted: false,
           date: { gte: start, lte: end },
+          ...(closing.tripNumber ? { tripNumber: closing.tripNumber } : {}),
         },
         orderBy: { createdAt: "asc" },
       })
@@ -927,6 +1103,8 @@ export async function confirmCylinderClosing(payload: {
       agencyId: true,
       dateKey: true,
       vehicleId: true,
+      tripNumber: true,
+      tripLogId: true,
       tripLogIds: true,
       deliveryBoyId: true,
       godownKeeperId: true,
@@ -937,9 +1115,12 @@ export async function confirmCylinderClosing(payload: {
 
   // Prevent changing cylinder values in DB before the Vehicle Return Entry form has been submitted
   if (!existing.syncedToTripLogs) {
-    const linkedIds = Array.isArray(existing.tripLogIds)
+    const rawLinked = Array.isArray(existing.tripLogIds)
       ? (existing.tripLogIds as string[]).filter(Boolean)
       : [];
+    const linkedIds = existing.tripLogId
+      ? Array.from(new Set([existing.tripLogId, ...rawLinked]))
+      : rawLinked;
     const { start, end } = normalizeDateBounds(existing.dateKey);
     const hasPendingTrip = await prisma.vehicleTripLog.findFirst({
       where: {
@@ -948,7 +1129,7 @@ export async function confirmCylinderClosing(payload: {
         ...(linkedIds.length > 0
           ? { id: { in: linkedIds } }
           : existing.vehicleId
-          ? { vehicleId: existing.vehicleId, date: { gte: start, lte: end } }
+          ? { vehicleId: existing.vehicleId, date: { gte: start, lte: end }, tripNumber: existing.tripNumber || 1 }
           : { id: "__none__" }),
       },
       select: { id: true },
@@ -1262,6 +1443,8 @@ export async function editCylinderClosing(payload: {
 export async function createStaffCylinderClosing(payload: {
   deliveryBoyId: string;
   date: string;
+  tripNumber?: number;
+  tripLogId?: string | null;
   vehicleId?: string | null;
   tripLogIds?: string[];
   notes?: string;
@@ -1277,20 +1460,23 @@ export async function createStaffCylinderClosing(payload: {
   }
 
   const { cleanKey, start } = normalizeDateBounds(payload.date);
+  const tripNumber = Math.max(1, Number(payload.tripNumber) || 1);
+  const tripLogId = payload.tripLogId || payload.tripLogIds?.[0] || null;
   const agencyId = session.agencyId;
 
   const existing = await prisma.cylinderClosing.findUnique({
     where: {
-      agencyId_deliveryBoyId_dateKey: {
+      agencyId_deliveryBoyId_dateKey_tripNumber: {
         agencyId,
         deliveryBoyId: payload.deliveryBoyId,
         dateKey: cleanKey,
+        tripNumber,
       },
     },
     select: { id: true },
   });
   if (existing) {
-    return { error: "A cylinder closing already exists for this delivery boy on this date." };
+    return { error: `A Trip #${tripNumber} cylinder closing already exists for this delivery boy on this date.` };
   }
 
   const unverified = payload.items.filter((it) => !it.isVerifiedByGodown);
@@ -1327,7 +1513,9 @@ export async function createStaffCylinderClosing(payload: {
         agencyId,
         deliveryBoyId: payload.deliveryBoyId,
         vehicleId: payload.vehicleId || null,
-        tripLogIds: payload.tripLogIds || [],
+        tripNumber,
+        tripLogId,
+        tripLogIds: payload.tripLogIds?.length ? payload.tripLogIds : tripLogId ? [tripLogId] : [],
         ...aggregates,
         status: CylinderClosingStatus.VERIFIED_BY_GODOWN,
         submittedAt: now,
@@ -1422,6 +1610,8 @@ export async function getPendingReturnClosingsForGodown(
     deliveryBoyId: c.deliveryBoyId,
     deliveryBoyName: c.deliveryBoy.name,
     vehicleId: c.vehicleId ?? null,
+    tripNumber: Number(c.tripNumber) || 1,
+    tripLogId: c.tripLogId ?? null,
     tripLogIds: Array.isArray(c.tripLogIds) ? (c.tripLogIds as string[]) : [],
     godownNotes: c.godownNotes ?? null,
     items: c.items.map((it) => ({

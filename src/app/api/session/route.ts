@@ -1,7 +1,7 @@
 import { getSession, rollSessionForNext6Hours } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { DEFAULT_PERMISSIONS } from "@/lib/rbac";
+import { DEFAULT_PERMISSIONS, getUserTabPermissionsMap } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,7 @@ export async function GET() {
   let logoBase64: string | null = null;
   let agencyName: string | null = null;
   let customRolePermissions: { resource: string; action: string; isAllowed: boolean }[] = [];
+  let tabPermissions: Record<string, string[]> | null = null;
 
   if (session.agencyId) {
     const agency = await prisma.agency.findUnique({
@@ -85,6 +86,13 @@ export async function GET() {
         }
       }
     }
+
+    tabPermissions = await getUserTabPermissionsMap(
+      session.userId,
+      session.role,
+      session.customRoleId,
+      session.agencyId
+    );
   }
 
   return NextResponse.json(
@@ -99,6 +107,7 @@ export async function GET() {
       customRole: session.customRole || null,
       customRoleId: session.customRoleId || null,
       customRolePermissions,
+      tabPermissions,
     },
     {
       headers: {

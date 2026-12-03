@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { BookOpen } from "lucide-react";
 import { ApprovalsClient } from "./ApprovalsClient";
+import { getGodownDayEndReports } from "@/app/actions/godown-day-end";
+import { getCashierVerificationReportsList } from "@/app/actions/cashier-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +15,7 @@ export default async function ApprovalsPage() {
   if (!session || !["ADMIN", "MANAGER"].includes(session.role)) redirect("/login");
   requireFeature(session, "approvals");
 
-  const [summaries, salaryRequests, leaveRequests, employeeExpenses, deliveryRequests] = await Promise.all([
+  const [summaries, salaryRequests, leaveRequests, employeeExpenses, deliveryRequests, godownDayEnds, cashierReportsRes] = await Promise.all([
     prisma.dailySummary.findMany({
       where: { agencyId: session.agencyId! },
       orderBy: { createdAt: "desc" },
@@ -65,6 +67,8 @@ export default async function ApprovalsPage() {
         fulfilledBy: { select: { name: true } },
       },
     }),
+    getGodownDayEndReports(50),
+    getCashierVerificationReportsList(),
   ]);
 
   return (
@@ -81,6 +85,8 @@ export default async function ApprovalsPage() {
           initialLeaveRequests={leaveRequests as any}
           initialEmployeeExpenses={employeeExpenses as any}
           initialDeliveryRequests={deliveryRequests as any}
+          initialGodownDayEnds={godownDayEnds as any}
+          initialCashierReports={cashierReportsRes.reports}
           role={session.role}
           userId={session.userId}
         />

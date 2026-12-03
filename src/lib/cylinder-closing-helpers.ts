@@ -118,6 +118,8 @@ export interface CylinderClosingDTO {
   deliveryBoy: { id: string; name: string; phone?: string | null };
   vehicleId: string | null;
   vehicle: { id: string; vehicleNo: string; vehicleName: string } | null;
+  tripNumber: number;
+  tripLogId: string | null;
   tripLogIds: string[];
 
   totalLoaded: number;
@@ -158,6 +160,8 @@ export interface AwaitingDeliveryBoyDTO {
   deliveryBoyPhone?: string | null;
   vehicleId: string | null;
   vehicleLabel: string | null;
+  tripNumber: number;
+  tripLogId: string | null;
   tripLogIds: string[];
   totalLoaded: number;
   totalDelivered: number;
@@ -172,6 +176,8 @@ export interface ReturnHandoffPayload {
   deliveryBoyId: string;
   deliveryBoyName: string;
   vehicleId: string | null;
+  tripNumber: number;
+  tripLogId: string | null;
   tripLogIds: string[];
   godownNotes: string | null;
   items: Array<{
