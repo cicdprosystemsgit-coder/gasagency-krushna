@@ -262,23 +262,25 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
   // ── render ─────────────────────────────────────────────────────────────────
   return (
     <>
-      <div className="flex items-center justify-between mb-4">
-        <span className="text-[13px]" style={{ color: "#A1A1AA" }}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <span className="text-[13px] font-medium whitespace-nowrap" style={{ color: "#71717A" }}>
           {staff.length} total · {staff.filter((s) => s.isActive).length} active
         </span>
-        <div className="flex items-center gap-2">
-          <Link href="/admin/security" className="btn btn-secondary flex items-center gap-1.5 text-[12px] h-9">
-            <ShieldCheck className="w-4 h-4 text-zinc-600" /> Manage Roles &amp; Permissions
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Link href="/admin/security" className="btn btn-secondary flex items-center justify-center gap-1.5 text-[11px] sm:text-[12px] h-9 px-2.5 sm:px-3 whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+            <span className="truncate">Roles &amp; Permissions</span>
           </Link>
           <button
             onClick={() => { setRoleModalError(""); setRoleModalSuccess(""); setRoleModalOpen(true); }}
-            className="btn btn-secondary flex items-center gap-1.5 text-[12px] h-9"
+            className="btn btn-secondary flex items-center justify-center gap-1.5 text-[11px] sm:text-[12px] h-9 px-2.5 sm:px-3 whitespace-nowrap"
             style={{ borderColor: "#6366F1", color: "#6366F1" }}
           >
-            <Tags className="w-3.5 h-3.5" /> Add Staff Role
+            <Tags className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Add Staff Role</span>
           </button>
-          <button onClick={() => { setAddError(""); setAddForm(EMPTY_FORM); setAddOpen(true); }} className="btn btn-primary">
-            <Plus className="w-3.5 h-3.5" /> Add Staff Member
+          <button onClick={() => { setAddError(""); setAddForm(EMPTY_FORM); setAddOpen(true); }} className="btn btn-primary col-span-2 sm:col-span-1 justify-center h-9 text-xs whitespace-nowrap">
+            <Plus className="w-3.5 h-3.5 shrink-0" /> Add Staff Member
           </button>
         </div>
       </div>
@@ -298,15 +300,15 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
               const rc = ROLE_COLORS[s.role] ?? { bg:"#F4F4F5", color:"#52525B" };
               return (
                 <div key={`mob-staff-${s.id}`} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <Avatar s={s} />
-                      <div>
-                        <p className="text-xs font-semibold text-zinc-900">{s.name}</p>
-                        <p className="text-[10px] text-zinc-400">{s.email}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-zinc-900 truncate">{s.name}</p>
+                        <p className="text-[10px] text-zinc-400 truncate">{s.email}</p>
                       </div>
                     </div>
-                    <span className="badge text-[10px]" style={{ background:rc.bg, color:rc.color, border:"none" }}>
+                    <span className="badge text-[10px] shrink-0" style={{ background:rc.bg, color:rc.color, border:"none" }}>
                       {s.customRole || (ROLE_LABEL[s.role] ?? s.role)}
                     </span>
                   </div>

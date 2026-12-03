@@ -15,6 +15,20 @@ export function ExportPreviewProvider({ children }: { children: React.ReactNode 
     return () => registerExportPreviewListener(null);
   }, []);
 
+  useEffect(() => {
+    if (!request) return;
+    const closePreview = () => setRequest(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePreview();
+    };
+    window.addEventListener("gasagency:back", closePreview);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("gasagency:back", closePreview);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [request]);
+
   return (
     <>
       {children}

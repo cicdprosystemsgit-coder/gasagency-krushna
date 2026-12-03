@@ -3,6 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import { Clock, MapPin, AlertCircle, CheckCircle2, Navigation, LogIn, LogOut } from "lucide-react";
 import { punchIn, punchOut, getMyTodayAttendance } from "@/app/actions/attendance";
+import { captureDeviceLocation } from "@/lib/native-location";
 
 type AttendanceRecord = {
   id: string;
@@ -63,64 +64,22 @@ export function PunchWidget() {
     return Math.round(R * c);
   };
 
-  // Fetch coordinates
-  const getCoordinates = (): Promise<{ lat: number; lng: number } | null> => {
-    return new Promise((resolve) => {
-      if (typeof window === "undefined") {
-        resolve(null);
-        return;
-      }
-
-      if (!navigator.geolocation) {
-        setLocationStatus("denied");
-        setErrorMsg("Your browser does not support Location services.");
-        resolve(null);
-        return;
-      }
-
-      // Check for secure context (HTTPS / localhost)
-      if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && !window.location.hostname.endsWith(".localhost")) {
-        setLocationStatus("denied");
-        setErrorMsg("Browser blocks GPS location access on non-secure connections (HTTP). Please access using localhost or HTTPS.");
-        resolve(null);
-        return;
-      }
-
-      setLocationStatus("getting");
-      setErrorMsg(null);
-
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const newCoords = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-          };
-          setCoords(newCoords);
-          const dist = getDistance(newCoords.lat, newCoords.lng, OFFICE_LAT, OFFICE_LNG);
-          setDistance(dist);
-          setLocationStatus("success");
-          resolve(newCoords);
-        },
-        (error) => {
-          console.warn("Location permission denied/error", error);
-          setLocationStatus("denied");
-
-          let friendlyMsg = "Could not get location. ";
-          if (error.code === error.PERMISSION_DENIED) {
-            friendlyMsg += "Permission denied. Please click the 🔒 lock / 🎛️ tune icon next to your URL bar and set 'Location' to ALLOW.";
-          } else if (error.code === error.POSITION_UNAVAILABLE) {
-            friendlyMsg += "Position unavailable. Please make sure your device GPS/Location Services is enabled.";
-          } else if (error.code === error.TIMEOUT) {
-            friendlyMsg += "Request timed out. Please try moving closer to a window or refresh and try again.";
-          } else {
-            friendlyMsg += error.message;
-          }
-          setErrorMsg(friendlyMsg);
-          resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 15000 }
-      );
-    });
+  // Fetch coordinates (native Capacitor APK auto-enable GPS + Web fallback)
+  const getCoordinates = async (): Promise<{ lat: number; lng: number } | null> => {
+    setLocationStatus("getting");
+    setErrorMsg(null);
+    const res = await captureDeviceLocation({ timeout: 15000, highAccuracy: true });
+    if (res.ok) {
+      const newCoords = { lat: res.lat, lng: res.lng };
+      setCoords(newCoords);
+      const dist = getDistance(newCoords.lat, newCoords.lng, OFFICE_LAT, OFFICE_LNG);
+      setDistance(dist);
+      setLocationStatus("success");
+      return newCoords;
+    }
+    setLocationStatus("denied");
+    setErrorMsg(res.hint ? `${res.error} ${res.hint}` : res.error);
+    return null;
   };
 
   const handlePunchIn = async () => {

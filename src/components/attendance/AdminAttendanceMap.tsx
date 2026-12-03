@@ -126,6 +126,7 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showSidebar, setShowSidebar] = useState(true);
+  const [showLegend, setShowLegend] = useState(false);
 
   useEffect(() => { setIsClient(true); }, []);
 
@@ -225,52 +226,53 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
     <div className="flex flex-col gap-4">
 
       {/* ── Live Status Bar ───────────────────────────────────────────────── */}
-      <div className="bg-white border border-zinc-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-3 shadow-sm">
+      <div className="bg-white border border-zinc-200 rounded-xl p-3 sm:px-4 sm:py-2.5 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2.5 sm:gap-3 shadow-sm">
         {/* Search */}
-        <div className="relative flex-1 min-w-[150px]">
+        <div className="relative w-full lg:flex-1 lg:min-w-[160px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
           <input type="text" placeholder="Search employee…" value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-7 pr-3 py-1.5 border border-zinc-200 rounded-lg text-xs bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
 
-        {/* Role */}
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}
-          className="py-1.5 px-2 border border-zinc-200 rounded-lg text-xs bg-zinc-50 font-semibold">
-          <option value="ALL">All Roles</option>
-          {allRoles.map((r) => <option key={r} value={r}>{r.replace(/_/g, " ")}</option>)}
-        </select>
+        {/* Role & Status filters */}
+        <div className="grid grid-cols-2 sm:flex items-center gap-2">
+          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}
+            className="w-full sm:w-auto py-1.5 px-2.5 border border-zinc-200 rounded-lg text-xs bg-zinc-50 font-semibold">
+            <option value="ALL">All Roles</option>
+            {allRoles.map((r) => <option key={r} value={r}>{r.replace(/_/g, " ")}</option>)}
+          </select>
 
-        {/* Status */}
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-          className="py-1.5 px-2 border border-zinc-200 rounded-lg text-xs bg-zinc-50 font-semibold">
-          <option value="ALL">All Statuses</option>
-          {allStatuses.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
-        </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-full sm:w-auto py-1.5 px-2.5 border border-zinc-200 rounded-lg text-xs bg-zinc-50 font-semibold">
+            <option value="ALL">All Statuses</option>
+            {allStatuses.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
+          </select>
+        </div>
 
-        {/* Sidebar toggle */}
-        <button onClick={() => setShowSidebar((v) => !v)}
-          className="flex items-center gap-1.5 py-1.5 px-3 rounded-lg border border-zinc-200 text-xs font-bold text-zinc-600 hover:bg-zinc-50 transition">
-          {showSidebar ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          {showSidebar ? "Hide" : "Show"} List
-        </button>
+        {/* Action toggles */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => setShowSidebar((v) => !v)}
+            className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5 py-1.5 px-3 rounded-lg border border-zinc-200 text-xs font-bold text-zinc-600 hover:bg-zinc-50 transition whitespace-nowrap">
+            {showSidebar ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showSidebar ? "Hide" : "Show"} List
+          </button>
 
-        {/* Live toggle */}
-        <button onClick={() => setPolling((v) => !v)}
-          className={`flex items-center gap-1.5 py-1.5 px-3 rounded-lg border text-xs font-bold transition ${polling ? "border-emerald-400 text-emerald-700 bg-emerald-50" : "border-zinc-200 text-zinc-500 bg-white"
-            }`}>
-          {polling ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-          {polling ? `Live (${countdown}s)` : "Paused"}
-        </button>
+          <button onClick={() => setPolling((v) => !v)}
+            className={`flex-1 sm:flex-initial justify-center flex items-center gap-1.5 py-1.5 px-3 rounded-lg border text-xs font-bold transition whitespace-nowrap ${polling ? "border-emerald-400 text-emerald-700 bg-emerald-50" : "border-zinc-200 text-zinc-500 bg-white"
+              }`}>
+            {polling ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+            {polling ? `Live (${countdown}s)` : "Paused"}
+          </button>
 
-        {/* Manual refresh */}
-        <button onClick={fetchLive}
-          className="flex items-center gap-1.5 py-1.5 px-3 rounded-lg border border-zinc-200 text-xs font-bold text-zinc-600 hover:bg-zinc-50 transition">
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh Now
-        </button>
+          <button onClick={fetchLive}
+            className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5 py-1.5 px-3 rounded-lg border border-zinc-200 text-xs font-bold text-zinc-600 hover:bg-zinc-50 transition whitespace-nowrap">
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+        </div>
 
         {/* Stats */}
-        <div className="flex items-center gap-3 ml-auto text-[11px] font-semibold">
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-x-3 gap-y-1 lg:ml-auto text-[11px] font-semibold pt-1 lg:pt-0 border-t lg:border-t-0 border-zinc-100">
           {fetchError ? (
             <span className="text-red-500 flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Fetch failed</span>
           ) : (
@@ -278,19 +280,21 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
               Updated {lastFetch.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </span>
           )}
-          <span className="text-blue-500 flex items-center gap-1"><MapPin className="w-3 h-3" />{withGPS.length} on map</span>
-          {withoutGPS.length > 0 && (
-            <span className="text-amber-500 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{withoutGPS.length} no GPS</span>
-          )}
+          <div className="flex items-center gap-2.5">
+            <span className="text-blue-500 flex items-center gap-1"><MapPin className="w-3 h-3" />{withGPS.length} on map</span>
+            {withoutGPS.length > 0 && (
+              <span className="text-amber-500 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{withoutGPS.length} no GPS</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* ── Main Panel ──────────────────────────────────────────────────── */}
-      <div className="flex gap-4" style={{ minHeight: 520 }}>
+      {/* ── Main Panel (Map on top on mobile, side-by-side on lg+) ────────── */}
+      <div className="flex flex-col lg:flex-row gap-4">
 
-        {/* Sidebar */}
+        {/* Sidebar (below map on mobile, left panel on desktop) */}
         {showSidebar && (
-          <div className="w-72 flex-shrink-0 bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
+          <div className="order-2 lg:order-1 w-full lg:w-72 flex-shrink-0 bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col max-h-[340px] lg:max-h-[560px]">
             <div className="px-3 py-2.5 border-b border-zinc-100 bg-zinc-50 flex items-center justify-between">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
                 Employees ({filtered.length})
@@ -355,20 +359,20 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
           </div>
         )}
 
-        {/* Map */}
-        <div className="flex-1 relative rounded-xl border border-zinc-200 shadow-sm overflow-hidden" style={{ minHeight: 520 }}>
+        {/* Map (full width on top on mobile, right panel on desktop) */}
+        <div className="order-1 lg:order-2 w-full flex-1 relative rounded-xl border border-zinc-200 shadow-sm overflow-hidden h-[380px] sm:h-[460px] lg:h-[560px]">
           {/* Live pulse badge */}
           {polling && (
-            <div className="absolute top-3 left-3 z-[1000] flex items-center gap-1.5 bg-white/90 backdrop-blur-sm rounded-full px-2.5 py-1 border border-emerald-300 shadow text-[11px] font-bold text-emerald-700">
+            <div className="absolute top-3 left-3 z-[20] flex items-center gap-1.5 bg-white/95 backdrop-blur-sm rounded-full px-2.5 py-1 border border-emerald-300 shadow text-[10px] sm:text-[11px] font-bold text-emerald-700">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              LIVE — refreshes in {countdown}s
+              LIVE · {countdown}s
             </div>
           )}
 
           <Map
             defaultCenter={{ lat: 20.5937, lng: 78.9629 }}
             defaultZoom={5}
-            style={{ height: "100%", width: "100%", minHeight: 520 }}
+            style={{ height: "100%", width: "100%" }}
             mapId="DEMO_MAP_ID"
           >
             {routeLinePaths.length === 2 && (
@@ -436,19 +440,29 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
             {bounds.length > 0 && <AutoBounds pts={bounds} />}
           </Map>
 
-          {/* Legend */}
-          <div className="absolute bottom-4 right-4 z-[1000] bg-white/90 backdrop-blur-sm rounded-xl px-3 py-2 shadow border border-zinc-200 text-[10px] font-semibold space-y-1">
-            <div className="flex items-center gap-1.5 text-zinc-600 font-extrabold uppercase tracking-wider mb-1">
-              <Layers className="w-3 h-3" /> Legend
-            </div>
-            <div className="flex items-center gap-1.5 text-emerald-700"><span className="w-3 h-3 rounded-full bg-emerald-500 inline-block" /> Punch In</div>
-            <div className="flex items-center gap-1.5 text-red-600"><span className="w-3 h-3 rounded-full bg-red-500 inline-block" /> Punch Out</div>
-            {Object.entries(ROLE_COLORS).map(([role, c]) => (
-              <div key={role} className="flex items-center gap-1.5" style={{ color: c.bg }}>
-                <span className="w-3 h-3 rounded-full inline-block" style={{ background: c.bg }} />
-                {role.replace(/_/g, " ")}
+          {/* Legend (collapsible pill on mobile, expanded on desktop) */}
+          <div className="absolute bottom-3 left-3 sm:left-auto sm:right-4 sm:bottom-4 z-[20]">
+            <button
+              type="button"
+              onClick={() => setShowLegend((v) => !v)}
+              className="sm:hidden inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm rounded-full px-3 py-1.5 shadow border border-zinc-200 text-[11px] font-bold text-zinc-700"
+            >
+              <Layers className="w-3.5 h-3.5 text-blue-600" />
+              {showLegend ? "Hide Legend" : "Legend"}
+            </button>
+            <div className={`${showLegend ? "block mt-1.5" : "hidden"} sm:block bg-white/95 backdrop-blur-sm rounded-xl px-3 py-2 shadow border border-zinc-200 text-[10px] font-semibold space-y-1`}>
+              <div className="hidden sm:flex items-center gap-1.5 text-zinc-600 font-extrabold uppercase tracking-wider mb-1">
+                <Layers className="w-3 h-3" /> Legend
               </div>
-            ))}
+              <div className="flex items-center gap-1.5 text-emerald-700"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Punch In</div>
+              <div className="flex items-center gap-1.5 text-red-600"><span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" /> Punch Out</div>
+              {Object.entries(ROLE_COLORS).map(([role, c]) => (
+                <div key={role} className="flex items-center gap-1.5" style={{ color: c.bg }}>
+                  <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: c.bg }} />
+                  {role.replace(/_/g, " ")}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

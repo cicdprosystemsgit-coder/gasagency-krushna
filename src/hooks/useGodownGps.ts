@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
+import { captureDeviceLocation } from "@/lib/native-location";
 
 export interface GpsState {
   lat: number | null;
@@ -14,7 +15,7 @@ export interface GpsState {
 /**
  * useGodownGps — GPS hook for Godown operations.
  * Location is OPTIONAL. Never blocks form submission.
- * Asks for a fresh location every time captureGps() is called (maximumAge: 0).
+ * Uses native Capacitor Geolocation + auto-enable Location dialog inside Android APK.
  */
 export function useGodownGps() {
   const [gps, setGps] = useState<GpsState>({
@@ -25,54 +26,19 @@ export function useGodownGps() {
     error: null,
     hint: null,
   });
+  const seqRef = useRef(0);
 
   const captureGps = useCallback(() => {
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      setGps((prev) => ({
-        ...prev,
-        error: "Geolocation is not supported by this browser.",
-        hint: "Please use a modern browser like Chrome, Firefox or Safari.",
-        loading: false,
-      }));
-      return;
-    }
-
-    // Secure context check
-    const isSecure =
-      window.location.protocol === "https:" ||
-      window.location.hostname === "localhost" ||
-      window.location.hostname.endsWith(".localhost") ||
-      window.location.hostname === "127.0.0.1";
-
-    if (!isSecure) {
-      setGps((prev) => ({
-        ...prev,
-        error: "Location access is blocked on non-secure (HTTP) connections.",
-        hint: "Please access this app via HTTPS.",
-        loading: false,
-      }));
-      return;
-    }
-
+    const seq = ++seqRef.current;
     setGps((prev) => ({ ...prev, loading: true, error: null, hint: null }));
 
-    let bestPos: GeolocationPosition | null = null;
-    let watchId: number | null = null;
-
-    const cleanup = () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-      }
-    };
-
-    const timerId = setTimeout(() => {
-      cleanup();
-      if (bestPos) {
+    captureDeviceLocation({ timeout: 10000, highAccuracy: true }).then((res) => {
+      if (seq !== seqRef.current) return;
+      if (res.ok) {
         setGps({
-          lat: bestPos.coords.latitude,
-          lng: bestPos.coords.longitude,
-          accuracy: bestPos.coords.accuracy,
+          lat: res.lat,
+          lng: res.lng,
+          accuracy: res.accuracy,
           loading: false,
           error: null,
           hint: null,
@@ -80,61 +46,16 @@ export function useGodownGps() {
       } else {
         setGps((prev) => ({
           ...prev,
-          error: "Location request timed out.",
-          hint: "GPS signal is weak. Make sure location is turned on and try again.",
+          error: res.error,
+          hint: res.hint,
           loading: false,
         }));
       }
-    }, 8000);
-
-    watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
-          bestPos = pos;
-          setGps({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-            loading: false,
-            error: null,
-            hint: null,
-          });
-        }
-        // If accuracy is high enough (<= 15 meters), lock in position immediately
-        if (pos.coords.accuracy <= 15) {
-          clearTimeout(timerId);
-          cleanup();
-        }
-      },
-      (err) => {
-        clearTimeout(timerId);
-        cleanup();
-        if (bestPos) return; // Keep best captured position if available
-
-        let error = "Unable to retrieve location.";
-        let hint: string | null = null;
-
-        if (err.code === err.PERMISSION_DENIED) {
-          error = "Location permission was denied.";
-          hint =
-            "Tap the 🔒 lock / 🎛️ tune icon next to the website URL → Location → set to 'Allow'. Then tap 'Retry GPS'.";
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          error = "Your device could not determine its location.";
-          hint =
-            "Make sure GPS / Location Services is enabled in your device settings. Move to an open area and retry.";
-        } else if (err.code === err.TIMEOUT) {
-          error = "Location request timed out.";
-          hint =
-            "GPS signal is weak. Move to an open area or near a window and tap 'Retry GPS'.";
-        }
-
-        setGps((prev) => ({ ...prev, error, hint, loading: false }));
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-    );
+    });
   }, []);
 
   const resetGps = useCallback(() => {
+    seqRef.current++;
     setGps({ lat: null, lng: null, accuracy: null, loading: false, error: null, hint: null });
   }, []);
 

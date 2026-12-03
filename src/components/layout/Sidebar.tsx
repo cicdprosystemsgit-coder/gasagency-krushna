@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -463,6 +464,20 @@ export function Sidebar({
   const sections = filterSections(getNavSections(role, base, customRolePermissions), enabledFeatures);
   const t = useTranslations();
 
+  useEffect(() => {
+    if (!mobileOpen || !onCloseMobile) return;
+    const onBack = () => onCloseMobile();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseMobile();
+    };
+    window.addEventListener("gasagency:back", onBack);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("gasagency:back", onBack);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen, onCloseMobile]);
+
   const getTranslationKey = (label: string): string => {
     const map: Record<string, string> = {
       "Dashboard": "dashboard",
@@ -529,6 +544,8 @@ export function Sidebar({
       {/* Mobile Off-Canvas Backdrop Overlay */}
       {mobileOpen && (
         <div
+          data-mobile-drawer="open"
+          data-back-close="true"
           onClick={onCloseMobile}
           className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity animate-fade-in"
         />
@@ -536,6 +553,7 @@ export function Sidebar({
 
       {/* Sidebar: Desktop Fixed + Mobile Off-Canvas Drawer */}
       <aside
+        data-mobile-drawer={mobileOpen ? "open" : "closed"}
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex flex-col transition-all duration-200",
           // Mobile state: slide drawer, Desktop state: static sidebar

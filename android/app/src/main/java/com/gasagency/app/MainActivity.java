@@ -1,5 +1,6 @@
 package com.gasagency.app;
 
+import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -8,11 +9,13 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -21,20 +24,44 @@ import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebView;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.location.LocationManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.common.api.ResolvableApiException;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.LocationSettingsRequest;
+import com.google.android.gms.location.Priority;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
+    private long lastBackPressedAt = 0L;
+    private ActivityResultLauncher<IntentSenderRequest> locationResolutionLauncher;
+    private ActivityResultLauncher<Intent> locationSettingsLauncher;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        locationResolutionLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartIntentSenderForResult(),
+            result -> notifyWebLocationState(result.getResultCode() == Activity.RESULT_OK || isDeviceLocationEnabled())
+        );
+
+        locationSettingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> notifyWebLocationState(isDeviceLocationEnabled())
+        );
 
         // Create Android 8+ notification channel for FCM push notifications
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -78,6 +105,116 @@ public class MainActivity extends BridgeActivity {
         });
 
         setupMobileDownloads();
+        setupMobileLocation();
+        setupBackNavigation();
+    }
+
+    private void setupBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView == null) {
+                    handleRootBackExit();
+                    return;
+                }
+
+                webView.evaluateJavascript(
+                    "(function(){try{return window.__gasAgencyHandleBack?window.__gasAgencyHandleBack():'pass';}catch(e){return 'pass';}})()",
+                    value -> {
+                        if ("\"handled\"".equals(value)) {
+                            return;
+                        }
+                        if ("\"root\"".equals(value)) {
+                            handleRootBackExit();
+                            return;
+                        }
+                        if (webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            handleRootBackExit();
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    private void handleRootBackExit() {
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressedAt <= 2000L) {
+            finish();
+        } else {
+            lastBackPressedAt = now;
+            Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean isDeviceLocationEnabled() {
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        return lm != null && LocationManagerCompat.isLocationEnabled(lm);
+    }
+
+    private void notifyWebLocationState(boolean enabled) {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        String js = String.format(
+            "window.dispatchEvent(new CustomEvent('gasagency:location-ready',{detail:{enabled:%s}}));",
+            enabled ? "true" : "false"
+        );
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    private void setupMobileLocation() {
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        webView.addJavascriptInterface(new GasAgencyLocation(), "GasAgencyLocation");
+    }
+
+    private class GasAgencyLocation {
+        @JavascriptInterface
+        public boolean isLocationEnabled() {
+            return isDeviceLocationEnabled();
+        }
+
+        @JavascriptInterface
+        public boolean requestLocationEnable() {
+            if (isDeviceLocationEnabled()) {
+                notifyWebLocationState(true);
+                return true;
+            }
+            runOnUiThread(() -> {
+                LocationRequest locationRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
+                    .setMinUpdateIntervalMillis(2000L)
+                    .build();
+                LocationSettingsRequest settingsRequest = new LocationSettingsRequest.Builder()
+                    .addLocationRequest(locationRequest)
+                    .setAlwaysShow(true)
+                    .build();
+
+                LocationServices.getSettingsClient(MainActivity.this)
+                    .checkLocationSettings(settingsRequest)
+                    .addOnSuccessListener(MainActivity.this, response -> notifyWebLocationState(true))
+                    .addOnFailureListener(MainActivity.this, e -> {
+                        if (e instanceof ResolvableApiException) {
+                            try {
+                                ResolvableApiException resolvable = (ResolvableApiException) e;
+                                IntentSenderRequest req = new IntentSenderRequest.Builder(resolvable.getResolution()).build();
+                                locationResolutionLauncher.launch(req);
+                                return;
+                            } catch (Exception ignored) {
+                                // Fallback to Location Settings below
+                            }
+                        }
+                        try {
+                            locationSettingsLauncher.launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                        } catch (Exception ex) {
+                            notifyWebLocationState(false);
+                        }
+                    });
+            });
+            return false;
+        }
     }
 
     private void setupMobileDownloads() {

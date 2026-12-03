@@ -558,17 +558,17 @@ export function AttendancePageClient({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 gap-3">
         <div>
           <h1 className="text-[17px] font-semibold tracking-tight text-zinc-900">
             Attendance Center
           </h1>
           <p className="text-[13px] mt-0.5 text-zinc-500">
-            Monitor and manage employee locations, shifts, & hours
+            Monitor and manage employee locations, shifts, &amp; hours
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-zinc-500">View Date:</span>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+          <span className="text-xs font-semibold text-zinc-500 whitespace-nowrap">View Date:</span>
           <DateNavigationHeader selectedDate={selectedDate} />
         </div>
       </div>
@@ -924,24 +924,26 @@ export function AttendancePageClient({
       {!noTabsPermitted && effectiveTab === "map" && (
         <div className="space-y-4">
           {/* Layer switcher */}
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-zinc-500">Show Pins:</span>
-            <div className="flex border border-zinc-200 rounded-lg overflow-hidden text-xs bg-white shadow-sm">
-              {(["both", "punchIn", "punchOut"] as const).map((l) => (
-                <button
-                  key={l}
-                  onClick={() => setMapLayer(l)}
-                  className={`px-4 py-1.5 font-bold transition-colors ${
-                    mapLayer === l
-                      ? "bg-blue-600 text-white"
-                      : "text-zinc-600 hover:bg-zinc-50"
-                  }`}
-                >
-                  {l === "both" ? "All Locations" : l === "punchIn" ? "▶ Punch In" : "■ Punch Out"}
-                </button>
-              ))}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="text-xs font-bold text-zinc-500 whitespace-nowrap">Show Pins:</span>
+              <div className="grid grid-cols-3 sm:inline-flex border border-zinc-200 rounded-xl overflow-hidden text-[11px] sm:text-xs bg-white shadow-sm">
+                {(["both", "punchIn", "punchOut"] as const).map((l) => (
+                  <button
+                    key={l}
+                    onClick={() => setMapLayer(l)}
+                    className={`px-2.5 sm:px-4 py-2 sm:py-1.5 font-bold transition-colors whitespace-nowrap text-center ${
+                      mapLayer === l
+                        ? "bg-blue-600 text-white"
+                        : "text-zinc-600 hover:bg-zinc-50"
+                    }`}
+                  >
+                    {l === "both" ? "All Pins" : l === "punchIn" ? "▶ Punch In" : "■ Punch Out"}
+                  </button>
+                ))}
+              </div>
             </div>
-            <span className="text-[11px] text-zinc-400 ml-2">
+            <span className="text-[11px] font-medium text-zinc-500">
               {records.filter((r) => r.punchInLat || r.punchOutLat).length} of {records.length} employees have GPS data
             </span>
           </div>
