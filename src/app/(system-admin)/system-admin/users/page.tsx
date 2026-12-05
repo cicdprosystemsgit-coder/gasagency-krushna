@@ -18,7 +18,11 @@ export default async function AllUsersPage() {
 
   const users = await prisma.user.findMany({
     where: { role: { not: "SYSTEM_ADMIN" } },
-    include: { agency: { select: { name: true } } },
+    // Explicit DTO: never load password / PIN / 2FA secrets for a list view.
+    select: {
+      id: true, name: true, email: true, role: true, isActive: true, createdAt: true,
+      agency: { select: { name: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 

@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -16,6 +17,8 @@ interface PageProps {
 }
 
 export default async function ManagerGodownPage({ searchParams }: PageProps) {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("godown");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "godown");

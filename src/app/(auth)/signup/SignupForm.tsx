@@ -1,7 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { signupAgencyAction, SignupState } from "@/app/actions/signup";
+import { useActionState, useState, useTransition } from "react";
+import {
+  signupAgencyAction,
+  verifyAgencySignupOtpAction,
+  resendSignupOtpAction,
+  SignupState,
+} from "@/app/actions/signup";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import {
   Building2,
   User,
@@ -24,9 +30,15 @@ const initial: SignupState = {};
 
 export function SignupForm() {
   const [state, formAction, pending] = useActionState(signupAgencyAction, initial);
+  const [otpState, setOtpState] = useState<SignupState | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMessage, setOtpMessage] = useState<string | null>(null);
+  const [isVerifying, startVerifyTransition] = useTransition();
   const [showPassword, setShowPassword] = useState(false);
   const [passwordValue, setPasswordValue] = useState("");
   const router = useRouter();
+
+  const activeState = otpState ?? state;
 
   // Password rules validation
   const hasMinLength = passwordValue.length >= 8;
@@ -34,7 +46,7 @@ export function SignupForm() {
   const hasNumber = /[0-9]/.test(passwordValue);
   const hasSpecial = /[^A-Za-z0-9]/.test(passwordValue);
 
-  if (state.success) {
+  if (activeState.success) {
     return (
       <div className="text-center py-12 px-6 max-w-md mx-auto space-y-6 animate-in fade-in zoom-in-95 duration-200">
         <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-lg shadow-emerald-500/10">
@@ -74,6 +86,106 @@ export function SignupForm() {
           <span>Launch Agency Dashboard</span>
           <ArrowRight className="w-4 h-4" />
         </button>
+      </div>
+    );
+  }
+
+  if (activeState.requiresVerification && activeState.email) {
+    return (
+      <div className="max-w-md mx-auto py-8 px-4 space-y-5 animate-in fade-in zoom-in-95 duration-200">
+        <div className="text-center space-y-2">
+          <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 mx-auto flex items-center justify-center">
+            <Mail className="w-7 h-7" />
+          </div>
+          <h2 className="text-xl font-black text-zinc-950 dark:text-white">
+            Verify Your Email
+          </h2>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            We sent a 6-digit verification code to{" "}
+            <span className="font-semibold text-zinc-900 dark:text-zinc-200">{activeState.email}</span>.
+            Enter it below to activate your workspace.
+          </p>
+        </div>
+
+        {activeState.error && (
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs">
+            {activeState.error}
+          </div>
+        )}
+
+        {otpMessage && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 text-xs">
+            {otpMessage}
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setOtpMessage(null);
+            startVerifyTransition(async () => {
+              const res = await verifyAgencySignupOtpAction(activeState.email!, otpCode);
+              setOtpState(res);
+            });
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+              6-Digit Verification Code
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              className="w-full px-4 py-3 text-center tracking-[0.5em] font-mono text-lg font-bold rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isVerifying || otpCode.length !== 6}
+            className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm transition-all"
+          >
+            {isVerifying ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Verifying...</span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="w-4 h-4" />
+                <span>Verify &amp; Activate Workspace</span>
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="text-center">
+          <button
+            type="button"
+            disabled={isVerifying}
+            onClick={() => {
+              setOtpMessage(null);
+              startVerifyTransition(async () => {
+                const res = await resendSignupOtpAction(activeState.email!);
+                if (res.error) {
+                  setOtpState({ requiresVerification: true, email: activeState.email, error: res.error });
+                } else {
+                  setOtpState({ requiresVerification: true, email: activeState.email });
+                  setOtpMessage("A new verification code has been sent to your email.");
+                }
+              });
+            }}
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+          >
+            Didn&apos;t receive the code? Resend OTP
+          </button>
+        </div>
       </div>
     );
   }
@@ -288,6 +400,8 @@ export function SignupForm() {
           </div>
         </div>
       </div>
+
+      <TurnstileWidget className="flex justify-center" />
 
       {/* SUBMIT BUTTON */}
       <div className="pt-2">

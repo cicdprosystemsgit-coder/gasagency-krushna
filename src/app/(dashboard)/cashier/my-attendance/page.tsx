@@ -1,9 +1,12 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyAttendanceHistory } from "@/app/actions/attendance";
 import { AttendanceCalendar } from "@/components/attendance/AttendanceCalendar";
 
 export default async function CashierAttendancePage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("myAttendance");
   const session = await getSession();
   if (!session || session.role !== "CASHIER" || !session.agencyId) {
     redirect("/login");

@@ -1,4 +1,5 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { requirePageAccess } from "@/lib/server/guard";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -8,6 +9,8 @@ import { CommercialSalesClient } from "@/app/(dashboard)/admin/commercial-sales/
 import { checkPermission } from "@/lib/rbac";
 
 export default async function ManagerCommercialSalesPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("commercialSales");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "commercial_sales");

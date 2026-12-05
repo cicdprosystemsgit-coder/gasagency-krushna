@@ -29,6 +29,8 @@ import {
   Users,
 } from "lucide-react";
 import { createCommercialSale, deleteCommercialSale } from "@/app/actions/commercial-sales";
+import { CommercialSaleSchema } from "@/lib/validation/sales";
+import { firstError } from "@/lib/validation/common";
 import type { Customer, Product } from "@/generated/prisma";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { ExportActions } from "@/components/ui/ExportActions";
@@ -217,6 +219,21 @@ export function CommercialSalesClient({
     const udhariPrev = Number(form.udhariPrev) || 0;
     const udhariNew = amount - cashCollected;
     const balance = udhariPrev + udhariNew;
+
+    const clientCheck = CommercialSaleSchema.safeParse({
+      customerId: form.customerId,
+      productId: form.productId,
+      deliveredById: form.deliveredById || null,
+      qty: form.qty,
+      rate: form.rate,
+      cashCollected: form.cashCollected || 0,
+      udhariPrev: form.udhariPrev || 0,
+      date: selectedDate,
+    });
+    if (!clientCheck.success) {
+      setError(firstError(clientCheck.error));
+      return;
+    }
 
     const fd = new FormData();
     fd.append("customerId", form.customerId);

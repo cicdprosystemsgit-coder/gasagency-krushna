@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -7,6 +8,8 @@ import EmployeeExpenseClient from "@/app/(dashboard)/staff/expenses/EmployeeExpe
 export const dynamic = "force-dynamic";
 
 export default async function CashierExpensesPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("myExpenses");
   const session = await getSession();
   if (!session || session.role !== "CASHIER" || !session.agencyId) {
     redirect("/login");

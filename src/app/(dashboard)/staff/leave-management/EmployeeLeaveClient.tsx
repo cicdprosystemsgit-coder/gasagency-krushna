@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { applyForLeave, cancelLeave } from "@/app/actions/leave";
 import { formatDate, ROLE_LABELS } from "@/lib/utils";
+import { computeLeaveDays } from "@/lib/validation/leave";
 import {
   CalendarDays, Clock, CheckCircle2, XCircle, Plus,
   AlertTriangle, Trash2, FileText, CalendarRange,
@@ -51,13 +52,11 @@ function leaveTypeColor(type: string) {
   return LEAVE_TYPES.find((t) => t.value === type)?.color ?? "bg-slate-100 text-slate-700";
 }
 
+// Same function the server uses to recompute totalDays (client copy is UX only).
 function calculateDays(start: string, end: string, type: string): number {
   if (type === "HALF_DAY") return 0.5;
   if (!start || !end) return 0;
-  const s = new Date(start);
-  const e = new Date(end);
-  if (e < s) return 0;
-  return Math.floor((e.getTime() - s.getTime()) / 86400000) + 1;
+  return computeLeaveDays(new Date(start), new Date(end), type);
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────

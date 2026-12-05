@@ -34,5 +34,5 @@ export default async function CustomerPortalPage({ params }: { params: Promise<{
     );
   }
 
-  return <CustomerPortalClient data={data} customerCode={code} />;
+  return <CustomerPortalClient data={data} portalToken={code} />;
 }

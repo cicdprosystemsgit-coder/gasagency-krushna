@@ -56,6 +56,9 @@ export default function InteractiveLandingCockpit() {
           return (
             <button
               key={tab.id}
+              // Browser extensions (form fillers/password managers) inject attributes like
+              // `fdprocessedid` into buttons before hydration; ignore those attribute diffs.
+              suppressHydrationWarning
               onClick={() => setActiveTab(tab.id as typeof activeTab)}
               className={`flex items-center gap-2 px-3.5 py-2.5 rounded-t-lg text-xs font-semibold whitespace-nowrap transition-all border-b-2 ${
                 isActive

@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -10,6 +11,8 @@ export const metadata = { title: "My Salary | GasAgency" };
 import { checkPermission } from "@/lib/rbac";
 
 export default async function GodownKeeperMySalaryPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("mySalary");
   const session = await getSession();
   if (!session || session.role !== "GODOWN_KEEPER" || !session.agencyId) redirect("/login");
 

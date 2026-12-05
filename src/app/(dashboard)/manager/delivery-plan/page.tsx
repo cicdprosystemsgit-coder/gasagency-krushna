@@ -1,4 +1,5 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { requirePageAccess } from "@/lib/server/guard";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { DeliveryPlanHeader } from "@/app/(dashboard)/admin/delivery-plan/DeliveryPlanHeader";
@@ -9,6 +10,8 @@ interface PageProps {
 }
 
 export default async function ManagerDeliveryPlanPage({ searchParams }: PageProps) {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("deliveryPlan");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "delivery_plan");

@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -10,6 +11,8 @@ import { getAgencyLiveStockSummary, sortCatalogProducts } from "@/lib/stock-acco
 import { checkPermission } from "@/lib/rbac";
 
 export default async function ManagerInventoryPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("inventory");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "inventory");

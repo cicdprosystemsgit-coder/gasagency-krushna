@@ -1,4 +1,5 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { requirePageAccess } from "@/lib/server/guard";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -8,6 +9,8 @@ import { CreditLedgerClient } from "@/app/(dashboard)/admin/credit-ledger/Credit
 import { checkPermission } from "@/lib/rbac";
 
 export default async function StaffCreditLedgerPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("creditLedger");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "STAFF") redirect("/login");
   requireFeature(session, "credit_ledger");

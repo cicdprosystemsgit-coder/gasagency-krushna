@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -7,6 +8,8 @@ import { OfficeTransactionsClient } from "@/app/(dashboard)/admin/office-transac
 import { getProductStockMap } from "@/app/actions/gst-invoicing";
 
 export default async function ManagerOfficeTransactionsPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("transactions");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "office_transactions");

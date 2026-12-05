@@ -2,6 +2,7 @@
 
 import { LogOut, AlertTriangle, Menu } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { clearServiceWorkerCaches } from "@/lib/sw-cache";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/layout/NotificationBell";
@@ -105,7 +106,7 @@ export function Navbar({ userName, role, renewalAlerts = 0, sidebarCollapsed, on
                     </p>
                   </div>
                 </Link>
-                <form action={logoutAction}>
+                <form action={logoutAction} onSubmit={() => { void clearServiceWorkerCaches(); }}>
                   <button
                     type="submit"
                     title="Sign out"

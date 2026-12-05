@@ -698,7 +698,7 @@ function PaySalaryModal({
       } else {
         const result = await createSalaryRequest(fd);
         if ("error" in result && result.error) { setError(result.error); return; }
-        if (result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
+        if ("request" in result && result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
       }
     });
   }
@@ -1215,7 +1215,7 @@ function AddAdvanceModal({ staff, isAdmin, onClose, onDirectSuccess, onRequestSu
         fd.append("type", "ADVANCE");
         const result = await createSalaryRequest(fd);
         if ("error" in result && result.error) { setError(result.error); return; }
-        if (result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
+        if ("request" in result && result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
       }
     });
   }
@@ -1311,7 +1311,7 @@ function RecoverAdvanceModal({ advance, isAdmin, onClose, onDirectSuccess, onReq
         fd.append("remarks", `Recovery for advance of ${formatCurrency(advance.amount)}`);
         const result = await createSalaryRequest(fd);
         if ("error" in result && result.error) { setError(result.error); return; }
-        if (result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
+        if ("request" in result && result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
       }
     });
   }
@@ -1537,7 +1537,7 @@ function AddBonusModal({ staff, isAdmin, defaultMonth, defaultYear, onClose, onD
         fd.append("type", "BONUS");
         const result = await createSalaryRequest(fd);
         if ("error" in result && result.error) { setError(result.error); return; }
-        if (result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
+        if ("request" in result && result.request) onRequestSuccess(result.request as unknown as SalaryRequest);
       }
     });
   }
@@ -1842,7 +1842,7 @@ function ApprovalsTab({ requests, isAdmin, onRequestUpdated }: {
     startTransition(async () => {
       const result = await approveSalaryRequest(id);
       if ("error" in result && result.error) { alert(result.error); return; }
-      if (result.request) onRequestUpdated(result.request as unknown as SalaryRequest);
+      if ("request" in result && result.request) onRequestUpdated(result.request as unknown as SalaryRequest);
     });
   }
 
@@ -2078,7 +2078,7 @@ function RejectModal({ request, onClose, onSuccess }: {
     startTransition(async () => {
       const result = await rejectSalaryRequest(request.id, note.trim());
       if ("error" in result && result.error) { setError(result.error); return; }
-      if (result.request) onSuccess(result.request as unknown as SalaryRequest);
+      if ("request" in result && result.request) onSuccess(result.request as unknown as SalaryRequest);
     });
   }
 

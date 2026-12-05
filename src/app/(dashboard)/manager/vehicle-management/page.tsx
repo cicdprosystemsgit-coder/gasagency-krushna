@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -6,6 +7,8 @@ import { Truck } from "lucide-react";
 import { VehicleManagementClient } from "@/app/(dashboard)/admin/vehicle-management/VehicleManagementClient";
 
 export default async function ManagerVehicleManagementPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("vehicles");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER" || !session.agencyId)
     redirect("/login");

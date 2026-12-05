@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { raiseComplaintFromPortal } from "@/app/actions/customer-portal";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { isFeatureEnabled } from "@/lib/features";
 import { Package, CreditCard, MessageSquare, Receipt, Phone, MapPin, Building2, Plus, X, CheckCircle2 } from "lucide-react";
 
@@ -29,18 +30,29 @@ function fmtCur(n: number) {
   return `₹${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 }
 
-export function CustomerPortalClient({ data, customerCode }: { data: PortalData; customerCode: string }) {
+export function CustomerPortalClient({ data, portalToken }: { data: PortalData; portalToken: string }) {
   const [tab, setTab] = useState<"deliveries" | "payments" | "complaints" | "receipts">("deliveries");
   const [showComplaintForm, setShowComplaintForm] = useState(false);
   const [complaintForm, setComplaintForm] = useState({ category: "DELIVERY_DELAY", description: "" });
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [isPending, startTransition] = useTransition();
   const [complaintMsg, setComplaintMsg] = useState<string | null>(null);
 
   const handleRaiseComplaint = () => {
     startTransition(async () => {
-      const result = await raiseComplaintFromPortal({ customerCode, ...complaintForm });
+      const result = await raiseComplaintFromPortal({
+        portalToken,
+        ...complaintForm,
+        turnstileToken,
+      });
+      setTurnstileReset((n) => n + 1);
       if ("error" in result && result.error) { setComplaintMsg(result.error); }
-      else { setComplaintMsg("✅ Complaint raised successfully! We will contact you shortly."); setShowComplaintForm(false); }
+      else {
+        setComplaintMsg("✅ Complaint raised successfully! We will contact you shortly.");
+        setComplaintForm((f) => ({ ...f, description: "" }));
+        setShowComplaintForm(false);
+      }
     });
   };
 
@@ -147,6 +159,11 @@ export function CustomerPortalClient({ data, customerCode }: { data: PortalData;
                     {["DELIVERY_DELAY", "WRONG_CYLINDER", "BILLING", "CYLINDER_DAMAGE", "OTHER"].map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}
                   </select>
                   <textarea className="input mb-3" rows={3} placeholder="Describe your issue in detail…" value={complaintForm.description} onChange={(e) => setComplaintForm({ ...complaintForm, description: e.target.value })} />
+                  <TurnstileWidget
+                    className="mb-3"
+                    onTokenChange={setTurnstileToken}
+                    resetSignal={turnstileReset}
+                  />
                   <div className="flex gap-2">
                     <button onClick={handleRaiseComplaint} disabled={isPending} className="btn btn-primary text-[12px]">{isPending ? "Submitting…" : "Submit Complaint"}</button>
                     <button onClick={() => setShowComplaintForm(false)} className="btn btn-secondary text-[12px]">Cancel</button>

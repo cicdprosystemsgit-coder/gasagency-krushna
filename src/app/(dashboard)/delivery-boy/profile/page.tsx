@@ -1,5 +1,6 @@
 import { getUserProfileData } from "@/app/actions/profile";
 import { UserProfileView } from "@/components/profile/UserProfileView";
+import { requirePageAccess } from "@/lib/server/guard";
 import { redirect } from "next/navigation";
 
 export const metadata = {
@@ -7,6 +8,7 @@ export const metadata = {
 };
 
 export default async function DeliveryBoyProfilePage() {
+  await requirePageAccess("profile");
   const { profile, error } = await getUserProfileData();
   if (error || !profile) {
     redirect("/login");

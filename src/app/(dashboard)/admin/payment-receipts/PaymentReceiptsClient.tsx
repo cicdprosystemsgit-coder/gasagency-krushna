@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { Receipt, Plus, X, DollarSign, CreditCard, Smartphone, Banknote, Trash2, FileText } from "lucide-react";
 import { createPaymentReceipt, deletePaymentReceipt } from "@/app/actions/payment-receipts";
+import { PaymentReceiptSchema } from "@/lib/validation/transactions";
+import { firstError } from "@/lib/validation/common";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
 import { createCustomer } from "@/app/actions/customers";
@@ -134,6 +136,19 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
     const finalPaymentMode = form.paymentMode === "Others" ? otherPaymentApp.trim() : form.paymentMode;
     if (form.paymentMode === "Others" && !otherPaymentApp.trim()) {
       setError("Please specify the payment app name");
+      return;
+    }
+
+    const parsed = PaymentReceiptSchema.safeParse({
+      customerId: form.customerId,
+      amount: form.amount,
+      paymentMode: finalPaymentMode,
+      utrNo: form.utrNo || undefined,
+      date: form.date,
+      notes: form.notes || undefined,
+    });
+    if (!parsed.success) {
+      setError(firstError(parsed.error));
       return;
     }
 

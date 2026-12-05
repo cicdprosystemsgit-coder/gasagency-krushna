@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -9,6 +10,8 @@ import { getProductStockMap } from "@/app/actions/gst-invoicing";
 import { checkPermission } from "@/lib/rbac";
 
 export default async function StaffGstInvoicingPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("gstInvoices");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "STAFF" || !session.agencyId) redirect("/login");
   requireFeature(session, "gst_invoicing");

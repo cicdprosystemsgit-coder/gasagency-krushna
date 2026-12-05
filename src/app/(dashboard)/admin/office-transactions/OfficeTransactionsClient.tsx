@@ -10,6 +10,8 @@ import {
   PackageX, Sparkles, ShoppingBag, Landmark, ArrowRight, ArrowLeft, Filter, X, CalendarDays, Wallet
 } from "lucide-react";
 import { createOfficeTransaction, deleteOfficeTransaction, verifyRegulatorNumber } from "@/app/actions/office-transactions";
+import { OfficeTransactionSchema } from "@/lib/validation/transactions";
+import { firstError } from "@/lib/validation/common";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import type { Product } from "@/generated/prisma";
@@ -457,6 +459,24 @@ export function OfficeTransactionsClient({
     
     // Combine date and time
     const combinedDateObj = new Date(`${form.txnDate || selectedDate}T${form.txnTime || "12:00"}:00`);
+    const parsedTxn = OfficeTransactionSchema.safeParse({
+      type: form.type,
+      inventoryId: form.inventoryId || null,
+      customerId: selectedCustomer?.id || null,
+      qty: form.qty,
+      unitRate: form.unitRate,
+      paymentMode: finalPaymentMode,
+      description: form.description,
+      remarks: form.remarks,
+      date: combinedDateObj,
+      regulatorNo: form.type === "REGULATOR" ? form.regulatorNo.trim() : null,
+      oldRegulatorNo: form.type === "REGULATOR_REPLACE" ? form.oldRegulatorNo.trim() : null,
+      newRegulatorNo: form.type === "REGULATOR_REPLACE" ? form.newRegulatorNo.trim() : null,
+    });
+    if (!parsedTxn.success) {
+      setError(firstError(parsedTxn.error));
+      return;
+    }
     fd.append("date", combinedDateObj.toISOString());
     fd.append("addedById", userId);
     if (form.type === "REGULATOR") {

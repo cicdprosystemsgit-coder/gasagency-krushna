@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -9,6 +10,8 @@ import { checkPermission } from "@/lib/rbac";
 export const dynamic = "force-dynamic";
 
 export default async function DeliveryCountPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("deliveryCount");
   const session = await getSession();
   if (!session || !["DELIVERY_BOY", "ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     redirect("/login");

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, Building2 } from "lucide-react";
 import Link from "next/link";
 import { AgencyAccountClient } from "./AgencyAccountClient";
+import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AgencyAccountPage() {
   const session = await getSessionWithFeatures();
@@ -17,13 +18,14 @@ export default async function AgencyAccountPage() {
     orderBy: { createdAt: "asc" },
   });
 
-  const agencyAccountIds = agencyAccounts.map((a) => a.id);
+  const decryptedAccounts = agencyAccounts.map(decryptAccountPii);
+  const agencyAccountIds = decryptedAccounts.map((a) => a.id);
 
   let transactions: any[] = [];
   let ownerDrawings: any[] = [];
 
   if (agencyAccountIds.length > 0) {
-    transactions = await prisma.personalTransaction.findMany({
+    const rawTx = await prisma.personalTransaction.findMany({
       where: { accountId: { in: agencyAccountIds }, agencyId: session.agencyId },
       include: {
         account: {
@@ -32,6 +34,7 @@ export default async function AgencyAccountPage() {
       },
       orderBy: { date: "desc" },
     });
+    transactions = rawTx.map((t) => ({ ...t, account: decryptAccountPii(t.account) }));
   }
 
   // Owner Drawings: all personal transactions across ALL accounts that are 
@@ -76,7 +79,7 @@ export default async function AgencyAccountPage() {
       />
 
       <AgencyAccountClient
-        agencyAccounts={JSON.parse(JSON.stringify(agencyAccounts))}
+        agencyAccounts={JSON.parse(JSON.stringify(decryptedAccounts))}
         initialTransactions={JSON.parse(JSON.stringify(transactions))}
         ownerDrawings={JSON.parse(JSON.stringify(ownerDrawings))}
       />

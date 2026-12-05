@@ -27,6 +27,8 @@ import {
   Pencil,
 } from "lucide-react";
 import { createCreditEntry, addCustomer, updateCreditEntry } from "@/app/actions/credit-ledger";
+import { CreditEntrySchema } from "@/lib/validation/sales";
+import { firstError } from "@/lib/validation/common";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { buildPdfReport, pdfCurrency } from "@/lib/pdf-builder";
@@ -337,12 +339,9 @@ export function CreditLedgerClient({ customers, initialEntries, canEdit, userId 
 
   function handleEntry(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.customerId) {
-      setError("Please select a customer");
-      return;
-    }
-    if (!form.amount || Number(form.amount) <= 0) {
-      setError("Please enter a valid amount");
+    const parsed = CreditEntrySchema.safeParse(form);
+    if (!parsed.success) {
+      setError(firstError(parsed.error));
       return;
     }
 

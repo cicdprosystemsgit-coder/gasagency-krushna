@@ -8,6 +8,7 @@ import {
   PanelLeftClose, PanelLeft, LogOut, ShieldCheck, PhoneCall, CreditCard,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { clearServiceWorkerCaches } from "@/lib/sw-cache";
 
 interface NavItem {
   label: string;
@@ -170,7 +171,7 @@ export function SystemAdminSidebar({ name, newDemoCount = 0 }: { name: string; n
                 <p style={{ fontSize: 10, color: "#475569" }}>System Admin</p>
               </div>
             </div>
-            <form action={logoutAction}>
+            <form action={logoutAction} onSubmit={() => { void clearServiceWorkerCaches(); }}>
               <button type="submit" style={{
                 display: "flex", alignItems: "center", gap: 8, width: "100%",
                 padding: "6px 8px", borderRadius: 6, fontSize: 12, fontWeight: 500,

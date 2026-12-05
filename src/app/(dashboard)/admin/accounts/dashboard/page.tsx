@@ -1,10 +1,11 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { DashboardClient } from "./DashboardClient";
+import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AccountsDashboardPage() {
   const session = await getSessionWithFeatures();
@@ -69,7 +70,7 @@ export default async function AccountsDashboardPage() {
       />
 
       <DashboardClient
-        accounts={accounts}
+        accounts={accounts.map(decryptAccountPii)}
         transactions={transactions}
         udhaariList={udhaariList}
         salaryDrawings={salaryDrawings}

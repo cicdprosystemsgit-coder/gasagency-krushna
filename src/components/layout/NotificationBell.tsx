@@ -33,6 +33,7 @@ type Notification = {
 
 const TYPE_ICONS: Record<string, { bg: string; color: string; label: string }> = {
   LEAVE_REQUEST:                  { bg: "#EFF6FF", color: "#2563EB", label: "Leave" },
+  SECURITY_ALERT:                 { bg: "#FEF2F2", color: "#DC2626", label: "Security" },
   LEAVE_APPROVED:                 { bg: "#F0FDF4", color: "#16A34A", label: "Leave" },
   LEAVE_REJECTED:                 { bg: "#FEF2F2", color: "#DC2626", label: "Leave" },
   SALARY_REQUEST:                 { bg: "#FFFBEB", color: "#D97706", label: "Salary" },

@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -7,6 +8,8 @@ import { ManagerDailyClosingClient } from "./ManagerDailyClosingClient";
 import { enrichClosingsWithOnlineBreakdown } from "@/lib/daily-closing-helpers";
 
 export default async function ManagerDailyClosingPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("dailyClosings");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "daily_closing");

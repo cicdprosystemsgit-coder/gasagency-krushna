@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -8,6 +9,8 @@ import { MyDeliveriesClient } from "./MyDeliveriesClient";
 import { checkPermission } from "@/lib/rbac";
 
 export default async function MyDeliveriesPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("myDeliveries");
   const session = await getSession();
   if (!session || session.role !== "DELIVERY_BOY") redirect("/login");
 

@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -6,6 +7,8 @@ import { FileText } from "lucide-react";
 import { GstInvoicingClient } from "@/app/(dashboard)/staff/gst-invoicing/GstInvoicingClient";
 
 export default async function ManagerGstInvoicingPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("gstInvoices");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER" || !session.agencyId) redirect("/login");
   requireFeature(session, "gst_invoicing");

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { submitDemoRequest, DemoState } from "@/app/actions/demo";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { CheckCircle2, Loader2, Phone, Mail, User } from "lucide-react";
 
 const initial: DemoState = {};
@@ -87,6 +88,8 @@ export default function BookDemoForm() {
           {state.error}
         </p>
       )}
+
+      <TurnstileWidget className="flex justify-center" />
 
       <button
         type="submit"

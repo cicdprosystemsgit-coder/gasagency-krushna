@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -10,6 +11,8 @@ import ExpenseApprovalsClient from "./ExpenseApprovalsClient";
 export const dynamic = "force-dynamic";
 
 export default async function ManagerExpensesPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("expenses");
   const session = await getSessionWithFeatures();
   if (!session || !["MANAGER", "ADMIN"].includes(session.role) || !session.agencyId) {
     redirect("/login");

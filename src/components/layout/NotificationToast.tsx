@@ -21,6 +21,7 @@ const TYPE_META: Record<
   { bg: string; color: string; accent: string; label: string }
 > = {
   LEAVE_REQUEST:                  { bg: "#EFF6FF", color: "#2563EB", accent: "#3B82F6", label: "Leave" },
+  SECURITY_ALERT:                 { bg: "#FEF2F2", color: "#DC2626", accent: "#EF4444", label: "Security" },
   LEAVE_APPROVED:                 { bg: "#F0FDF4", color: "#16A34A", accent: "#22C55E", label: "Approved" },
   LEAVE_REJECTED:                 { bg: "#FEF2F2", color: "#DC2626", accent: "#EF4444", label: "Rejected" },
   SALARY_REQUEST:                 { bg: "#FFFBEB", color: "#D97706", accent: "#F59E0B", label: "Salary" },

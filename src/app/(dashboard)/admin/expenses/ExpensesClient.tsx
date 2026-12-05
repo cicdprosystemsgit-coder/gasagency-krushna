@@ -8,6 +8,8 @@ import { SelectWithAdd, type SelectOption } from "@/components/ui/SelectWithAdd"
 import { formatCurrency, formatDate, getDaysUntilRenewal, getRenewalStatus } from "@/lib/utils";
 import { Plus, AlertTriangle, Car, Building2, Wallet, Trash2 } from "lucide-react";
 import { createExpense, createAsset, deleteAsset } from "@/app/actions/expenses";
+import { ExpenseSchema } from "@/lib/validation/expenses";
+import { firstError } from "@/lib/validation/common";
 import { AddExpenseModal } from "@/components/expenses/AddExpenseModal";
 import { ExpenseCategoriesClient } from "../expense-categories/ExpenseCategoriesClient";
 import type { VehicleAgencyAsset } from "@/generated/prisma";
@@ -98,8 +100,8 @@ export function ExpensesClient({
 
   function handleExpense(e: React.FormEvent) {
     e.preventDefault();
-    if (!expenseForm.description.trim()) { setError("Description required"); return; }
-    if (!expenseForm.amount || Number(expenseForm.amount) <= 0) { setError("Valid amount required"); return; }
+    const parsed = ExpenseSchema.safeParse(expenseForm);
+    if (!parsed.success) { setError(firstError(parsed.error)); return; }
     const fd = new FormData();
     Object.entries(expenseForm).forEach(([k, v]) => fd.append(k, v));
     fd.append("addedById", userId);

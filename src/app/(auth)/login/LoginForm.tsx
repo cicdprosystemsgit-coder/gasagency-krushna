@@ -50,28 +50,19 @@ export function LoginForm({
 
   useEffect(() => {
     try {
-      const email = localStorage.getItem("last_active_email");
-      if (email) {
-        // Pre-fill input without triggering React cascading re-renders
-        const emailInput = document.getElementById("email") as HTMLInputElement | null;
-        if (emailInput && !emailInput.value) emailInput.value = email;
-        const idInput = document.getElementById("identifier") as HTMLInputElement | null;
-        if (idInput && !idInput.value) idInput.value = email;
-
-        // If user logged in within the last 6 hours, directly auto-login
-        fetch(`/api/auth/auto-login?email=${encodeURIComponent(email)}`)
-          .then((res) => res.json())
-          .then((data) => {
-            if (data?.directLogin && data?.dashboard) {
-              setSavedEmail(email);
-              setIsAutoLoggingIn(true);
-              window.location.href = data.dashboard;
-            }
-          })
-          .catch(() => {});
-      }
+      // Check active session via POST using server-side httpOnly last_active_email cookie (V44)
+      fetch("/api/auth/auto-login", { method: "POST" })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.directLogin && data?.dashboard) {
+            setSavedEmail(data.email || "");
+            setIsAutoLoggingIn(true);
+            window.location.href = data.dashboard;
+          }
+        })
+        .catch(() => {});
     } catch {
-      // Ignore localStorage access restrictions
+      // Ignore client errors
     }
   }, []);
 

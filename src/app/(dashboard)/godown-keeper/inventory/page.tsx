@@ -1,4 +1,5 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { requirePageAccess } from "@/lib/server/guard";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { GodownInventoryClient } from "./GodownInventoryClient";
@@ -6,6 +7,8 @@ import { GodownInventoryClient } from "./GodownInventoryClient";
 import { checkPermission } from "@/lib/rbac";
 
 export default async function GodownInventoryPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("inventory");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "GODOWN_KEEPER" || !session.agencyId) redirect("/login");
   requireFeature(session, "inventory");

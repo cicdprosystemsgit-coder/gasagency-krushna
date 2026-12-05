@@ -16,6 +16,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { clearServiceWorkerCaches } from "@/lib/sw-cache";
 
 const INACTIVITY_LIMIT_MS  = 6 * 60 * 60 * 1000;  // 6 hours
 const CHECK_INTERVAL_MS    = 60 * 1000;             // check every 60 s
@@ -83,12 +84,13 @@ export function SessionGuard() {
           window.removeEventListener(ev, handleActivity)
         );
 
-        // Call server logout (best-effort — clears cookies)
+        // Call server logout (best-effort — clears cookies) + wipe PWA caches (V31)
         try {
           await fetch("/api/auth/logout", { method: "POST" });
         } catch {
           /* proceed regardless */
         }
+        await clearServiceWorkerCaches();
 
         router.replace("/session-expired?reason=inactivity");
       }

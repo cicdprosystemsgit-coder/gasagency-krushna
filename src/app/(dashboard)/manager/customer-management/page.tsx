@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -6,6 +7,8 @@ import { Users } from "lucide-react";
 import { CustomerManagementClient } from "@/app/(dashboard)/admin/customer-management/CustomerManagementClient";
 
 export default async function ManagerCustomerManagementPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("customers");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER" || !session.agencyId)
     redirect("/login");

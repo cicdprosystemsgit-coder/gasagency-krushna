@@ -1,7 +1,7 @@
 // Service Worker for Gas Agency PWA
-const CACHE_NAME = "gas-agency-v2";
+// V31: Cache static assets only — NEVER cache authenticated HTML pages or RSC payloads.
+const CACHE_NAME = "gas-agency-static-v3";
 const STATIC_ASSETS = [
-  "/",
   "/manifest.json",
   "/offline",
 ];
@@ -11,7 +11,23 @@ function isCacheable(request) {
   return url.protocol === "http:" || url.protocol === "https:";
 }
 
-// Install — cache static assets
+function isStaticAssetPath(pathname) {
+  return (
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/icons/") ||
+    pathname === "/manifest.json" ||
+    pathname === "/offline"
+  );
+}
+
+function isResponseCacheable(response) {
+  if (!response || !response.ok) return false;
+  const cc = (response.headers.get("Cache-Control") || "").toLowerCase();
+  if (cc.includes("private") || cc.includes("no-store")) return false;
+  return true;
+}
+
+// Install — cache only static shell assets
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
@@ -19,7 +35,7 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
-// Activate — clean old caches
+// Activate — delete all previous caches (including old page caches)
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -29,12 +45,20 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Fetch — network-first for pages, skip local dev, non-GET, APIs, and external domains
+// Allow clients to explicitly clear all caches on logout / session expiry
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_CACHE") {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    );
+  }
+});
+
+// Fetch — cache static assets only; never cache dashboard pages or RSC payloads
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Only handle same-origin requests; skip external domains (Cloudinary, Google Maps/Translate, etc.)
   if (
     url.origin !== self.location.origin ||
     url.hostname === "localhost" ||
@@ -46,30 +70,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for local static assets (production only)
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  // Static assets only
+  if (isStaticAssetPath(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-        if (isCacheable(request)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      }))
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            if (isResponseCacheable(response)) {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return response;
+          })
+      )
     );
     return;
   }
 
-  // Network-first for pages
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok && isCacheable(request)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request).then((matched) => matched || caches.match("/offline")))
-  );
+  // Document navigation: network-only with offline fallback (never cached)
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() => caches.match("/offline"))
+    );
+  }
 });

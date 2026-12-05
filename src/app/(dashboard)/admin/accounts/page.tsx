@@ -1,9 +1,10 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Wallet } from "lucide-react";
 import { AccountsClient } from "./AccountsClient";
+import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AccountsPage() {
   const session = await getSessionWithFeatures();
@@ -23,7 +24,7 @@ export default async function AccountsPage() {
         icon={<Wallet className="w-5 h-5" />}
       />
       <AccountsClient
-        initialAccounts={accounts}
+        initialAccounts={accounts.map(decryptAccountPii)}
         userId={session.userId}
       />
     </div>

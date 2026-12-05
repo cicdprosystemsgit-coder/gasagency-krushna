@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -30,6 +31,8 @@ function PaymentBadge({ mode }: { mode: string }) {
 import { checkPermission } from "@/lib/rbac";
 
 export default async function DeliveryLedgerPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("deliveryLedger");
   const session = await getSession();
   if (!session || session.role !== "DELIVERY_BOY") redirect("/login");
 

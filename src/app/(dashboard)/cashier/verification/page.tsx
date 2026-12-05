@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -13,6 +14,8 @@ export default async function CashierVerificationPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("cashierVerification");
   const session = await getSession();
   if (!session || !["CASHIER", "ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     redirect("/login");

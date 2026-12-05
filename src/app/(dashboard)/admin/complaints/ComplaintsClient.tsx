@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { prisma } from "@/lib/prisma";
 import { MessageSquarePlus, CheckCircle2, Clock, AlertCircle, XCircle, Filter } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 

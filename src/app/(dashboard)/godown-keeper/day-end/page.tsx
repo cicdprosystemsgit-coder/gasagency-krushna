@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -15,6 +16,8 @@ interface PageProps {
 }
 
 export default async function GodownKeeperDayEndPage({ searchParams }: PageProps) {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("godownDayEnd");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "GODOWN_KEEPER") redirect("/login");
   requireFeature(session, "godown");

@@ -5,6 +5,8 @@ import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Plus, FileText, Eye, Trash2, Download, Building2, Phone, MapPin, Receipt, CheckCircle, AlertCircle } from "lucide-react";
 import { createGstInvoice } from "@/app/actions/gst-invoicing";
+import { GstInvoiceSchema } from "@/lib/validation/gst";
+import { firstError } from "@/lib/validation/common";
 import { generateGstInvoicePDF } from "@/lib/generateGstInvoicePDF";
 import type { Customer, Product } from "@/generated/prisma";
 import { createCustomer } from "@/app/actions/customers";
@@ -251,9 +253,13 @@ export function GstInvoicingClient({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.customerId) { setError("Please select a customer"); return; }
-    if (items.some((i) => !i.productId || i.qty <= 0)) {
-      setError("Please fill all item details");
+    const parsed = GstInvoiceSchema.safeParse({
+      customerId: form.customerId,
+      date: form.date,
+      items,
+    });
+    if (!parsed.success) {
+      setError(firstError(parsed.error));
       return;
     }
     if (hasStockError) {

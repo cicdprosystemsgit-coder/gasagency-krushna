@@ -360,7 +360,7 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
         )}
 
         {/* Map (full width on top on mobile, right panel on desktop) */}
-        <div className="order-1 lg:order-2 w-full flex-1 relative rounded-xl border border-zinc-200 shadow-sm overflow-hidden h-[380px] sm:h-[460px] lg:h-[560px]">
+        <div className="order-1 lg:order-2 w-full flex-none lg:flex-1 relative rounded-xl border border-zinc-200 shadow-sm overflow-hidden h-[380px] min-h-[380px] sm:h-[460px] sm:min-h-[460px] lg:h-[560px] lg:min-h-[560px]">
           {/* Live pulse badge */}
           {polling && (
             <div className="absolute top-3 left-3 z-[20] flex items-center gap-1.5 bg-white/95 backdrop-blur-sm rounded-full px-2.5 py-1 border border-emerald-300 shadow text-[10px] sm:text-[11px] font-bold text-emerald-700">
@@ -372,7 +372,7 @@ function AdminAttendanceMapContent({ data: initialData, layer, selectedDate }: P
           <Map
             defaultCenter={{ lat: 20.5937, lng: 78.9629 }}
             defaultZoom={5}
-            style={{ height: "100%", width: "100%" }}
+            style={{ height: "100%", width: "100%", minHeight: "380px" }}
             mapId="DEMO_MAP_ID"
           >
             {routeLinePaths.length === 2 && (

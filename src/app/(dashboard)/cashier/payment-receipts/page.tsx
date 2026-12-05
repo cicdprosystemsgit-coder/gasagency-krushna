@@ -1,9 +1,12 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSessionWithFeatures } from "@/lib/feature-gate";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PaymentReceiptsClient } from "@/app/(dashboard)/admin/payment-receipts/PaymentReceiptsClient";
 
 export default async function CashierPaymentReceiptsPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("paymentReceipts");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "CASHIER" || !session.agencyId) {
     redirect("/login");

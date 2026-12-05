@@ -17,6 +17,7 @@ import {
   unlinkCustomerRecord,
   unlinkAllCustomerRecords,
   getCustomersPaginated,
+  regenerateCustomerPortalToken,
 } from "@/app/actions/customers";
 import { Modal } from "@/components/ui/Modal";
 import { BulkImportModal } from "@/components/customers/BulkImportModal";
@@ -25,6 +26,8 @@ import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import { toast } from "sonner";
+import { CustomerSchema, customerRuleError } from "@/lib/validation/customers";
+import { firstError, formDataToObject } from "@/lib/validation/common";
 import {
   Plus, Search, Edit2, Trash2, Users, Phone, MapPin,
   Building2, User, FileText, CheckCircle, XCircle, Hash,
@@ -41,6 +44,7 @@ export interface Customer {
   areaRoute?: string | null;
   type: "DOMESTIC" | "COMMERCIAL";
   customerCode: string | null;
+  portalToken?: string | null;
   email: string | null;
   gstNumber: string | null;
   contactPerson: string | null;
@@ -245,6 +249,31 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
     loadCustomers();
   }, [loadCustomers]);
 
+  function copyPortalLink(c: Customer) {
+    if (!c.portalToken) {
+      toast.error("Portal link is not available for this customer yet.");
+      return;
+    }
+    const url = `${window.location.origin}/customer/${c.portalToken}`;
+    navigator.clipboard.writeText(url).then(
+      () => toast.success(`Copied portal link for ${c.name}`),
+      () => toast.error("Failed to copy link to clipboard")
+    );
+  }
+
+  async function handleRegeneratePortalLink(customerId: string) {
+    const res = await regenerateCustomerPortalToken(customerId);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    if (res.portalToken) {
+      setCustomers((prev) => prev.map((c) => (c.id === customerId ? { ...c, portalToken: res.portalToken! } : c)));
+      setViewCustomer((prev) => (prev && prev.id === customerId ? { ...prev, portalToken: res.portalToken! } : prev));
+      toast.success("Customer portal link rotated. Old links are now invalid.");
+    }
+  }
+
   // ── Soft Deletion (1st step delete -> moves to Trash) ─────────────────────
   async function handleDelete(c: Customer) {
     const ok = await confirm({
@@ -410,9 +439,19 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
   async function handleAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError("");
-    setFormLoading(true);
     const fd = new FormData(e.currentTarget);
     fd.set("type", activeTab === "COMMERCIAL" ? "COMMERCIAL" : "DOMESTIC");
+    const parsed = CustomerSchema.safeParse(formDataToObject(fd));
+    if (!parsed.success) {
+      setFormError(firstError(parsed.error));
+      return;
+    }
+    const ruleErr = customerRuleError(parsed.data.type, parsed.data);
+    if (ruleErr) {
+      setFormError(ruleErr);
+      return;
+    }
+    setFormLoading(true);
 
     startTransition(async () => {
       const res = await createCustomer(fd);
@@ -432,8 +471,18 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
     e.preventDefault();
     if (!editCustomer) return;
     setFormError("");
-    setFormLoading(true);
     const fd = new FormData(e.currentTarget);
+    const parsed = CustomerSchema.omit({ type: true }).safeParse(formDataToObject(fd));
+    if (!parsed.success) {
+      setFormError(firstError(parsed.error));
+      return;
+    }
+    const ruleErr = customerRuleError(editCustomer.type, { ...parsed.data, type: editCustomer.type });
+    if (ruleErr) {
+      setFormError(ruleErr);
+      return;
+    }
+    setFormLoading(true);
 
     startTransition(async () => {
       const res = await updateCustomer(editCustomer.id, fd);
@@ -771,6 +820,7 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
           onToggle={handleToggle}
           onDelete={canDelete ? handleDelete : undefined}
           onView={setViewCustomer}
+          onCopyPortalLink={copyPortalLink}
         />
       ) : activeTab === "COMMERCIAL" ? (
         <CommercialTable
@@ -782,6 +832,7 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
           onToggle={handleToggle}
           onDelete={canDelete ? handleDelete : undefined}
           onView={setViewCustomer}
+          onCopyPortalLink={copyPortalLink}
         />
       ) : (
         <DeletedCustomersTable
@@ -911,7 +962,13 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
         title="Customer Details"
         size="md"
       >
-        {viewCustomer && <CustomerDetailView customer={viewCustomer} />}
+        {viewCustomer && (
+          <CustomerDetailView
+            customer={viewCustomer}
+            onCopyPortalLink={copyPortalLink}
+            onRegeneratePortalLink={handleRegeneratePortalLink}
+          />
+        )}
       </Modal>
 
       {/* ── Manage Linked History / Records Modal ──────────────────────────── */}
@@ -1283,7 +1340,7 @@ function LinkedHistoryModal({
 
 // ── Domestic table ────────────────────────────────────────────────────────────
 function DomesticTable({
-  customers, selectedIds, onToggleSelect, onToggleSelectAll, onEdit, onToggle, onDelete, onView,
+  customers, selectedIds, onToggleSelect, onToggleSelectAll, onEdit, onToggle, onDelete, onView, onCopyPortalLink,
 }: {
   customers: Customer[];
   selectedIds: string[];
@@ -1293,6 +1350,7 @@ function DomesticTable({
   onToggle: (id: string) => void;
   onDelete?: (c: Customer) => void;
   onView: (c: Customer) => void;
+  onCopyPortalLink: (c: Customer) => void;
 }) {
   const allSelected = customers.length > 0 && customers.every((c) => selectedIds.includes(c.id));
 
@@ -1478,6 +1536,15 @@ function DomesticTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
+                      {c.portalToken && (
+                        <button
+                          onClick={() => onCopyPortalLink(c)}
+                          title="Copy Customer Portal Link"
+                          className="btn-action cursor-pointer"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onEdit(c)}
                         title="Edit"
@@ -1515,7 +1582,7 @@ function DomesticTable({
 
 // ── Commercial table ──────────────────────────────────────────────────────────
 function CommercialTable({
-  customers, selectedIds, onToggleSelect, onToggleSelectAll, onEdit, onToggle, onDelete, onView,
+  customers, selectedIds, onToggleSelect, onToggleSelectAll, onEdit, onToggle, onDelete, onView, onCopyPortalLink,
 }: {
   customers: Customer[];
   selectedIds: string[];
@@ -1525,6 +1592,7 @@ function CommercialTable({
   onToggle: (id: string) => void;
   onDelete?: (c: Customer) => void;
   onView: (c: Customer) => void;
+  onCopyPortalLink: (c: Customer) => void;
 }) {
   const allSelected = customers.length > 0 && customers.every((c) => selectedIds.includes(c.id));
 
@@ -1754,6 +1822,15 @@ function CommercialTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
+                      {c.portalToken && (
+                        <button
+                          onClick={() => onCopyPortalLink(c)}
+                          title="Copy Customer Portal Link"
+                          className="btn-action cursor-pointer"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onEdit(c)}
                         title="Edit"
@@ -1987,7 +2064,16 @@ function CommercialForm({ defaults }: { defaults?: Customer }) {
 }
 
 // ── Customer Detail View ──────────────────────────────────────────────────────
-function CustomerDetailView({ customer }: { customer: Customer }) {
+function CustomerDetailView({
+  customer,
+  onCopyPortalLink,
+  onRegeneratePortalLink,
+}: {
+  customer: Customer;
+  onCopyPortalLink: (c: Customer) => void;
+  onRegeneratePortalLink: (customerId: string) => Promise<void>;
+}) {
+  const [rotating, setRotating] = useState(false);
   const isDomestic = customer.type === "DOMESTIC";
   const displayName = customer.name.replace(/\s*\(Deleted\)$/i, "").trim();
 
@@ -2048,6 +2134,41 @@ function CustomerDetailView({ customer }: { customer: Customer }) {
         <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
           <p className="text-[11px] text-zinc-400 font-medium">Delivery Address</p>
           <p className="text-zinc-800">{customer.address}</p>
+        </div>
+      )}
+
+      {!customer.isDeleted && (
+        <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200/80 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-blue-800 font-semibold flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5" />
+              Customer Self-Service Portal Link
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onCopyPortalLink(customer)}
+                className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+              >
+                Copy Portal Link
+              </button>
+              <button
+                type="button"
+                disabled={rotating}
+                onClick={async () => {
+                  setRotating(true);
+                  await onRegeneratePortalLink(customer.id);
+                  setRotating(false);
+                }}
+                className="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-blue-300 bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-50 cursor-pointer"
+              >
+                {rotating ? "Rotating..." : "Rotate Link"}
+              </button>
+            </div>
+          </div>
+          <p className="font-mono text-[11px] text-blue-900/80 break-all">
+            {customer.portalToken ? `/customer/${customer.portalToken}` : "Not generated yet — click Rotate Link."}
+          </p>
         </div>
       )}
     </div>

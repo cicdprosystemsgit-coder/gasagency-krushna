@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
 import { TransferClient } from "./TransferClient";
+import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function TransferPage() {
   const session = await getSessionWithFeatures();
@@ -34,7 +35,7 @@ export default async function TransferPage() {
         icon={<ArrowRightLeft className="w-5 h-5" />}
       />
 
-      <TransferClient accounts={accounts} />
+      <TransferClient accounts={accounts.map(decryptAccountPii)} />
     </div>
   );
 }

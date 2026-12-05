@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -8,6 +9,8 @@ import { fetchMySalaryData } from "@/lib/fetchMySalaryData";
 export const metadata = { title: "My Salary | GasAgency" };
 
 export default async function StaffMySalaryPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("mySalary");
   const session = await getSession();
   if (!session || session.role !== "STAFF" || !session.agencyId) redirect("/login");
 

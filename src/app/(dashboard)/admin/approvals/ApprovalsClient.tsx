@@ -689,7 +689,7 @@ function SalaryRequestsSection({
         ? await approveSalaryRequest(id)
         : await managerApproveSalaryRequest(id);
       if ("error" in result && result.error) { alert(result.error); return; }
-      if (result.request) onUpdate(result.request as unknown as SalaryRequest);
+      if ("request" in result && result.request) onUpdate(result.request as unknown as SalaryRequest);
     });
   }
 
@@ -701,7 +701,7 @@ function SalaryRequestsSection({
         ? await rejectSalaryRequest(rejectModal.id, rejectNote.trim())
         : await managerRejectSalaryRequest(rejectModal.id, rejectNote.trim());
       if ("error" in result && result.error) { alert(result.error); return; }
-      if (result.request) {
+      if ("request" in result && result.request) {
         onUpdate(result.request as unknown as SalaryRequest);
         setRejectModal(null);
         setRejectNote("");
@@ -1856,7 +1856,7 @@ function DeliveryCountRequestsSection({
         toast.error(result.error);
         return;
       }
-      if (result.request) {
+      if ("request" in result && result.request) {
         onUpdate(result.request as unknown as DeliveryCountRequestItem);
         const wasDirect =
           (result.request as any).isDirectFill || !!(result.request as any).tripLogId;
@@ -1881,7 +1881,7 @@ function DeliveryCountRequestsSection({
         toast.error(result.error);
         return;
       }
-      if (result.request) {
+      if ("request" in result && result.request) {
         onUpdate(result.request as unknown as DeliveryCountRequestItem);
         toast.success("Request rejected.");
         setRejectModal(null);

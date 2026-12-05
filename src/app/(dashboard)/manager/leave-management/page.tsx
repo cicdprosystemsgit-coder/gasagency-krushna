@@ -1,9 +1,12 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { requirePageAccess } from "@/lib/server/guard";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { ManagerLeaveClient } from "./ManagerLeaveClient";
 
 export default async function ManagerLeavePage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("leaves");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER" || !session.agencyId) redirect("/login");
   requireFeature(session, "leave_management");

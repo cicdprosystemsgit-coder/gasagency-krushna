@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, Landmark } from "lucide-react";
 import Link from "next/link";
 import { AccountStatementClient } from "./AccountStatementClient";
+import { decryptAccountPii } from "@/lib/encryption";
 
 interface PageProps {
   params: Promise<{ accountId: string }>;
@@ -17,11 +18,12 @@ export default async function AccountDetailPage({ params }: PageProps) {
   const { accountId } = await params;
 
   // Fetch the account details
-  const account = await prisma.personalAccount.findFirst({
+  const rawAccount = await prisma.personalAccount.findFirst({
     where: { id: accountId, agencyId: session.agencyId },
   });
 
-  if (!account) redirect("/admin/accounts");
+  if (!rawAccount) redirect("/admin/accounts");
+  const account = decryptAccountPii(rawAccount);
 
   // Fetch all transactions for this account to calculate running balance accurately
   const transactions = await prisma.personalTransaction.findMany({

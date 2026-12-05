@@ -9,6 +9,7 @@ export function PinSettingsCard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -32,9 +33,13 @@ export function PinSettingsCard() {
       setError("PINs do not match. Please re-enter.");
       return;
     }
+    if (!currentPassword) {
+      setError("Enter your account password to confirm.");
+      return;
+    }
 
     startTransition(async () => {
-      const res = await setUserLoginPin(pin);
+      const res = await setUserLoginPin(pin, currentPassword);
       if (res.error) {
         setError(res.error);
       } else {
@@ -44,6 +49,7 @@ export function PinSettingsCard() {
           setIsModalOpen(false);
           setPin("");
           setConfirmPin("");
+          setCurrentPassword("");
           setSuccess(null);
         }, 1500);
       }
@@ -92,6 +98,7 @@ export function PinSettingsCard() {
               setSuccess(null);
               setPin("");
               setConfirmPin("");
+              setCurrentPassword("");
               setIsModalOpen(true);
             }}
             className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 transition-colors flex-shrink-0"
@@ -181,6 +188,20 @@ export function PinSettingsCard() {
                   className="w-full text-center text-lg font-mono tracking-[0.25em] font-bold h-10 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Current account password
+                </label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Confirm it's you"
+                  className="w-full text-sm h-10 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
             </div>
 
             <div className="flex gap-2 pt-2">
@@ -193,7 +214,7 @@ export function PinSettingsCard() {
               </button>
               <button
                 type="button"
-                disabled={isPending || pin.length < 4 || confirmPin.length < 4}
+                disabled={isPending || pin.length < 4 || confirmPin.length < 4 || !currentPassword}
                 onClick={handleSavePin}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg shadow-sm"
               >

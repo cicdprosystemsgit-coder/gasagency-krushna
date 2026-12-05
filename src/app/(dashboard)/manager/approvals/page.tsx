@@ -1,3 +1,4 @@
+import { requirePageAccess } from "@/lib/server/guard";
 import { Suspense } from "react";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +13,8 @@ import { getCashierVerificationReportsList } from "@/app/actions/cashier-verific
 export const dynamic = "force-dynamic";
 
 export default async function ManagerApprovalsPage() {
+  // Server-side RBAC: honours Access Management overrides (URL access is not enough).
+  await requirePageAccess("approvals");
   const session = await getSessionWithFeatures();
   if (!session || session.role !== "MANAGER") redirect("/login");
   requireFeature(session, "approvals");
