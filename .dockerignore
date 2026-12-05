@@ -29,9 +29,30 @@ Thumbs.db
 *.md
 !README.md
 
-# Test / CI
+# Test / CI / Docs / Security-sensitive & Non-app assets
 coverage
 .github
+tests
+docs
+logs
+*.log
+qa-platform
+android
+playstore-assets
+resources
+# Exclude ops scripts from the app image, but keep the two that Dockerfile.backup copies (M3).
+# The app runner stage copies only .next/standalone, public, prisma — these never reach it.
+scripts/*
+!scripts/backup-db.sh
+!scripts/check-backup-freshness.sh
+nginx
+postgres
+Dockerfile*
+docker-compose*.yml
+*.jks
+*.keystore
+keystore-base64.txt
+scratch-*.html
 
 # Misc
 deploy.sh

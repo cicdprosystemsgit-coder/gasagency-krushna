@@ -10,8 +10,22 @@ const fs = require("fs");
 const path = require("path");
 const url = require("url");
 
+const HOST = process.env.HOST || "127.0.0.1";
 const PORT = process.env.PORT || 5050;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const ALLOWED_HOSTS = new Set(
+  (process.env.QA_ALLOWED_HOSTS || "gasagency.cicdprosystems.com,dev.agency.cicdprosystems.com")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function isAllowedTargetUrl(parsedTarget) {
+  if (!parsedTarget || !["http:", "https:"].includes(parsedTarget.protocol)) return false;
+  const host = parsedTarget.hostname.toLowerCase();
+  if (host.endsWith(".cicdprosystems.com")) return parsedTarget.protocol === "https:";
+  return ALLOWED_HOSTS.has(host);
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=UTF-8",
@@ -40,8 +54,14 @@ function handleProbe(req, res) {
   try {
     parsedTarget = new URL(targetUrl);
   } catch (err) {
-    res.writeHead(400, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+    res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Invalid target URL format" }));
+    return;
+  }
+
+  if (!isAllowedTargetUrl(parsedTarget)) {
+    res.writeHead(403, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Target host is not in QA_ALLOWED_HOSTS allow-list" }));
     return;
   }
 
@@ -161,8 +181,14 @@ function handleLoadTestStream(req, res) {
   try {
     parsedTarget = new URL(targetUrl);
   } catch (err) {
-    res.writeHead(400, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+    res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Invalid target URL" }));
+    return;
+  }
+
+  if (!isAllowedTargetUrl(parsedTarget)) {
+    res.writeHead(403, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Target host is not in QA_ALLOWED_HOSTS allow-list" }));
     return;
   }
 
@@ -438,10 +464,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, HOST, () => {
   console.log(`=======================================================`);
   console.log(`🚀 GasAgency Enterprise QA Testing Platform is Live!`);
-  console.log(`🌐 Local URL:   http://localhost:${PORT}`);
+  console.log(`🌐 Local URL:   http://${HOST}:${PORT}`);
   console.log(`⚡ Load Tester: http://localhost:${PORT}/api/load-test`);
   console.log(`📡 Probe API:   http://localhost:${PORT}/api/probe?target=https://your-app.com`);
   console.log(`👥 Target Role: Dedicated QA & Automation Testing Team`);

@@ -25,10 +25,10 @@ docker compose -f "$COMPOSE_FILE" up -d postgres
 echo "   Waiting for Postgres to be healthy..."
 sleep 5
 
-# ─── 4. Run Prisma migrations ────────────────────────────────────────────────
+# ─── 4. Run Prisma migrations as gas_migrator (MIGRATE_DATABASE_URL) ─────────
 echo "🔄 Running database migrations..."
-docker compose -f "$COMPOSE_FILE" run --rm app \
-  sh -c "npx prisma migrate deploy"
+docker compose -f "$COMPOSE_FILE" run --rm --env-file .env.production app \
+  sh -c 'if [ -n "${MIGRATE_DATABASE_URL:-}" ]; then export DATABASE_URL="$MIGRATE_DATABASE_URL"; elif [ "${ALLOW_OWNER_MIGRATIONS:-}" = "1" ]; then echo "[!] ALLOW_OWNER_MIGRATIONS=1: migrating with DATABASE_URL (one-time bootstrap before prisma/sql/db-roles.sql only)"; else echo "[x] MIGRATE_DATABASE_URL is not set. Migrations must run as gas_migrator, not the app user (M5). Run prisma/sql/db-roles.sql and set MIGRATE_DATABASE_URL in .env.production, or set ALLOW_OWNER_MIGRATIONS=1 for a one-time bootstrap." >&2; exit 1; fi; npx prisma migrate deploy'
 
 # ─── 5. Restart app container ────────────────────────────────────────────────
 echo "♻️  Restarting application container..."

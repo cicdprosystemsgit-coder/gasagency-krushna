@@ -1,0 +1,53 @@
+# Quarterly security review & dependency audit (Phase 8 item 4)
+name: Quarterly Security Audit
+
+on:
+  schedule:
+    # 03:00 UTC on the 1st of January, April, July, October
+    - cron: "0 3 1 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quarterly-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run full security & test suite
+        run: |
+          npx tsc --noEmit
+          npm run security:check
+          npm run test:validation
+          npm run test:rbac
+
+      - name: Dependency audit (critical blocks)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Dependency audit (high & outdated report)
+        run: |
+          npm audit --omit=dev --audit-level=high || true
+          npm outdated || true
+

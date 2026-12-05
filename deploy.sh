@@ -52,10 +52,10 @@ warn "Building Docker image (no-cache)..."
 docker compose build --no-cache app
 log "Image built"
 
-# ── Run DB migrations ─────────────────────────────────────────────────────
+# ── Run DB migrations as gas_migrator (MIGRATE_DATABASE_URL) ───────────────
 warn "Running DB migrations..."
 docker compose run --rm --env-file .env.production app \
-    sh -c "npx prisma migrate deploy"
+    sh -c 'if [ -n "${MIGRATE_DATABASE_URL:-}" ]; then export DATABASE_URL="$MIGRATE_DATABASE_URL"; elif [ "${ALLOW_OWNER_MIGRATIONS:-}" = "1" ]; then echo "[!] ALLOW_OWNER_MIGRATIONS=1: migrating with DATABASE_URL (one-time bootstrap before prisma/sql/db-roles.sql only)"; else echo "[x] MIGRATE_DATABASE_URL is not set. Migrations must run as gas_migrator, not the app user (M5). Run prisma/sql/db-roles.sql and set MIGRATE_DATABASE_URL in .env.production, or set ALLOW_OWNER_MIGRATIONS=1 for a one-time bootstrap." >&2; exit 1; fi; npx prisma migrate deploy'
 log "DB migrations applied"
 
 # ── Start / restart containers ────────────────────────────────────────────
@@ -86,6 +86,34 @@ CRON_ENTRY="0 3 1 */2 * certbot renew --quiet && docker compose -f ${APP_DIR}/do
 if ! crontab -l 2>/dev/null | grep -qF "certbot renew"; then
     (crontab -l 2>/dev/null; echo "$CRON_ENTRY") | crontab -
     log "Certbot auto-renew cron installed"
+fi
+
+# ── Encrypted DB backups + freshness + uptime/TLS monitoring (M4 / V33) ───
+# Backups are useless unless they run on a schedule; install the crons idempotently.
+# The freshness check runs inside the backup image so it reads the same
+# db_backup_status volume the backup job writes its last_success marker to.
+warn "Building DB backup image..."
+docker compose --profile ops build db-backup
+log "Backup image built"
+
+COMPOSE_OPS="docker compose --env-file ${APP_DIR}/.env.production -f ${APP_DIR}/docker-compose.yml --profile ops"
+BACKUP_CRON="15 2 * * * ${COMPOSE_OPS} run --rm db-backup >> /var/log/gasagency-backup.log 2>&1 # gasagency-db-backup"
+FRESHNESS_CRON="0 * * * * ${COMPOSE_OPS} run --rm --no-deps --entrypoint /usr/local/bin/check-backup-freshness.sh db-backup >> /var/log/gasagency-backup-check.log 2>&1 # gasagency-backup-freshness"
+MONITOR_CRON="*/5 * * * * DOMAIN=${DOMAIN} bash ${APP_DIR}/scripts/monitor-health-and-tls.sh >> /var/log/gasagency-monitor.log 2>&1 # gasagency-monitor"
+
+install_cron() {
+    local tag="$1" entry="$2"
+    if ! crontab -l 2>/dev/null | grep -qF "# ${tag}"; then
+        (crontab -l 2>/dev/null; echo "$entry") | crontab -
+        log "Cron installed: ${tag}"
+    fi
+}
+install_cron "gasagency-db-backup"         "$BACKUP_CRON"
+install_cron "gasagency-backup-freshness"  "$FRESHNESS_CRON"
+install_cron "gasagency-monitor"           "$MONITOR_CRON"
+
+if ! grep -q "^BACKUP_DATABASE_URL=" .env.production || ! grep -q "^BACKUP_S3_BUCKET=" .env.production || ! grep -qE "^(AGE_RECIPIENT_PUBLIC_KEY|BACKUP_ENCRYPTION_PASSPHRASE)=" .env.production; then
+    warn "BACKUP_DATABASE_URL / BACKUP_S3_BUCKET / backup encryption key not set in .env.production — nightly backups will FAIL until configured (see docs/DB_BACKUP_RESTORE_RUNBOOK.md)"
 fi
 
 echo ""

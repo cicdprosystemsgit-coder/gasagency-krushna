@@ -3,7 +3,7 @@ version: "3.9"
 services:
   # ─── PostgreSQL — internal only, not reachable from Nginx ──────────────────
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d}
     container_name: gasagency_db
     restart: unless-stopped
     env_file: .env.production
@@ -17,6 +17,16 @@ services:
     command: postgres -c config_file=/etc/postgresql/postgresql.conf
     networks:
       - gasagency_internal          # fully isolated — no public or nginx access
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -29,12 +39,14 @@ services:
 
   # ─── PgBouncer — connection pooler ────────────────────────────────────────
   pgbouncer:
-    image: edoburu/pgbouncer:latest
+    # Pinned by digest (M11); override with PGBOUNCER_IMAGE in .env.production if needed
+    image: ${PGBOUNCER_IMAGE:-edoburu/pgbouncer:1.22.1-p0@sha256:7f39cf2f872c8d9a0bb0e6a5440c3bf5814036eccf284102870ab08e2603a2c7}
     container_name: gasagency_pgbouncer
     restart: unless-stopped
     env_file: .env.production
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Uses PGBOUNCER_DATABASE_URL (gas_app) when set; falls back cleanly
+      DATABASE_URL: ${PGBOUNCER_DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       POOL_MODE: transaction          # best for Prisma (stateless requests)
       MAX_CLIENT_CONN: 200            # max simultaneous app→PgBouncer connections
       DEFAULT_POOL_SIZE: 20           # server connections PgBouncer→Postgres
@@ -49,6 +61,14 @@ services:
     networks:
       - gasagency_internal            # can reach postgres
       - gasagency_net                 # app can reach pgbouncer
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
     deploy:
       resources:
         limits:
@@ -64,10 +84,11 @@ services:
     env_file: .env.production
     environment:
       NODE_ENV: production
-      # Points to PgBouncer — connection_limit=1 so each Prisma instance uses 1 slot
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:5432/${POSTGRES_DB}?schema=public&connection_limit=1&pool_timeout=20
+      # Points to PgBouncer — prefers least-privilege DATABASE_URL (gas_app role) from .env.production
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:5432/${POSTGRES_DB}?schema=public&connection_limit=1&pool_timeout=20}
       DB_POOL_MAX: "10"
       LOG_DIR: /app/logs
+      BACKUP_STATUS_DIR: /var/lib/gasagency-backup
     # NO ports: — app is internal only, Nginx is the only entry point
     depends_on:
       pgbouncer:
@@ -76,10 +97,15 @@ services:
       - gasagency_net
     volumes:
       - app_logs:/app/logs            # persistent rotating log files
+      - db_backup_status:/var/lib/gasagency-backup:ro
+    read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /app/.next/cache:rw,noexec,nosuid,uid=1001,gid=1001,size=64m
     deploy:
       resources:
         limits:
@@ -92,7 +118,7 @@ services:
 
   # ─── Nginx — only public-facing container ─────────────────────────────────
   nginx:
-    image: nginx:alpine
+    image: ${NGINX_IMAGE:-nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10}
     container_name: gasagency_nginx
     restart: unless-stopped
     ports:
@@ -108,6 +134,16 @@ services:
       - app
     networks:
       - gasagency_net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+      - SETUID
+      - SETGID
     deploy:
       resources:
         limits:
@@ -118,11 +154,39 @@ services:
         max-size: "100m"
         max-file: "3"
 
+  # ─── Automated Encrypted DB Backup (run via `--profile ops run --rm db-backup`) ─
+  db-backup:
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    container_name: gasagency_db_backup
+    profiles:
+      - ops
+    env_file: .env.production
+    environment:
+      BACKUP_STATUS_DIR: /var/lib/gasagency-backup
+    volumes:
+      - db_backup_status:/var/lib/gasagency-backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - gasagency_internal
+      - gasagency_net
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+
 # ─── Volumes ──────────────────────────────────────────────────────────────────
 volumes:
   postgres_data:
   nginx_logs:
   app_logs:                           # Next.js rotating log files
+  db_backup_status:                   # Freshness marker (>26h alert)
 
 # ─── Networks ─────────────────────────────────────────────────────────────────
 networks:

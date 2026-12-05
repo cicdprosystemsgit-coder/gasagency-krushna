@@ -13,7 +13,7 @@ services:
 
   postgres:
     ports:
-      - "5432:5432"    # Access DB from host with any Postgres client
+      - "127.0.0.1:5432:5432"    # Host-only: reachable from this machine, not from the LAN
 
   # Disable nginx for local testing
   nginx:
