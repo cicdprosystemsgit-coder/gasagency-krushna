@@ -1,22 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/rbac";
+
+/** Search type → RBAC resource that must be readable. */
+const TYPE_RESOURCE: Record<string, string> = {
+  customers: "customers",
+  employees: "staff",
+  invoices: "gstInvoices",
+  transactions: "transactions",
+};
 
 /**
  * GET /api/search?q=...&types=customers,employees,invoices,transactions
  * Full-text search across customers, employees, GST invoices, and office transactions.
  */
-export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim();
-  const types = searchParams.get("types")?.split(",") ?? ["customers", "employees", "invoices", "transactions"];
+  const requested = searchParams.get("types")?.split(",") ?? ["customers", "employees", "invoices", "transactions"];
+  // Server-side RBAC: drop any type the caller is not allowed to read.
+  const types: string[] = [];
+  for (const t of requested.slice(0, 4)) {
+    const resource = TYPE_RESOURCE[t];
+    if (resource && (await checkPermission(session.userId, resource, "read"))) types.push(t);
+  }
 
-  if (!q || q.length < 2) {
+  if (!q || q.length < 2 || q.length > 100 || types.length === 0) {
     return NextResponse.json({ results: [] });
   }
 
@@ -136,4 +148,4 @@ export async function GET(req: NextRequest) {
   results.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type));
 
   return NextResponse.json({ results: results.slice(0, 20), query: q });
-}
+});

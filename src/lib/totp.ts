@@ -3,8 +3,22 @@
  * Compatible with Google Authenticator, Authy, and any TOTP app.
  */
 import * as OTPAuth from "otpauth";
+import { decryptField, encrypt, isEncryptionConfigured } from "@/lib/encryption";
 
 const ISSUER = "GasAgency";
+
+/**
+ * Value to store in User.twoFactorSecret: AES-256-GCM encrypted when ENCRYPTION_KEY is set,
+ * otherwise the plain base32 secret (no outage when the key is missing).
+ */
+export function sealTOTPSecret(secret: string): string {
+  return isEncryptionConfigured() ? encrypt(secret) : secret;
+}
+
+/** Accepts both encrypted and legacy plain base32 values. */
+function openTOTPSecret(stored: string): string {
+  return decryptField(stored) ?? "";
+}
 
 /** Generate a new TOTP secret and return it in base32 + the otpauth:// URI */
 export function generateTOTPSecret(accountName: string): {
@@ -32,12 +46,19 @@ export function verifyTOTP(secret: string, token: string): boolean {
   const cleanToken = token.replace(/[\s-]/g, "");
   if (cleanToken.length !== 6) return false;
 
+  let base32: OTPAuth.Secret;
+  try {
+    base32 = OTPAuth.Secret.fromBase32(openTOTPSecret(secret));
+  } catch {
+    return false; // undecryptable (wrong key) or malformed secret → fail closed
+  }
+
   const totp = new OTPAuth.TOTP({
     issuer: ISSUER,
     algorithm: "SHA1",
     digits: 6,
     period: 30,
-    secret: OTPAuth.Secret.fromBase32(secret),
+    secret: base32,
   });
 
   // Allow ±2 windows (±60s tolerance for clock drift between server and client phone)

@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
@@ -10,18 +10,8 @@ export const dynamic = "force-dynamic";
  * Returns the full attendance summary for the given date (or today if omitted).
  * Polled by the Live Map view every 30 seconds to get fresh punch-in/out data.
  */
-export async function GET(request: Request) {
-  const session = await getSession();
-
-  if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      {
-        status: 401,
-        headers: { "Cache-Control": "no-store" },
-      }
-    );
-  }
+export const GET = withRouteAuth(async (request, ctx) => {
+  const session = toSession(ctx);
 
   const url = new URL(request.url);
   const dateQs = url.searchParams.get("date");
@@ -84,4 +74,4 @@ export async function GET(request: Request) {
       },
     }
   );
-}
+}, { roles: ["ADMIN", "MANAGER"] });

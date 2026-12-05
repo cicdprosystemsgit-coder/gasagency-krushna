@@ -1,7 +1,9 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, revokeAllSessions, revokeAllUserTokens, rollSessionForNext6Hours } from "@/lib/auth";
+import { validatePassword } from "@/lib/passwordPolicy";
+import { checkRateLimit, resetRateLimit } from "@/lib/rateLimiter";
 import { verifyTOTP, checkBackupCode } from "@/lib/totp";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -108,6 +110,11 @@ export async function updateCredentialWithMFA(params: {
     return { error: "Please enter your 6-digit Authenticator code (or 8-character backup code)." };
   }
 
+  const mfaLimitKey = `credential-mfa:${session.userId}`;
+  if (!await checkRateLimit(mfaLimitKey, 5, 15 * 60_000)) {
+    return { error: "Too many attempts. Please wait 15 minutes and try again." };
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
     select: { id: true, twoFactorEnabled: true, twoFactorSecret: true, twoFactorBackupCodes: true },
@@ -138,14 +145,15 @@ export async function updateCredentialWithMFA(params: {
     }
   }
 
+  if (isVerified) await resetRateLimit(mfaLimitKey);
   if (!isVerified) {
     return { error: "Invalid Authenticator code. Open Google Authenticator or Microsoft Authenticator and enter the current 6-digit code." };
   }
 
   if (type === "CHANGE_PASSWORD") {
-    if (!newPassword || newPassword.length < 6) {
-      return { error: "New password must be at least 6 characters long." };
-    }
+    if (!newPassword) return { error: "New password is required." };
+    const pwCheck = validatePassword(newPassword);
+    if (!pwCheck.valid) return { error: pwCheck.message };
     const hashedPassword = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
       where: { id: session.userId },
@@ -154,6 +162,10 @@ export async function updateCredentialWithMFA(params: {
         passwordChangedAt: new Date(),
       },
     });
+    // Sign out every other device/session that knew the old password,
+    // then re-issue a fresh session for THIS device (old tokens predate passwordChangedAt).
+    await revokeAllUserTokens(session.userId);
+    await rollSessionForNext6Hours(session.userId);
 
     revalidatePath("/admin/profile");
     revalidatePath("/manager/profile");
@@ -173,6 +185,9 @@ export async function updateCredentialWithMFA(params: {
       where: { id: session.userId },
       data: { loginPin: hashedPin },
     });
+    // A new PIN signs out every other device; this one gets a fresh session.
+    await revokeAllSessions(session.userId);
+    await rollSessionForNext6Hours(session.userId);
 
     revalidatePath("/admin/profile");
     revalidatePath("/manager/profile");
@@ -218,9 +233,9 @@ export async function updateCredentialWithApprovalToken(params: {
   }
 
   if (req.type === "CHANGE_PASSWORD") {
-    if (!newPassword || newPassword.length < 6) {
-      return { error: "New password must be at least 6 characters long." };
-    }
+    if (!newPassword) return { error: "New password is required." };
+    const pwCheck = validatePassword(newPassword);
+    if (!pwCheck.valid) return { error: pwCheck.message };
     const hashedPassword = await bcrypt.hash(newPassword, 12);
     await prisma.$transaction([
       prisma.user.update({
@@ -239,6 +254,8 @@ export async function updateCredentialWithApprovalToken(params: {
         },
       }),
     ]);
+    await revokeAllUserTokens(session.userId);
+    await rollSessionForNext6Hours(session.userId);
     return { success: true, message: "Password successfully changed via Administrator approval!" };
   }
 
@@ -261,6 +278,8 @@ export async function updateCredentialWithApprovalToken(params: {
         },
       }),
     ]);
+    await revokeAllSessions(session.userId);
+    await rollSessionForNext6Hours(session.userId);
     return { success: true, message: "Security Login PIN successfully changed via Administrator approval!" };
   }
 

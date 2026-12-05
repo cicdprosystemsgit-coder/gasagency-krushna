@@ -1,196 +1,227 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, verifySession } from "@/lib/auth";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { notifyLeaveReviewed, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { withRouteAuth } from "@/lib/server/guard";
+import { notifyLeaveReviewed, notifyUserWithRoleLink } from "@/lib/server/notifications";
+import { id as idSchema, optionalText } from "@/lib/validation/common";
+import {
+  approveSalaryRequestCore,
+  managerApproveSalaryRequestCore,
+  managerRejectSalaryRequestCore,
+  rejectSalaryRequestCore,
+} from "@/lib/server/salary-request-ops";
 
 export const dynamic = "force-dynamic";
 
-async function getAuth(req: NextRequest) {
-  let session = await getSession();
-  if (!session) {
-    const auth = req.headers.get("Authorization");
-    if (auth?.startsWith("Bearer ")) {
-      session = await verifySession(auth.slice(7));
-    }
-  }
-  return session;
-}
+const ApprovalPostSchema = z.object({
+  type: z.enum(["LEAVE", "REGULARIZATION", "SALARY"]),
+  id: idSchema,
+  action: z.enum(["APPROVE", "REJECT"]),
+  note: optionalText(500, "Note"),
+});
 
 /**
  * GET /api/approvals
- * Returns pending approvals for Admin & Manager roles
+ * Returns pending approvals for reviewers with approvals:read permission.
  */
-export async function GET(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = withRouteAuth(
+  async (_req, ctx) => {
+    const [pendingLeaves, pendingRegularizations, pendingSalaryRequests] = await Promise.all([
+      prisma.leaveRequest.findMany({
+        where: { agencyId: ctx.agencyId, status: "PENDING" },
+        include: {
+          employee: { select: { id: true, name: true, role: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.attendanceRegularization.findMany({
+        where: { agencyId: ctx.agencyId, status: "PENDING" },
+        include: {
+          employee: { select: { id: true, name: true, role: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.salaryPaymentRequest.findMany({
+        where: { agencyId: ctx.agencyId, status: "PENDING" },
+        include: {
+          employee: { select: { id: true, name: true, role: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
 
-  const [pendingLeaves, pendingRegularizations, pendingSalaryRequests] = await Promise.all([
-    prisma.leaveRequest.findMany({
-      where: { agencyId: session.agencyId, status: "PENDING" },
-      include: {
-        employee: { select: { id: true, name: true, role: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.attendanceRegularization.findMany({
-      where: { agencyId: session.agencyId, status: "PENDING" },
-      include: {
-        employee: { select: { id: true, name: true, role: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.salaryPaymentRequest.findMany({
-      where: { agencyId: session.agencyId, status: "PENDING" },
-      include: {
-        employee: { select: { id: true, name: true, role: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+    const totalPending =
+      pendingLeaves.length + pendingRegularizations.length + pendingSalaryRequests.length;
 
-  const totalPending =
-    pendingLeaves.length + pendingRegularizations.length + pendingSalaryRequests.length;
-
-  return NextResponse.json({
-    totalPending,
-    leaves: pendingLeaves,
-    regularizations: pendingRegularizations,
-    salaryRequests: pendingSalaryRequests,
-  });
-}
+    return NextResponse.json({
+      totalPending,
+      leaves: pendingLeaves,
+      regularizations: pendingRegularizations,
+      salaryRequests: pendingSalaryRequests,
+    });
+  },
+  { allowBearer: true, permission: ["approvals", "read"] }
+);
 
 /**
  * POST /api/approvals
  * Body: { type: "LEAVE" | "REGULARIZATION" | "SALARY", id: string, action: "APPROVE" | "REJECT", note?: string }
  */
-export async function POST(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !["ADMIN", "MANAGER", "SYSTEM_ADMIN"].includes(session.role) || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized — Manager or Admin required" }, { status: 403 });
-  }
+export const POST = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    const raw = await req.json().catch(() => ({}));
+    const parsed = ApprovalPostSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid parameters" },
+        { status: 400 }
+      );
+    }
+    const { type, id, action, note } = parsed.data;
 
-  const body = await req.json().catch(() => ({}));
-  const { type, id, action, note } = body ?? {};
+    if (type === "LEAVE") {
+      const existing = await prisma.leaveRequest.findFirst({
+        where: { id, agencyId: ctx.agencyId },
+        include: { employee: { select: { id: true, role: true } } },
+      });
+      if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      if (existing.status !== "PENDING") {
+        return NextResponse.json({ error: "Leave request has already been reviewed" }, { status: 409 });
+      }
+      if (existing.employeeId === ctx.userId && ctx.role !== "ADMIN") {
+        return NextResponse.json({ error: "You cannot review your own leave request" }, { status: 403 });
+      }
+      if (action === "REJECT" && !note) {
+        return NextResponse.json({ error: "Rejection note is required" }, { status: 400 });
+      }
 
-  if (!type || !id || !["APPROVE", "REJECT"].includes(action)) {
-    return NextResponse.json({ error: "Invalid parameters" }, { status: 400 });
-  }
-
-  if (type === "LEAVE") {
-    const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
-    const updated = await prisma.leaveRequest.update({
-      where: { id, agencyId: session.agencyId },
-      data: {
-        status,
-        reviewNote: note || null,
-        reviewedById: session.userId,
-        reviewedAt: new Date(),
-      },
-      include: {
-        employee: { select: { id: true, role: true } },
-      },
-    });
-
-    await notifyLeaveReviewed({
-      agencyId: session.agencyId,
-      employeeId: updated.employee.id,
-      employeeRole: updated.employee.role,
-      action: status,
-      startDate: updated.startDate,
-      totalDays: updated.totalDays,
-      reviewNote: note,
-      reviewerName: session.name,
-    });
-
-    return NextResponse.json({ success: true, updated });
-  }
-
-  if (type === "REGULARIZATION") {
-    const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
-    const reqRecord = await prisma.attendanceRegularization.findUnique({
-      where: { id, agencyId: session.agencyId },
-      include: { employee: { select: { role: true } } },
-    });
-
-    if (!reqRecord) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-    const updated = await prisma.attendanceRegularization.update({
-      where: { id },
-      data: {
-        status,
-        reviewNote: note || null,
-        reviewedById: session.userId,
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (action === "APPROVE") {
-      await prisma.attendance.upsert({
-        where: {
-          agencyId_employeeId_date: {
-            agencyId: reqRecord.agencyId,
-            employeeId: reqRecord.employeeId,
-            date: reqRecord.date,
-          },
-        },
-        update: {
-          status: "PRESENT",
-          punchIn: reqRecord.requestedPunchIn ?? undefined,
-          punchOut: reqRecord.requestedPunchOut ?? undefined,
-        },
-        create: {
-          agencyId: reqRecord.agencyId,
-          employeeId: reqRecord.employeeId,
-          date: reqRecord.date,
-          status: "PRESENT",
-          punchIn: reqRecord.requestedPunchIn,
-          punchOut: reqRecord.requestedPunchOut,
+      const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
+      const claimed = await prisma.leaveRequest.updateMany({
+        where: { id, agencyId: ctx.agencyId, status: "PENDING" },
+        data: {
+          status,
+          reviewNote: note,
+          reviewedById: ctx.userId,
+          reviewedAt: new Date(),
         },
       });
+      if (claimed.count !== 1) {
+        return NextResponse.json({ error: "Leave request has already been reviewed" }, { status: 409 });
+      }
+
+      const updated = await prisma.leaveRequest.findUnique({ where: { id } });
+
+      await notifyLeaveReviewed({
+        agencyId: ctx.agencyId,
+        employeeId: existing.employee.id,
+        employeeRole: existing.employee.role,
+        action: status,
+        startDate: existing.startDate,
+        totalDays: existing.totalDays,
+        reviewNote: note ?? undefined,
+        reviewerName: ctx.name,
+      });
+
+      return NextResponse.json({ success: true, updated });
     }
 
-    await notifyUserWithRoleLink({
-      agencyId: session.agencyId,
-      userId: reqRecord.employeeId,
-      userRole: reqRecord.employee.role,
-      type: "ATTENDANCE_REGULARIZATION_STATUS",
-      title: `Regularization Request ${status}`,
-      body: `Your attendance regularization request for ${reqRecord.date.toISOString().split("T")[0]} has been ${status.toLowerCase()}.${note ? ` Note: ${note}` : ""}`,
-      subPath: "/my-attendance",
-    });
+    if (type === "REGULARIZATION") {
+      const reqRecord = await prisma.attendanceRegularization.findFirst({
+        where: { id, agencyId: ctx.agencyId },
+        include: { employee: { select: { role: true } } },
+      });
+      if (!reqRecord) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      if (reqRecord.status !== "PENDING") {
+        return NextResponse.json({ error: "Request has already been reviewed" }, { status: 409 });
+      }
+      if (reqRecord.employeeId === ctx.userId && ctx.role !== "ADMIN") {
+        return NextResponse.json({ error: "You cannot review your own request" }, { status: 403 });
+      }
 
-    return NextResponse.json({ success: true, updated });
-  }
+      const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
+      const updated = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.attendanceRegularization.updateMany({
+          where: { id, agencyId: ctx.agencyId, status: "PENDING" },
+          data: {
+            status,
+            reviewNote: note,
+            reviewedById: ctx.userId,
+            reviewedAt: new Date(),
+          },
+        });
+        if (claimed.count !== 1) return null;
 
-  if (type === "SALARY") {
-    const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
-    const updated = await prisma.salaryPaymentRequest.update({
-      where: { id, agencyId: session.agencyId },
-      data: {
-        status,
-        reviewNote: note || null,
-        reviewedById: session.userId,
-      },
-      include: {
-        employee: { select: { id: true, role: true } },
-      },
-    });
+        if (action === "APPROVE") {
+          await tx.attendance.upsert({
+            where: {
+              agencyId_employeeId_date: {
+                agencyId: reqRecord.agencyId,
+                employeeId: reqRecord.employeeId,
+                date: reqRecord.date,
+              },
+            },
+            update: {
+              status: "PRESENT",
+              punchIn: reqRecord.requestedPunchIn ?? undefined,
+              punchOut: reqRecord.requestedPunchOut ?? undefined,
+            },
+            create: {
+              agencyId: reqRecord.agencyId,
+              employeeId: reqRecord.employeeId,
+              date: reqRecord.date,
+              status: "PRESENT",
+              punchIn: reqRecord.requestedPunchIn,
+              punchOut: reqRecord.requestedPunchOut,
+            },
+          });
+        }
+        return tx.attendanceRegularization.findUnique({ where: { id } });
+      });
 
-    const isApproved = status === "APPROVED";
-    await notifyUserWithRoleLink({
-      agencyId: session.agencyId,
-      userId: updated.employee.id,
-      userRole: updated.employee.role,
-      type: isApproved ? "SALARY_APPROVED" : "SALARY_REJECTED",
-      title: isApproved ? "Salary Request Approved" : "Salary Request Rejected",
-      body: `Your ${updated.type.toLowerCase()} request of ₹${updated.amount} was ${status.toLowerCase()}.${note ? ` Note: ${note}` : ""}`,
-      subPath: "/my-salary",
-    });
+      if (!updated) {
+        return NextResponse.json({ error: "Request has already been reviewed" }, { status: 409 });
+      }
 
-    return NextResponse.json({ success: true, updated });
-  }
+      await notifyUserWithRoleLink({
+        agencyId: ctx.agencyId,
+        userId: reqRecord.employeeId,
+        userRole: reqRecord.employee.role,
+        type: "ATTENDANCE_REGULARIZATION_STATUS",
+        title: `Regularization Request ${status}`,
+        body: `Your attendance regularization request for ${reqRecord.date.toISOString().split("T")[0]} has been ${status.toLowerCase()}.${note ? ` Note: ${note}` : ""}`,
+        subPath: "/my-attendance",
+      });
 
-  return NextResponse.json({ error: "Unknown type" }, { status: 400 });
-}
+      return NextResponse.json({ success: true, updated });
+    }
+
+    // type === "SALARY" — runs the same atomic two-tier state machine + payouts as salary-requests.ts
+    const actor = {
+      agencyId: ctx.agencyId,
+      userId: ctx.userId,
+      name: ctx.name,
+      role: ctx.role,
+    };
+
+    if (ctx.role === "MANAGER") {
+      const res =
+        action === "APPROVE"
+          ? await managerApproveSalaryRequestCore(actor, id, note ?? undefined)
+          : await managerRejectSalaryRequestCore(actor, id, note ?? "");
+      if ("error" in res) return NextResponse.json({ error: res.error }, { status: 400 });
+      return NextResponse.json({ success: true, updated: res.request });
+    }
+
+    if (ctx.role === "ADMIN") {
+      const res =
+        action === "APPROVE"
+          ? await approveSalaryRequestCore(actor, id)
+          : await rejectSalaryRequestCore(actor, id, note ?? "");
+      if ("error" in res) return NextResponse.json({ error: res.error }, { status: 400 });
+      return NextResponse.json({ success: true, updated: res.request });
+    }
+
+    return NextResponse.json({ error: "Unauthorized — Manager or Admin required" }, { status: 403 });
+  },
+  { allowBearer: true, permission: ["approvals", "update"] }
+);

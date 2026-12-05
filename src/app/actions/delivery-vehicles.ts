@@ -2,15 +2,110 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession, assertOwned } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
-import { DeliveryRequestStatus, CylinderClosingStatus, CylinderFlowType } from "@/generated/prisma";
+import { DeliveryRequestStatus, CylinderClosingStatus, CylinderFlowType, type Prisma } from "@/generated/prisma";
 import { getLocalDayBounds, getUnifiedProductStockMap } from "@/lib/stock-accounting";
-import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
 import {
   computeClosingAggregates,
   type CylinderClosingItemDTO,
   type CylinderFlowTypeValue,
 } from "@/lib/cylinder-closing-helpers";
+import { lockStock, STOCK_TX_OPTIONS } from "@/lib/server/stock-lock";
+import { businessDate, firstError, formDataToObject, id as idSchema, optionalId, optionalText } from "@/lib/validation/common";
+import { parseCoord } from "@/lib/validation/godown";
+import {
+  FuelSchema,
+  TripItemsSchema,
+  VehicleSchema,
+  optionalDateTime,
+  tripStatus as tripStatusSchema,
+  tripTotals,
+  type TripItem,
+} from "@/lib/validation/vehicles";
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Validation / business-rule failure whose message is safe to show the user. */
+class VehicleInputError extends Error {}
+
+/** Legacy scalar count field (used only when no `items` rows were sent). */
+function formCount(v: FormDataEntryValue | null): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 100_000 ? n : 0;
+}
+
+/** Only messages we wrote ourselves reach the client; anything else is generic. */
+function safeError(e: unknown, fallback: string) {
+  if (e instanceof VehicleInputError) return e.message;
+  // DB unique (agencyId, vehicleNo)
+  const err = e as { code?: string; meta?: { target?: unknown } } | null;
+  if (err?.code === "P2002" && String(err.meta?.target ?? "").includes("vehicleNo")) {
+    return "A vehicle with this number already exists";
+  }
+  return fallback;
+}
+
+/**
+ * Parse the trip `items` JSON: shape/bounds via schema, products must belong to
+ * the agency, product names come from the catalog. `null` raw → `undefined`
+ * (field not sent).
+ */
+async function parseTripItems(
+  raw: FormDataEntryValue | null,
+  agencyId: string
+): Promise<{ items?: Array<TripItem & { productName: string }>; error?: string }> {
+  if (raw == null || raw === "") return {};
+  let json: unknown;
+  try {
+    json = JSON.parse(String(raw));
+  } catch {
+    return { error: "Invalid trip items" };
+  }
+  const parsed = TripItemsSchema.safeParse(json);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+
+  const ids = [...new Set(parsed.data.map((i) => i.productId))];
+  const products = ids.length
+    ? await prisma.product.findMany({ where: { id: { in: ids }, agencyId }, select: { id: true, name: true } })
+    : [];
+  if (products.length !== ids.length) return { error: "One or more products were not found in your agency catalog." };
+  const names = new Map(products.map((p) => [p.id, p.name]));
+  return { items: parsed.data.map((i) => ({ ...i, productName: names.get(i.productId)! })) };
+}
+
+/**
+ * Godown FILLED-stock check for loaded quantities, under per-product locks.
+ * `prevLoaded` adds back what this trip already loaded (edits).
+ */
+async function assertGodownStockTx(
+  tx: Tx,
+  agencyId: string,
+  items: TripItem[],
+  prevLoaded: Record<string, number> = {}
+) {
+  const requested = new Map<string, { qty: number; name: string }>();
+  for (const it of items) {
+    if (it.loaded <= 0) continue;
+    const prev = requested.get(it.productId);
+    requested.set(it.productId, { qty: (prev?.qty ?? 0) + it.loaded, name: it.productName ?? "Unknown product" });
+  }
+  if (requested.size === 0) return;
+
+  await lockStock(tx, agencyId, [...requested.keys()]);
+  const stockMap = await getUnifiedProductStockMap(agencyId, tx);
+  for (const [productId, { qty, name }] of requested) {
+    const available = Math.max(0, (stockMap[productId]?.godownStock ?? 0) + (prevLoaded[productId] ?? 0));
+    if (qty > available) {
+      throw new VehicleInputError(
+        available === 0
+          ? `Cannot assign cylinders: "${name}" has 0 filled stock in godown. You cannot dispatch cylinders when stock is zero.`
+          : `Insufficient filled stock for "${name}". Requested: ${qty}, Available in godown: ${available}. Cannot assign more than available stock.`
+      );
+    }
+  }
+}
 
 async function syncVehicleDeliveryBoyTx(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
@@ -24,7 +119,7 @@ async function syncVehicleDeliveryBoyTx(
       select: { id: true },
     });
     if (!boy) {
-      throw new Error("Selected delivery boy was not found or is inactive.");
+      throw new VehicleInputError("Selected delivery boy was not found or is inactive.");
     }
     // Unassign any other vehicle currently assigned to this delivery boy (unique constraint)
     await tx.deliveryVehicle.updateMany({
@@ -49,18 +144,17 @@ async function syncVehicleDeliveryBoyTx(
 
 export async function createDeliveryVehicle(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "create");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const vehicleNo = (formData.get("vehicleNo") as string)?.trim().toUpperCase();
-    const vehicleName = (formData.get("vehicleName") as string)?.trim();
-    const vehicleType = (formData.get("vehicleType") as string) || "Two-Wheeler";
-    const assignedToId = (formData.get("assignedToId") as string) || null;
-    const notes = (formData.get("notes") as string) || null;
-
-    if (!vehicleNo) return { error: "Vehicle number is required" };
+    const parsed = VehicleSchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { vehicleNo, vehicleName, vehicleType, assignedToId, notes } = parsed.data;
     if (!vehicleName) return { error: "Vehicle name is required" };
+    if (assignedToId && !(await assertOwned({ agencyId: session.agencyId }, "user", assignedToId))) {
+      return { error: "Selected delivery boy was not found." };
+    }
 
     // If assigning, unassign previous vehicle of that delivery boy first
     if (assignedToId) {
@@ -89,24 +183,29 @@ export async function createDeliveryVehicle(formData: FormData) {
     return { vehicle };
   } catch (e) {
     console.error("[createDeliveryVehicle]", e);
-    return { error: "Failed to create vehicle. Please try again." };
+    return { error: safeError(e, "Failed to create vehicle. Please try again.") };
   }
 }
 
 export async function updateDeliveryVehicle(id: string, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const vehicleNo = (formData.get("vehicleNo") as string)?.trim().toUpperCase();
-    const vehicleName = (formData.get("vehicleName") as string)?.trim();
-    const vehicleType = (formData.get("vehicleType") as string) || "Two-Wheeler";
-    const assignedToId = (formData.get("assignedToId") as string) || null;
-    const notes = (formData.get("notes") as string) || null;
-    const status = (formData.get("status") as string) || "ACTIVE";
-
-    if (!vehicleNo) return { error: "Vehicle number is required" };
+    const idParsed = idSchema.safeParse(id);
+    if (!idParsed.success) return { error: "Vehicle not found." };
+    const parsed = VehicleSchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { vehicleNo, vehicleType, assignedToId, notes, status } = parsed.data;
+    // Blank name keeps the current one (the edit form may omit it).
+    const vehicleName = parsed.data.vehicleName || undefined;
+    if (!(await assertOwned({ agencyId: session.agencyId }, "deliveryVehicle", id))) {
+      return { error: "Vehicle not found." };
+    }
+    if (assignedToId && !(await assertOwned({ agencyId: session.agencyId }, "user", assignedToId))) {
+      return { error: "Selected delivery boy was not found." };
+    }
 
     // If assigning to a new delivery boy, first clear any existing assignment for that boy
     if (assignedToId) {
@@ -117,8 +216,8 @@ export async function updateDeliveryVehicle(id: string, formData: FormData) {
     }
 
     const vehicle = await prisma.deliveryVehicle.update({
-      where: { id },
-      data: { vehicleNo, vehicleName, vehicleType, assignedToId, notes, status: status as "ACTIVE" | "INACTIVE" | "MAINTENANCE" },
+      where: { id, agencyId: session.agencyId },
+      data: { vehicleNo, vehicleName, vehicleType, assignedToId, notes, status },
       include: { assignedTo: { select: { id: true, name: true } } },
     });
 
@@ -129,17 +228,21 @@ export async function updateDeliveryVehicle(id: string, formData: FormData) {
     return { vehicle };
   } catch (e) {
     console.error("[updateDeliveryVehicle]", e);
-    return { error: "Failed to update vehicle." };
+    return { error: safeError(e, "Failed to update vehicle.") };
   }
 }
 
 export async function deleteDeliveryVehicle(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "delete");
     if (!session || session.role !== "ADMIN" || !session.agencyId)
       return { error: "Unauthorized" };
 
-    await prisma.deliveryVehicle.delete({ where: { id } });
+    // Tenant-scoped delete: an admin can only delete vehicles of their own agency.
+    const deleted = await prisma.deliveryVehicle.deleteMany({
+      where: { id, agencyId: session.agencyId },
+    });
+    if (deleted.count === 0) return { error: "Vehicle not found." };
     revalidatePath("/admin/godown");
     revalidatePath("/admin/vehicle-management");
     return { success: true };
@@ -153,70 +256,55 @@ export async function deleteDeliveryVehicle(id: string) {
 
 export async function createVehicleTripLog(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "create");
     if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const vehicleId = formData.get("vehicleId") as string;
-    if (!vehicleId) return { error: "Vehicle is required" };
-
-    const dateStr = formData.get("date") as string;
-    const departureStr = formData.get("departureTime") as string;
-
-    const itemsStr = formData.get("items") as string;
-    let items: any[] | null = null;
-    let cylindersLoaded = Number(formData.get("cylindersLoaded")) || 0;
-
-    if (itemsStr) {
-      try {
-        items = JSON.parse(itemsStr);
-        if (Array.isArray(items)) {
-          cylindersLoaded = items.reduce((sum, item) => sum + (Number(item.loaded) || 0), 0);
-        }
-      } catch (parseErr) {
-        console.error("[createVehicleTripLog] JSON parse error on items:", parseErr);
-      }
+    const vehicleParsed = idSchema.safeParse(formData.get("vehicleId") ?? "");
+    if (!vehicleParsed.success) return { error: "Vehicle is required" };
+    const vehicleId = vehicleParsed.data;
+    if (!(await assertOwned({ agencyId: session.agencyId }, "deliveryVehicle", vehicleId))) {
+      return { error: "Vehicle not found." };
     }
 
-    // ── Godown stock availability check per product (FILLED stock only) ───────
-    if (Array.isArray(items) && items.length > 0) {
-      const stockMap = await getUnifiedProductStockMap(session.agencyId);
+    const dateParsed = businessDate.safeParse(formData.get("date") ?? "");
+    if (!dateParsed.success) return { error: firstError(dateParsed.error) };
+    const departureParsed = optionalDateTime.safeParse(formData.get("departureTime"));
+    if (!departureParsed.success) return { error: firstError(departureParsed.error) };
 
-      for (const item of items) {
-        const requestedQty = Number(item.loaded) || 0;
-        if (!item.productId || requestedQty <= 0) continue;
-        const available = Math.max(0, stockMap[item.productId]?.godownStock ?? 0);
-        if (requestedQty > available) {
-          const product = await prisma.product.findUnique({
-            where: { id: item.productId },
-            select: { name: true },
-          });
-          const productName = product?.name ?? item.productName ?? "Unknown product";
-          return {
-            error: available === 0
-              ? `Cannot assign cylinders: "${productName}" has 0 filled stock in godown. You cannot dispatch cylinders when stock is zero.`
-              : `Insufficient filled stock for "${productName}". Requested: ${requestedQty}, Available in godown: ${available}. Cannot assign more than available stock.`,
-          };
-        }
-      }
-    }
-    // ─────────────────────────────────────────────────────────────────────────
+    const itemsResult = await parseTripItems(formData.get("items"), session.agencyId);
+    if (itemsResult.error) return { error: itemsResult.error };
+    const items = itemsResult.items ?? null;
+    // Totals are always recomputed from the rows; client-sent totals are ignored.
+    const cylindersLoaded = items ? tripTotals(items).loaded : 0;
 
-    const departureLat = formData.get("departureLat") ? Number(formData.get("departureLat")) : null;
-    const departureLng = formData.get("departureLng") ? Number(formData.get("departureLng")) : null;
-    const departureAccuracy = formData.get("departureAccuracy") ? Number(formData.get("departureAccuracy")) : null;
-    const deliveryBoyIdRaw = (formData.get("deliveryBoyId") as string | null)?.trim() || "";
+    const fuelParsed = FuelSchema.safeParse(formDataToObject(formData));
+    if (!fuelParsed.success) return { error: firstError(fuelParsed.error) };
+    const fuelLitres = fuelParsed.data.fuelLitres ?? null;
+    const fuelAmount = fuelParsed.data.fuelAmount ?? null;
+    const fuelTypeRaw = fuelParsed.data.fuelType;
+
+    const idsParsed = optionalId.safeParse(formData.get("deliveryBoyId"));
+    const reqParsed = optionalId.safeParse(formData.get("deliveryRequestId"));
+    const notesParsed = optionalText(500, "Notes").safeParse(formData.get("notes"));
+    if (!idsParsed.success || !reqParsed.success) return { error: "Invalid request" };
+    if (!notesParsed.success) return { error: firstError(notesParsed.error) };
+
+    const departureLat = parseCoord(formData.get("departureLat"), 90);
+    const departureLng = parseCoord(formData.get("departureLng"), 180);
+    const departureAccuracy = parseCoord(formData.get("departureAccuracy"), 100_000);
+    const deliveryBoyIdRaw = idsParsed.data ?? "";
     const syncDeliveryBoy = formData.get("syncDeliveryBoy") === "1";
-    const deliveryRequestId = (formData.get("deliveryRequestId") as string | null)?.trim() || "";
-    const fuelLitresRaw = formData.get("fuelLitres") as string | null;
-    const fuelAmountRaw = formData.get("fuelAmount") as string | null;
-    const fuelTypeRaw = (formData.get("fuelType") as string | null)?.trim() || null;
-    const fuelLitres = fuelLitresRaw ? Number(fuelLitresRaw) : null;
-    const fuelAmount = fuelAmountRaw ? Number(fuelAmountRaw) : null;
-    const notesStr = (formData.get("notes") as string) || null;
+    const deliveryRequestId = reqParsed.data ?? "";
+    const notesStr = notesParsed.data;
     const agencyId = session.agencyId!;
+    const tripDate = dateParsed.data;
+    const departureTime = departureParsed.data ?? null;
 
     const txResult = await prisma.$transaction(async (tx) => {
+      // Godown FILLED stock check under per-product locks (no overselling races).
+      if (items) await assertGodownStockTx(tx, agencyId, items);
+
       let updatedVehicles = null;
       if (syncDeliveryBoy || deliveryBoyIdRaw) {
         updatedVehicles = await syncVehicleDeliveryBoyTx(
@@ -227,7 +315,6 @@ export async function createVehicleTripLog(formData: FormData) {
         );
       }
 
-      const tripDate = dateStr ? new Date(dateStr) : new Date();
       const { dayStart, dayEnd } = getLocalDayBounds(tripDate);
       const [vehicleMeta, existingTripsToday] = await Promise.all([
         tx.deliveryVehicle.findFirst({
@@ -258,7 +345,7 @@ export async function createVehicleTripLog(formData: FormData) {
           cylindersReturned: 0,
           cylindersDelivered: 0,
           items: items || undefined,
-          departureTime: departureStr ? new Date(departureStr) : null,
+          departureTime,
           returnTime: null,
           tripStatus: "OUT_FOR_DELIVERY",
           notes: notesStr,
@@ -404,7 +491,7 @@ export async function createVehicleTripLog(formData: FormData) {
           : "";
         await tx.expense.create({
           data: {
-            date: dateStr ? new Date(dateStr) : new Date(),
+            date: tripDate,
             amount: fuelAmount,
             category: fuelCategory?.name || "Fuel",
             categoryId: fuelCategory?.id || null,
@@ -416,7 +503,7 @@ export async function createVehicleTripLog(formData: FormData) {
       }
 
       return { tripLog, updatedVehicles, fulfilledReq };
-    });
+    }, STOCK_TX_OPTIONS);
 
     if (txResult.fulfilledReq) {
       await notifyUserWithRoleLink({
@@ -456,7 +543,7 @@ export async function createVehicleTripLog(formData: FormData) {
     };
   } catch (e) {
     console.error("[createVehicleTripLog]", e);
-    return { error: e instanceof Error ? e.message : "Failed to record trip. Please try again." };
+    return { error: safeError(e, "Failed to record trip. Please try again.") };
   }
 }
 
@@ -699,45 +786,44 @@ async function syncTripReturnToCylinderClosingTx(
 
 export async function updateTripStatus(id: string, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const tripStatus = formData.get("tripStatus") as string;
-    const returnTimeStr = formData.get("returnTime") as string;
-    const itemsStr = formData.get("items") as string;
-    const notesStr = formData.get("notes") as string;
-    const closingIdRaw = (formData.get("closingId") as string | null)?.trim() || null;
+    const idParsed = idSchema.safeParse(id);
+    if (!idParsed.success) return { error: "Trip log not found." };
+    const statusParsed = tripStatusSchema.safeParse(formData.get("tripStatus"));
+    if (!statusParsed.success) return { error: "Invalid trip status." };
+    const tripStatus = statusParsed.data;
+    const returnParsed = optionalDateTime.safeParse(formData.get("returnTime"));
+    if (!returnParsed.success) return { error: firstError(returnParsed.error) };
+    const closingParsed = optionalId.safeParse(formData.get("closingId"));
+    if (!closingParsed.success) return { error: "Invalid cylinder closing reference." };
+    const closingIdRaw = closingParsed.data;
+    const notesRaw = formData.get("notes");
+    const notesParsed = optionalText(500, "Notes").safeParse(notesRaw);
+    if (!notesParsed.success) return { error: firstError(notesParsed.error) };
+    // `null` (field not sent) leaves existing notes untouched.
+    const notesStr = notesRaw === null ? null : notesParsed.data ?? "";
 
-    let cylindersReturned = Number(formData.get("cylindersReturned")) || 0;
-    let cylindersDelivered = Number(formData.get("cylindersDelivered")) || 0;
-    let items: any[] | null = null;
+    const itemsResult = await parseTripItems(formData.get("items"), session.agencyId);
+    if (itemsResult.error) return { error: itemsResult.error };
+    const items = itemsResult.items ?? null;
+    const totals = items ? tripTotals(items) : null;
 
-    if (itemsStr) {
-      try {
-        items = JSON.parse(itemsStr);
-        if (Array.isArray(items)) {
-          cylindersReturned = items.reduce((sum, item) => sum + (Number(item.unsoldReturned) || 0), 0);
-          cylindersDelivered = items.reduce((sum, item) => sum + (Number(item.emptyReturned) || 0), 0);
-        }
-      } catch (parseErr) {
-        console.error("[updateTripStatus] JSON parse error on items:", parseErr);
-      }
-    }
-
-    const returnLat = formData.get("returnLat") ? Number(formData.get("returnLat")) : null;
-    const returnLng = formData.get("returnLng") ? Number(formData.get("returnLng")) : null;
-    const returnAccuracy = formData.get("returnAccuracy") ? Number(formData.get("returnAccuracy")) : null;
+    const returnLat = parseCoord(formData.get("returnLat"), 90);
+    const returnLng = parseCoord(formData.get("returnLng"), 180);
+    const returnAccuracy = parseCoord(formData.get("returnAccuracy"), 100_000);
     const agencyId = session.agencyId;
 
     const txResult = await prisma.$transaction(async (tx) => {
       const updated = await tx.vehicleTripLog.update({
-        where: { id },
+        where: { id, agencyId },
         data: {
-          tripStatus: tripStatus as "LOADED" | "OUT_FOR_DELIVERY" | "RETURNED" | "PARTIAL_RETURN",
-          returnTime: returnTimeStr ? new Date(returnTimeStr) : undefined,
-          cylindersReturned,
-          cylindersDelivered,
+          tripStatus,
+          returnTime: returnParsed.data,
+          cylindersReturned: totals ? totals.returned : formCount(formData.get("cylindersReturned")),
+          cylindersDelivered: totals ? totals.delivered : formCount(formData.get("cylindersDelivered")),
           items: items || undefined,
           notes: notesStr !== null ? notesStr : undefined,
           returnLat,
@@ -786,36 +872,42 @@ export async function updateTripStatus(id: string, formData: FormData) {
 /** Creates a single VehicleTripLog return entry when a CylinderClosing had no prior departure log, preventing duplicate records. */
 export async function createVehicleReturnFromClosing(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "create");
     if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const closingId = (formData.get("closingId") as string | null)?.trim();
-    const vehicleId = (formData.get("vehicleId") as string | null)?.trim();
-    const tripStatus = (formData.get("tripStatus") as string) || "RETURNED";
-    const returnTimeStr = formData.get("returnTime") as string;
-    const itemsStr = formData.get("items") as string;
-    const notesStr = (formData.get("notes") as string) || null;
-
-    if (!closingId || !vehicleId) {
+    const closingParsed = idSchema.safeParse(formData.get("closingId") ?? "");
+    const vehicleParsed = idSchema.safeParse(formData.get("vehicleId") ?? "");
+    if (!closingParsed.success || !vehicleParsed.success) {
       return { error: "Vehicle and Cylinder Closing reference are required." };
     }
-
-    let items: any[] = [];
-    try {
-      const parsed = JSON.parse(itemsStr || "[]");
-      if (Array.isArray(parsed)) items = parsed;
-    } catch {
-      items = [];
+    const closingId = closingParsed.data;
+    const vehicleId = vehicleParsed.data;
+    if (!(await assertOwned({ agencyId: session.agencyId }, "deliveryVehicle", vehicleId))) {
+      return { error: "Vehicle not found." };
     }
 
-    const cylindersLoaded = items.reduce((sum, item) => sum + (Number(item.loaded) || 0), 0);
-    const cylindersReturned = items.reduce((sum, item) => sum + (Number(item.unsoldReturned) || 0), 0);
-    const cylindersDelivered = items.reduce((sum, item) => sum + (Number(item.emptyReturned) || 0), 0);
+    const statusParsed = tripStatusSchema.safeParse(formData.get("tripStatus") || "RETURNED");
+    if (!statusParsed.success) return { error: "Invalid trip status." };
+    const tripStatus = statusParsed.data;
+    const returnParsed = optionalDateTime.safeParse(formData.get("returnTime"));
+    if (!returnParsed.success) return { error: firstError(returnParsed.error) };
+    const returnTime = returnParsed.data ?? new Date();
+    const notesParsed = optionalText(500, "Notes").safeParse(formData.get("notes"));
+    if (!notesParsed.success) return { error: firstError(notesParsed.error) };
+    const notesStr = notesParsed.data;
 
-    const returnLat = formData.get("returnLat") ? Number(formData.get("returnLat")) : null;
-    const returnLng = formData.get("returnLng") ? Number(formData.get("returnLng")) : null;
-    const returnAccuracy = formData.get("returnAccuracy") ? Number(formData.get("returnAccuracy")) : null;
+    const itemsResult = await parseTripItems(formData.get("items"), session.agencyId);
+    if (itemsResult.error) return { error: itemsResult.error };
+    const items = itemsResult.items ?? [];
+    const totals = tripTotals(items);
+    const cylindersLoaded = totals.loaded;
+    const cylindersReturned = totals.returned;
+    const cylindersDelivered = totals.delivered;
+
+    const returnLat = parseCoord(formData.get("returnLat"), 90);
+    const returnLng = parseCoord(formData.get("returnLng"), 180);
+    const returnAccuracy = parseCoord(formData.get("returnAccuracy"), 100_000);
     const agencyId = session.agencyId;
 
     const txResult = await prisma.$transaction(async (tx) => {
@@ -823,7 +915,7 @@ export async function createVehicleReturnFromClosing(formData: FormData) {
         where: { id: closingId, agencyId },
         select: { id: true, date: true, dateKey: true, syncedToTripLogs: true, tripLogIds: true },
       });
-      if (!closing) throw new Error("Linked Cylinder Closing not found.");
+      if (!closing) throw new VehicleInputError("Linked Cylinder Closing not found.");
 
       const existingIds = Array.isArray(closing.tripLogIds)
         ? (closing.tripLogIds as string[]).filter(Boolean)
@@ -840,8 +932,8 @@ export async function createVehicleReturnFromClosing(formData: FormData) {
         ? await tx.vehicleTripLog.update({
             where: { id: existingTrip.id },
             data: {
-              tripStatus: tripStatus as "LOADED" | "OUT_FOR_DELIVERY" | "RETURNED" | "PARTIAL_RETURN",
-              returnTime: returnTimeStr ? new Date(returnTimeStr) : new Date(),
+              tripStatus,
+              returnTime: returnTime,
               cylindersReturned,
               cylindersDelivered,
               items: items as any,
@@ -864,8 +956,8 @@ export async function createVehicleReturnFromClosing(formData: FormData) {
               cylindersDelivered,
               items: items as any,
               departureTime: null,
-              returnTime: returnTimeStr ? new Date(returnTimeStr) : new Date(),
-              tripStatus: tripStatus as "LOADED" | "OUT_FOR_DELIVERY" | "RETURNED" | "PARTIAL_RETURN",
+              returnTime: returnTime,
+              tripStatus,
               notes: notesStr,
               recordedById: session.userId,
               agencyId,
@@ -908,116 +1000,95 @@ export async function createVehicleReturnFromClosing(formData: FormData) {
     };
   } catch (e) {
     console.error("[createVehicleReturnFromClosing]", e);
-    return { error: e instanceof Error ? e.message : "Failed to save vehicle return." };
+    return { error: safeError(e, "Failed to save vehicle return.") };
   }
 }
 
 export async function updateTripLog(id: string, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const vehicleId = formData.get("vehicleId") as string;
-    const dateStr = formData.get("date") as string;
-    const departureStr = formData.get("departureTime") as string;
-    const returnStr = formData.get("returnTime") as string;
-    const notesStr = formData.get("notes") as string;
-    const tripStatus = formData.get("tripStatus") as string;
-    const itemsStr = formData.get("items") as string;
+    const idParsed = idSchema.safeParse(id);
+    if (!idParsed.success) return { error: "Trip log not found." };
+    const agencyId = session.agencyId;
+    const existingTrip = await prisma.vehicleTripLog.findFirst({
+      where: { id, agencyId },
+      select: { items: true },
+    });
+    if (!existingTrip) return { error: "Trip log not found." };
 
-    let cylindersLoaded: number | undefined = undefined;
-    let cylindersReturned: number | undefined = undefined;
-    let cylindersDelivered: number | undefined = undefined;
-    let items: any[] | undefined = undefined;
-
-    if (itemsStr) {
-      try {
-        items = JSON.parse(itemsStr);
-        if (Array.isArray(items)) {
-          cylindersLoaded = items.reduce((sum, item) => sum + (Number(item.loaded) || 0), 0);
-          cylindersReturned = items.reduce((sum, item) => sum + (Number(item.unsoldReturned) || 0), 0);
-          cylindersDelivered = items.reduce((sum, item) => sum + (Number(item.emptyReturned) || 0), 0);
-        }
-      } catch (parseErr) {
-        console.error("[updateTripLog] JSON parse error on items:", parseErr);
-      }
+    const vehicleParsed = optionalId.safeParse(formData.get("vehicleId"));
+    if (!vehicleParsed.success) return { error: "Vehicle not found." };
+    const vehicleId = vehicleParsed.data;
+    if (vehicleId && !(await assertOwned({ agencyId }, "deliveryVehicle", vehicleId))) {
+      return { error: "Vehicle not found." };
     }
 
-    // ── Godown stock availability check for loaded quantities (on edit) ───────
-    if (Array.isArray(items) && items.length > 0 && cylindersLoaded !== undefined) {
-      const [stockMap, existingTrip] = await Promise.all([
-        getUnifiedProductStockMap(session.agencyId),
-        prisma.vehicleTripLog.findUnique({
-          where: { id },
-          select: { items: true },
-        }),
-      ]);
+    const rawDate = formData.get("date");
+    const dateParsed = businessDate.safeParse(rawDate ?? "");
+    if (rawDate && !dateParsed.success) return { error: firstError(dateParsed.error) };
 
-      // Add back this trip's previously loaded quantities before validating new totals
-      const prevLoadedByProduct: Record<string, number> = {};
-      const rawPrev = existingTrip?.items;
-      const prevArr = Array.isArray(rawPrev) ? rawPrev : [];
-      for (const pit of prevArr as any[]) {
-        if (pit?.productId) {
-          prevLoadedByProduct[pit.productId] =
-            (prevLoadedByProduct[pit.productId] ?? 0) + (Number(pit.loaded) || 0);
-        }
-      }
+    const rawStatus = formData.get("tripStatus");
+    const statusParsed = tripStatusSchema.safeParse(rawStatus);
+    if (rawStatus && !statusParsed.success) return { error: "Invalid trip status." };
 
-      for (const item of items) {
-        const requestedQty = Number(item.loaded) || 0;
-        if (!item.productId || requestedQty <= 0) continue;
-        const currentStock = Math.max(
-          0,
-          (stockMap[item.productId]?.godownStock ?? 0) + (prevLoadedByProduct[item.productId] ?? 0)
-        );
-        if (requestedQty > currentStock) {
-          const product = await prisma.product.findUnique({
-            where: { id: item.productId },
-            select: { name: true },
-          });
-          const productName = product?.name ?? item.productName ?? "Unknown product";
-          return {
-            error: currentStock === 0
-              ? `Cannot assign cylinders: "${productName}" has 0 filled stock in godown. You cannot dispatch cylinders when stock is zero.`
-              : `Insufficient filled stock for "${productName}". Requested: ${requestedQty}, Available in godown: ${currentStock}. Cannot assign more than available stock.`,
-          };
-        }
-      }
-    }
-    // ─────────────────────────────────────────────────────────────────────────
-
-    const updateData: any = {
-      vehicleId: vehicleId || undefined,
-      date: dateStr ? new Date(dateStr) : undefined,
-      notes: notesStr !== null ? notesStr : undefined,
-      tripStatus: tripStatus || undefined,
+    // null (not sent) → unchanged; "" → cleared; otherwise a valid date.
+    const timeField = (raw: FormDataEntryValue | null) => {
+      if (raw === null) return { value: undefined as Date | null | undefined };
+      if (raw === "") return { value: null };
+      const r = optionalDateTime.safeParse(raw);
+      return r.success ? { value: r.data ?? null } : { error: firstError(r.error) };
     };
+    const departure = timeField(formData.get("departureTime"));
+    const ret = timeField(formData.get("returnTime"));
+    if (departure.error || ret.error) return { error: departure.error ?? ret.error };
 
-    if (departureStr !== undefined) {
-      updateData.departureTime = departureStr ? new Date(departureStr) : null;
-    }
-    if (returnStr !== undefined) {
-      updateData.returnTime = returnStr ? new Date(returnStr) : null;
-    }
-    if (items !== undefined) {
-      updateData.items = items;
-    }
-    if (cylindersLoaded !== undefined) {
-      updateData.cylindersLoaded = cylindersLoaded;
-    }
-    if (cylindersReturned !== undefined) {
-      updateData.cylindersReturned = cylindersReturned;
-    }
-    if (cylindersDelivered !== undefined) {
-      updateData.cylindersDelivered = cylindersDelivered;
+    const notesRaw = formData.get("notes");
+    const notesParsed = optionalText(500, "Notes").safeParse(notesRaw);
+    if (!notesParsed.success) return { error: firstError(notesParsed.error) };
+    const notesStr = notesRaw === null ? null : notesParsed.data ?? "";
+
+    const itemsResult = await parseTripItems(formData.get("items"), agencyId);
+    if (itemsResult.error) return { error: itemsResult.error };
+    const items = itemsResult.items;
+    const totals = items ? tripTotals(items) : undefined;
+    const cylindersLoaded = totals?.loaded;
+
+    // Add back this trip's previously loaded quantities before validating new totals.
+    const prevLoadedByProduct: Record<string, number> = {};
+    const prevArr = Array.isArray(existingTrip.items) ? existingTrip.items : [];
+    for (const pit of prevArr as Array<{ productId?: unknown; loaded?: unknown }>) {
+      if (typeof pit?.productId === "string") {
+        prevLoadedByProduct[pit.productId] = (prevLoadedByProduct[pit.productId] ?? 0) + (Number(pit.loaded) || 0);
+      }
     }
 
-    const deliveryBoyIdRaw = (formData.get("deliveryBoyId") as string | null)?.trim() || "";
+    const updateData: Prisma.VehicleTripLogUncheckedUpdateInput = {
+      vehicleId: vehicleId || undefined,
+      date: rawDate && dateParsed.success ? dateParsed.data : undefined,
+      notes: notesStr !== null ? notesStr : undefined,
+      tripStatus: rawStatus && statusParsed.success ? statusParsed.data : undefined,
+      departureTime: departure.value,
+      returnTime: ret.value,
+    };
+    if (items && totals) {
+      updateData.items = items as unknown as Prisma.InputJsonValue;
+      updateData.cylindersLoaded = totals.loaded;
+      updateData.cylindersReturned = totals.returned;
+      updateData.cylindersDelivered = totals.delivered;
+    }
+
+    const delivParsed = optionalId.safeParse(formData.get("deliveryBoyId"));
+    if (!delivParsed.success) return { error: "Selected delivery boy was not found." };
+    const deliveryBoyIdRaw = delivParsed.data ?? "";
     const syncDeliveryBoy = formData.get("syncDeliveryBoy") === "1";
 
     const txResult = await prisma.$transaction(async (tx) => {
+      // Godown FILLED stock check for edited loaded quantities, under locks.
+      if (items && items.length > 0) await assertGodownStockTx(tx, agencyId, items, prevLoadedByProduct);
+
       let updatedVehicles = null;
       if ((syncDeliveryBoy || deliveryBoyIdRaw) && vehicleId) {
         updatedVehicles = await syncVehicleDeliveryBoyTx(
@@ -1029,7 +1100,7 @@ export async function updateTripLog(id: string, formData: FormData) {
       }
 
       const updated = await tx.vehicleTripLog.update({
-        where: { id },
+        where: { id, agencyId },
         data: updateData,
         include: {
           vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { name: true } } } },
@@ -1073,7 +1144,7 @@ export async function updateTripLog(id: string, formData: FormData) {
       }
 
       return { updated, updatedVehicles };
-    });
+    }, STOCK_TX_OPTIONS);
 
     revalidateTripPaths();
 
@@ -1090,7 +1161,7 @@ export async function updateTripLog(id: string, formData: FormData) {
     };
   } catch (e) {
     console.error("[updateTripLog]", e);
-    return { error: e instanceof Error ? e.message : "Failed to update trip log." };
+    return { error: safeError(e, "Failed to update trip log.") };
   }
 }
 
@@ -1098,7 +1169,7 @@ export async function updateTripLog(id: string, formData: FormData) {
 
 export async function softDeleteTripLog(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
       return { success: false, error: "Unauthorized" };
     }
@@ -1142,7 +1213,7 @@ export async function softDeleteTripLog(id: string): Promise<{ success: boolean;
     return { success: true };
   } catch (err: any) {
     console.error("[softDeleteTripLog]", err);
-    return { success: false, error: err?.message || "Failed to delete trip log" };
+    return { success: false, error: "Failed to delete trip log" };
   }
 }
 
@@ -1150,7 +1221,7 @@ export async function softDeleteTripLog(id: string): Promise<{ success: boolean;
 
 export async function restoreTripLog(id: string): Promise<{ success: boolean; tripLog?: any; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
       return { success: false, error: "Unauthorized" };
     }
@@ -1161,17 +1232,26 @@ export async function restoreTripLog(id: string): Promise<{ success: boolean; tr
     });
     if (!trip) return { success: false, error: "Trip log not found" };
 
-    const updated = await prisma.vehicleTripLog.update({
-      where: { id },
-      data: {
-        isDeleted: false,
-        deletedAt: null,
-      },
-      include: {
-        vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { name: true } } } },
-        recordedBy: { select: { name: true } },
-      },
-    });
+    // Restoring re-applies this trip's loaded cylinders to godown stock: check
+    // availability under the stock lock, exactly like a new departure.
+    const agencyId = session.agencyId;
+    const restoredItems = TripItemsSchema.safeParse(trip.items);
+    const updated = await prisma.$transaction(async (tx) => {
+      if (trip.isDeleted && restoredItems.success && restoredItems.data.length > 0) {
+        await assertGodownStockTx(tx, agencyId, restoredItems.data);
+      }
+      return tx.vehicleTripLog.update({
+        where: { id, agencyId },
+        data: {
+          isDeleted: false,
+          deletedAt: null,
+        },
+        include: {
+          vehicle: { select: { vehicleNo: true, vehicleName: true, assignedTo: { select: { name: true } } } },
+          recordedBy: { select: { name: true } },
+        },
+      });
+    }, STOCK_TX_OPTIONS);
 
     revalidateTripPaths();
     return {
@@ -1187,7 +1267,7 @@ export async function restoreTripLog(id: string): Promise<{ success: boolean; tr
     };
   } catch (err: any) {
     console.error("[restoreTripLog]", err);
-    return { success: false, error: err?.message || "Failed to restore trip log" };
+    return { success: false, error: safeError(err, "Failed to restore trip log") };
   }
 }
 
@@ -1195,7 +1275,7 @@ export async function restoreTripLog(id: string): Promise<{ success: boolean; tr
 
 export async function permanentDeleteTripLog(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("vehicles", "update");
     if (!session || session.role !== "ADMIN" || !session.agencyId) {
       return { success: false, error: "Unauthorized: Admin access required for permanent deletion" };
     }
@@ -1214,7 +1294,7 @@ export async function permanentDeleteTripLog(id: string): Promise<{ success: boo
     return { success: true };
   } catch (err: any) {
     console.error("[permanentDeleteTripLog]", err);
-    return { success: false, error: err?.message || "Failed to permanently delete trip log" };
+    return { success: false, error: "Failed to permanently delete trip log" };
   }
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { withRouteAuth } from "@/lib/server/guard";
+import { writeAuditLog } from "@/lib/audit";
 
 /**
  * GET /api/admin/backfill-credit
@@ -8,16 +9,11 @@ import { getSession } from "@/lib/auth";
  * where the delivery boy had selected "Credit (Pending)" payment mode (stored in notes).
  * Only accessible by ADMIN role.
  */
-export async function GET() {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-  }
-
+export const GET = withRouteAuth(async (_req, ctx) => {
   // Find all deliveries with Credit in notes for this agency
   const creditDeliveries = await prisma.deliveryRecord.findMany({
     where: {
-      agencyId: session.agencyId!,
+      agencyId: ctx.agencyId,
       notes: { contains: "Credit", mode: "insensitive" },
     },
     include: {
@@ -79,8 +75,16 @@ export async function GET() {
     created++;
   }
 
+  await writeAuditLog({
+    userId: ctx.userId,
+    agencyId: ctx.agencyId,
+    action: "BACKFILL_CREDIT",
+    entityType: "CreditLedgerBackfill",
+    after: { created, skipped, scanned: creditDeliveries.length },
+  });
+
   return NextResponse.json({
     summary: `${created} entries created, ${skipped} skipped out of ${creditDeliveries.length} credit delivery records`,
     results,
   });
-}
+}, { roles: ["ADMIN"] });

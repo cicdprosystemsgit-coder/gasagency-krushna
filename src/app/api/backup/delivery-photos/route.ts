@@ -15,7 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { withRouteAuth } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { executeFullBackup } from "@/lib/backup-orchestrator";
 import { isS3Configured, buildAgencyFolderName } from "@/lib/s3-backup";
@@ -155,115 +155,26 @@ async function executeBackup(
 
 // ── POST: Trigger backup ──────────────────────────────────────────────────────
 
-export async function POST(req: NextRequest) {
-  try {
-    const session = await getSession();
-    if (!session || !session.agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (session.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Only administrators can trigger backups." },
-        { status: 403 }
-      );
-    }
+export const POST = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    try {
+      const s3Ready = isS3Configured();
+      const driveReady = isDriveBackupConfigured();
+      if (!s3Ready && !driveReady) {
+        return NextResponse.json(
+          {
+            error:
+              "No backup backend configured. Add AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BACKUP_BUCKET) or Google Drive credentials (GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN) to your .env file.",
+          },
+          { status: 503 }
+        );
+      }
 
-    const s3Ready = isS3Configured();
-    const driveReady = isDriveBackupConfigured();
-    if (!s3Ready && !driveReady) {
-      return NextResponse.json(
-        {
-          error:
-            "No backup backend configured. Add AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BACKUP_BUCKET) or Google Drive credentials (GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN) to your .env file.",
-        },
-        { status: 503 }
-      );
-    }
-
-    // Parse date range from request body
-    const body = await req.json().catch(() => ({}));
-    const dateRange = parseDateRange(
-      body.startDate as string | null,
-      body.endDate as string | null
-    );
-
-    if ("error" in dateRange) {
-      return NextResponse.json({ error: dateRange.error }, { status: 400 });
-    }
-
-    const { fromDate, toDate } = dateRange;
-
-    // Fetch agency for folder naming ({agencyName}_{agencyId})
-    const agency = await prisma.agency.findUnique({
-      where: { id: session.agencyId },
-      select: { name: true },
-    });
-    const agencyFolder = buildAgencyFolderName(session.agencyId, agency?.name);
-
-    // Create backup log record with RUNNING status
-    const backup = await prisma.deliveryPhotoBackup.create({
-      data: {
-        agencyId: session.agencyId,
-        triggeredById: session.userId,
-        status: "RUNNING",
-        fromDate,
-        toDate,
-        s3Bucket: s3Ready ? process.env.AWS_S3_BACKUP_BUCKET : null,
-        s3Prefix: s3Ready ? `agencies/${agencyFolder}/backups` : null,
-        driveEnabled: driveReady,
-      },
-    });
-
-    // Execute backup synchronously (within serverless timeout)
-    await executeBackup(backup.id, session.agencyId, fromDate, toDate);
-
-    const updatedBackup = await prisma.deliveryPhotoBackup.findUnique({
-      where: { id: backup.id },
-    });
-
-    return NextResponse.json(
-      {
-        backupId: backup.id,
-        status: updatedBackup?.status ?? "COMPLETED",
-        totalPhotos: updatedBackup?.totalPhotos ?? 0,
-        copiedPhotos: updatedBackup?.copiedPhotos ?? 0,
-        skippedPhotos: updatedBackup?.skippedPhotos ?? 0,
-        failedPhotos: updatedBackup?.failedPhotos ?? 0,
-        driveEnabled: updatedBackup?.driveEnabled ?? false,
-        driveCopiedPhotos: updatedBackup?.driveCopiedPhotos ?? 0,
-        driveSkippedPhotos: updatedBackup?.driveSkippedPhotos ?? 0,
-        driveFailedPhotos: updatedBackup?.driveFailedPhotos ?? 0,
-      },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error("[Backup API POST Error]:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to initiate photo backup" },
-      { status: 500 }
-    );
-  }
-}
-
-// ── GET: Backup history  OR  Date-range preview ───────────────────────────────
-
-export async function GET(req: NextRequest) {
-  try {
-    const session = await getSession();
-    if (!session || !session.agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (session.role !== "ADMIN" && session.role !== "MANAGER") {
-      return NextResponse.json({ error: "Access denied" }, { status: 403 });
-    }
-
-    const { searchParams } = new URL(req.url);
-
-    // ── Preview mode: return per-day photo counts without triggering backup ──
-    if (searchParams.get("preview") === "true") {
+      // Parse date range from request body
+      const body = await req.json().catch(() => ({}));
       const dateRange = parseDateRange(
-        searchParams.get("startDate"),
-        searchParams.get("endDate")
+        body.startDate as string | null,
+        body.endDate as string | null
       );
 
       if ("error" in dateRange) {
@@ -272,123 +183,194 @@ export async function GET(req: NextRequest) {
 
       const { fromDate, toDate } = dateRange;
 
-      // Fetch agency details for folder preview
+      // Fetch agency for folder naming ({agencyName}_{agencyId})
       const agency = await prisma.agency.findUnique({
-        where: { id: session.agencyId },
+        where: { id: ctx.agencyId },
         select: { name: true },
       });
-      const agencyFolder = buildAgencyFolderName(session.agencyId, agency?.name);
+      const agencyFolder = buildAgencyFolderName(ctx.agencyId, agency?.name);
 
-      const records = await prisma.deliveryRecord.findMany({
-        where: {
-          agencyId: session.agencyId,
-          date: { gte: fromDate, lte: toDate },
-          OR: [
-            { paymentReceiptUrl: { not: null } },
-            { customerCardUrl: { not: null } },
-            { additionalImageUrl: { not: null } },
-          ],
+      // Create backup log record with RUNNING status
+      const backup = await prisma.deliveryPhotoBackup.create({
+        data: {
+          agencyId: ctx.agencyId,
+          triggeredById: ctx.userId,
+          status: "RUNNING",
+          fromDate,
+          toDate,
+          s3Bucket: s3Ready ? process.env.AWS_S3_BACKUP_BUCKET : null,
+          s3Prefix: s3Ready ? `agencies/${agencyFolder}/backups` : null,
+          driveEnabled: driveReady,
         },
-        select: {
-          date: true,
-          paymentReceiptUrl: true,
-          customerCardUrl: true,
-          additionalImageUrl: true,
-        },
-        orderBy: { date: "asc" },
       });
 
-      // Build per-day summary for pre-confirmation display
-      const dayMap = new Map<
-        string,
-        { date: string; deliveries: number; photos: number }
-      >();
+      // Execute backup synchronously (within serverless timeout)
+      await executeBackup(backup.id, ctx.agencyId, fromDate, toDate);
 
-      let totalPhotos = 0;
-      let totalDeliveries = 0;
+      const updatedBackup = await prisma.deliveryPhotoBackup.findUnique({
+        where: { id: backup.id },
+      });
 
-      for (const rec of records) {
-        const dateKey = rec.date.toISOString().split("T")[0]; // YYYY-MM-DD
-        const photoCount =
-          (rec.paymentReceiptUrl ? 1 : 0) +
-          (rec.customerCardUrl ? 1 : 0) +
-          (rec.additionalImageUrl ? 1 : 0);
+      return NextResponse.json(
+        {
+          backupId: backup.id,
+          status: updatedBackup?.status ?? "COMPLETED",
+          totalPhotos: updatedBackup?.totalPhotos ?? 0,
+          copiedPhotos: updatedBackup?.copiedPhotos ?? 0,
+          skippedPhotos: updatedBackup?.skippedPhotos ?? 0,
+          failedPhotos: updatedBackup?.failedPhotos ?? 0,
+          driveEnabled: updatedBackup?.driveEnabled ?? false,
+          driveCopiedPhotos: updatedBackup?.driveCopiedPhotos ?? 0,
+          driveSkippedPhotos: updatedBackup?.driveSkippedPhotos ?? 0,
+          driveFailedPhotos: updatedBackup?.driveFailedPhotos ?? 0,
+        },
+        { status: 200 }
+      );
+    } catch (error) {
+      console.error("[Backup API POST Error]:", error);
+      return NextResponse.json({ error: "Failed to initiate photo backup" }, { status: 500 });
+    }
+  },
+  { roles: ["ADMIN"] }
+);
 
-        if (!dayMap.has(dateKey)) {
-          dayMap.set(dateKey, { date: dateKey, deliveries: 0, photos: 0 });
-          totalDeliveries++;
+// ── GET: Backup history  OR  Date-range preview ───────────────────────────────
+
+export const GET = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    try {
+      const { searchParams } = new URL(req.url);
+
+      // ── Preview mode: return per-day photo counts without triggering backup ──
+      if (searchParams.get("preview") === "true") {
+        const dateRange = parseDateRange(
+          searchParams.get("startDate"),
+          searchParams.get("endDate")
+        );
+
+        if ("error" in dateRange) {
+          return NextResponse.json({ error: dateRange.error }, { status: 400 });
         }
-        const day = dayMap.get(dateKey)!;
-        day.deliveries++;
-        day.photos += photoCount;
-        totalPhotos += photoCount;
+
+        const { fromDate, toDate } = dateRange;
+
+        // Fetch agency details for folder preview
+        const agency = await prisma.agency.findUnique({
+          where: { id: ctx.agencyId },
+          select: { name: true },
+        });
+        const agencyFolder = buildAgencyFolderName(ctx.agencyId, agency?.name);
+
+        const records = await prisma.deliveryRecord.findMany({
+          where: {
+            agencyId: ctx.agencyId,
+            date: { gte: fromDate, lte: toDate },
+            OR: [
+              { paymentReceiptUrl: { not: null } },
+              { customerCardUrl: { not: null } },
+              { additionalImageUrl: { not: null } },
+            ],
+          },
+          select: {
+            date: true,
+            paymentReceiptUrl: true,
+            customerCardUrl: true,
+            additionalImageUrl: true,
+          },
+          orderBy: { date: "asc" },
+        });
+
+        // Build per-day summary for pre-confirmation display
+        const dayMap = new Map<
+          string,
+          { date: string; deliveries: number; photos: number }
+        >();
+
+        let totalPhotos = 0;
+
+        for (const rec of records) {
+          const dateKey = rec.date.toISOString().split("T")[0]; // YYYY-MM-DD
+          const photoCount =
+            (rec.paymentReceiptUrl ? 1 : 0) +
+            (rec.customerCardUrl ? 1 : 0) +
+            (rec.additionalImageUrl ? 1 : 0);
+
+          if (!dayMap.has(dateKey)) {
+            dayMap.set(dateKey, { date: dateKey, deliveries: 0, photos: 0 });
+          }
+          const day = dayMap.get(dateKey)!;
+          day.deliveries++;
+          day.photos += photoCount;
+          totalPhotos += photoCount;
+        }
+
+        return NextResponse.json({
+          preview: true,
+          agencyName: agency?.name || null,
+          agencyFolder,
+          fromDate: fromDate.toISOString(),
+          toDate: toDate.toISOString(),
+          totalDeliveries: records.length,
+          totalPhotos,
+          days: Array.from(dayMap.values()),
+        });
       }
 
-      return NextResponse.json({
-        preview: true,
-        agencyName: agency?.name || null,
-        agencyFolder,
-        fromDate: fromDate.toISOString(),
-        toDate: toDate.toISOString(),
-        totalDeliveries: records.length,
-        totalPhotos,
-        days: Array.from(dayMap.values()),
+      // ── History mode: return last 15 backup log entries ──────────────────────
+
+      // Auto-cleanup stale RUNNING records older than 10 minutes
+      const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
+      await prisma.deliveryPhotoBackup.updateMany({
+        where: {
+          agencyId: ctx.agencyId,
+          status: "RUNNING",
+          startedAt: { lt: tenMinAgo },
+        },
+        data: {
+          status: "FAILED",
+          finishedAt: new Date(),
+          errorMessage: "Timed out — backup did not complete within 10 minutes.",
+        },
       });
+
+      const backups = await prisma.deliveryPhotoBackup.findMany({
+        where: { agencyId: ctx.agencyId },
+        orderBy: { startedAt: "desc" },
+        take: 15,
+        include: {
+          triggeredBy: { select: { name: true, role: true } },
+        },
+      });
+
+      return NextResponse.json({ backups: backups || [] }, { status: 200 });
+    } catch (error) {
+      console.error("[Backup API GET Error]:", error);
+      return NextResponse.json({ backups: [], error: "Failed to fetch backup logs" }, { status: 500 });
     }
-
-    // ── History mode: return last 15 backup log entries ──────────────────────
-
-    // Auto-cleanup stale RUNNING records older than 10 minutes
-    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
-    await prisma.deliveryPhotoBackup.updateMany({
-      where: {
-        agencyId: session.agencyId,
-        status: "RUNNING",
-        startedAt: { lt: tenMinAgo },
-      },
-      data: {
-        status: "FAILED",
-        finishedAt: new Date(),
-        errorMessage: "Timed out — backup did not complete within 10 minutes.",
-      },
-    });
-
-    const backups = await prisma.deliveryPhotoBackup.findMany({
-      where: { agencyId: session.agencyId },
-      orderBy: { startedAt: "desc" },
-      take: 15,
-      include: {
-        triggeredBy: { select: { name: true, role: true } },
-      },
-    });
-
-    return NextResponse.json({ backups: backups || [] }, { status: 200 });
-  } catch (error) {
-    console.error("[Backup API GET Error]:", error);
-    return NextResponse.json({ backups: [], error: "Failed to fetch backup logs" }, { status: 200 });
-  }
-}
+  },
+  { roles: ["ADMIN", "MANAGER"] }
+);
 
 // ── HEAD: Poll single backup status ───────────────────────────────────────────
 // Used by UI to poll until COMPLETED/FAILED
-export async function HEAD(req: NextRequest) {
-  try {
-    const session = await getSession();
-    if (!session || !session.agencyId) return new NextResponse(null, { status: 401 });
+export const HEAD = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    try {
+      const { searchParams } = new URL(req.url);
+      const backupId = searchParams.get("id");
+      if (!backupId) return new NextResponse(null, { status: 400 });
 
-    const { searchParams } = new URL(req.url);
-    const backupId = searchParams.get("id");
-    if (!backupId) return new NextResponse(null, { status: 400 });
+      const backup = await prisma.deliveryPhotoBackup.findFirst({
+        where: { id: backupId, agencyId: ctx.agencyId },
+        select: { status: true },
+      });
 
-    const backup = await prisma.deliveryPhotoBackup.findFirst({
-      where: { id: backupId, agencyId: session.agencyId },
-      select: { status: true },
-    });
-
-    if (!backup) return new NextResponse(null, { status: 404 });
-    return new NextResponse(null, { status: 200, headers: { "X-Backup-Status": backup.status } });
-  } catch (error) {
-    console.error("[Backup API HEAD Error]:", error);
-    return new NextResponse(null, { status: 500 });
-  }
-}
+      if (!backup) return new NextResponse(null, { status: 404 });
+      return new NextResponse(null, { status: 200, headers: { "X-Backup-Status": backup.status } });
+    } catch (error) {
+      console.error("[Backup API HEAD Error]:", error);
+      return new NextResponse(null, { status: 500 });
+    }
+  },
+  { roles: ["ADMIN", "MANAGER"] }
+);

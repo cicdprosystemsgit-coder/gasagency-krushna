@@ -1,19 +1,51 @@
 "use server";
 
 // Public-facing server actions for customer self-service portal
-// NO authentication required — access via unique customer code
+// NO authentication required — access via unguessable per-customer portalToken
 
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/lib/features";
+import { headers } from "next/headers";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
+import { isValidPortalToken } from "@/lib/validation/portal";
 
-// ── Look up customer by code ──────────────────────────────────────────────────
-export async function getCustomerPortalData(code: string, agencyId?: string) {
-  if (!code?.trim()) return { error: "Invalid customer code" };
+// Must match the options in app/customer/[code]/CustomerPortalClient.tsx
+const COMPLAINT_CATEGORIES = ["DELIVERY_DELAY", "WRONG_CYLINDER", "BILLING", "CYLINDER_DAMAGE", "OTHER"] as const;
 
+/** Per-IP and global rate caps against portal token enumeration / spam. */
+async function portalRateLimit(
+  bucket: string,
+  perIpMax: number,
+  globalMax: number
+): Promise<boolean> {
+  const ip = getClientIp(await headers());
+  const ipOk = await checkRateLimit(`portal:${bucket}:${ip}`, perIpMax, 15 * 60_000);
+  if (!ipOk) return false;
+  return checkRateLimit(`portal:global:${bucket}`, globalMax, 15 * 60_000);
+}
+
+// ── Look up customer by unguessable portalToken ──────────────────────────────
+export async function getCustomerPortalData(token: string, agencyId?: string) {
+  const ip = getClientIp(await headers());
+  if (!(await portalRateLimit("lookup", 30, 1000))) {
+    return { error: "Too many requests. Please try again later." };
+  }
+
+  if (!isValidPortalToken(token)) {
+    if (!(await checkRateLimit(`portal:miss:${ip}`, 10, 15 * 60_000))) {
+      return { error: "Too many invalid link attempts. Please try again later." };
+    }
+    return { error: "Invalid portal link. Please request your personal portal link from your agency." };
+  }
+
+  const trimmedToken = token.trim();
   const customer = await prisma.customer.findFirst({
     where: {
-      customerCode: code.trim().toUpperCase(),
+      portalToken: trimmedToken,
       isActive: true,
+      isDeleted: false,
       ...(agencyId ? { agencyId } : {}),
     },
     include: {
@@ -21,7 +53,12 @@ export async function getCustomerPortalData(code: string, agencyId?: string) {
     },
   });
 
-  if (!customer) return { error: "Customer not found. Please check your code." };
+  if (!customer) {
+    if (!(await checkRateLimit(`portal:miss:${ip}`, 10, 15 * 60_000))) {
+      return { error: "Too many invalid link attempts. Please try again later." };
+    }
+    return { error: "Portal link is invalid or expired. Please contact your agency." };
+  }
   if (!isFeatureEnabled(customer.agency.enabledFeatures, "customer_portal")) {
     return { error: "Customer self-service portal is currently disabled by your agency." };
   }
@@ -104,20 +141,37 @@ export async function getCustomerPortalData(code: string, agencyId?: string) {
 
 // ── Raise complaint from customer portal ─────────────────────────────────────
 export async function raiseComplaintFromPortal(data: {
-  customerCode: string;
+  portalToken: string;
   category: string;
   description: string;
+  turnstileToken?: string;
   agencyId?: string;
 }) {
-  if (!data.customerCode?.trim()) return { error: "Invalid customer code" };
-  if (!data.description?.trim() || data.description.trim().length < 10) {
+  const ip = getClientIp(await headers());
+  if (!(await portalRateLimit("complaint", 5, 200))) {
+    return { error: "Too many complaints submitted. Please try again later." };
+  }
+
+  const turnstileResult = await verifyTurnstileToken(data?.turnstileToken, ip);
+  if (!turnstileResult.ok) {
+    return { error: turnstileResult.error ?? "CAPTCHA verification failed." };
+  }
+
+  if (!isValidPortalToken(data?.portalToken)) {
+    return { error: "Invalid portal link" };
+  }
+  if (typeof data.description !== "string" || data.description.trim().length < 10) {
     return { error: "Please provide a detailed description (at least 10 characters)" };
+  }
+  if (data.description.trim().length > 2000) {
+    return { error: "Description must be at most 2000 characters" };
   }
 
   const customer = await prisma.customer.findFirst({
     where: {
-      customerCode: data.customerCode.trim().toUpperCase(),
+      portalToken: data.portalToken.trim(),
       isActive: true,
+      isDeleted: false,
       ...(data.agencyId ? { agencyId: data.agencyId } : {}),
     },
     select: { id: true, agencyId: true, agency: { select: { enabledFeatures: true } } },
@@ -132,7 +186,7 @@ export async function raiseComplaintFromPortal(data: {
     data: {
       agencyId: customer.agencyId,
       customerId: customer.id,
-      category: data.category || "OTHER",
+      category: (COMPLAINT_CATEGORIES as readonly string[]).includes(data.category) ? data.category : "OTHER",
       description: data.description.trim(),
       status: "OPEN",
     },

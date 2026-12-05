@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifyAccessTokenEdge } from "@/lib/auth-edge";
+import { safeRedirectPath } from "@/lib/redirect-utils";
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,9 @@ const PUBLIC_PATH_PREFIXES = [
   "/unauthorized",
   "/maintenance",
   "/offline",
+  // Customer self-service portal: access is by unguessable portalToken; the page and its
+  // actions enforce token validation, per-IP + global rate limits and Turnstile (V39 / M7).
+  "/customer/",
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -143,7 +147,8 @@ export async function proxy(request: NextRequest) {
   if (!session) {
     // AT JWT expired but cookie existed — attempt silent refresh
     if (rtToken) {
-      const next = encodeURIComponent(pathname + request.nextUrl.search);
+      const safeNext = safeRedirectPath(pathname + request.nextUrl.search, request.url, "/");
+      const next = encodeURIComponent(safeNext);
       return NextResponse.redirect(
         new URL(`/api/auth/silent-refresh?next=${next}`, request.url)
       );
@@ -176,6 +181,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|sw\\.js|manifest\\.json|icons/|.*\\.png$|.*\\.svg$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|sw\\.js|manifest\\.json|icons/|images/|[^/]+\\.(?:png|svg|ico|webp)$).*)",
   ],
 };

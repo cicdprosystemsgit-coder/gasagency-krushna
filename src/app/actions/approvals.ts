@@ -2,10 +2,11 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { getAuthorizedSession } from "@/lib/server/guard";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
 
 export async function submitDailySummary(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("approvals", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   const summaryData = JSON.parse(formData.get("summaryData") as string);
@@ -34,7 +35,7 @@ export async function submitDailySummary(formData: FormData) {
 }
 
 export async function approveOrRejectSummary(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("approvals", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) return { success: false };
 
   const id = formData.get("id") as string;

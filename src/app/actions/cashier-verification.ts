@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import {
   aggregateOnlineBreakdowns,
@@ -26,7 +27,8 @@ import type {
   CashierReportStatus,
   CashierVerificationReportDTO,
 } from "@/lib/cashier-verification-types";
-import { notifyRolesWithLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink } from "@/lib/server/notifications";
+import { nonNegativeFieldError, payloadBoundsError } from "@/lib/validation/common";
 
 function getLocalDayRange(dateStr?: string) {
   const base = dateStr ? new Date(`${dateStr.slice(0, 10)}T00:00:00`) : new Date();
@@ -174,7 +176,7 @@ function serializeReport(raw: {
 }
 
 export async function getCashierVerificationDashboard(dateStr?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cashierVerification", "read");
   if (!session || !["CASHIER", "MANAGER", "ADMIN"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -437,16 +439,48 @@ export interface CashierSubmitPayload {
   }>;
 }
 
+/**
+ * Structural + numeric bounds for the cashier payload: finite, non-negative
+ * cash / online / udhari / pending amounts, sane array sizes and text lengths.
+ * Every figure is re-derived against the stored closing afterwards.
+ */
+function cashierPayloadError(payload: CashierSubmitPayload): string | null {
+  const structural = payloadBoundsError(payload);
+  if (structural) return structural;
+  if (!Array.isArray(payload.employeeUpdates)) return "Employee updates are required";
+  for (const note of [payload.editReason, payload.cashierNotes]) {
+    if (note != null && (typeof note !== "string" || note.length > 2000)) return "Notes must be at most 2000 characters";
+  }
+  for (const upd of payload.employeeUpdates) {
+    if (!upd || typeof upd !== "object") return "Invalid employee update";
+    const err = nonNegativeFieldError(upd as unknown as Record<string, unknown>, [
+      "actualCashGiven", "cashCollected", "onlineAmount", "udhariAmount", "pendingAmount",
+    ]);
+    if (err) return err;
+    for (const row of upd.onlineBreakdown ?? []) {
+      const rowErr = nonNegativeFieldError(row as unknown as Record<string, unknown>, ["amount", "count"]);
+      if (rowErr) return `Online breakdown ${rowErr}`;
+      if (typeof row.mode !== "string" || row.mode.length > 40) return "Invalid online payment mode";
+    }
+    if (upd.cashierNotes != null && (typeof upd.cashierNotes !== "string" || upd.cashierNotes.length > 1000)) {
+      return "Notes must be at most 1000 characters";
+    }
+  }
+  return null;
+}
+
 export async function submitOrUpdateCashierVerification(payload: CashierSubmitPayload) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cashierVerification", "create");
   if (!session || !["CASHIER", "ADMIN"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
   const agencyId = session.agencyId;
-  if (!payload.dailyClosingId) {
+  if (!payload?.dailyClosingId || typeof payload.dailyClosingId !== "string") {
     return { error: "Daily closing ID is required" };
   }
+  const boundsError = cashierPayloadError(payload);
+  if (boundsError) return { error: boundsError };
 
   const existingClosing = await prisma.dailyClosing.findFirst({
     where: { id: payload.dailyClosingId, agencyId },
@@ -464,6 +498,11 @@ export async function submitOrUpdateCashierVerification(payload: CashierSubmitPa
 
   if (!existingClosing.managerApprovedAt && existingClosing.status !== "APPROVED") {
     return { error: "Manager must verify and approve this daily closing before Cashier verification." };
+  }
+  // Workflow lock: once the admin approved the report, a resubmit would reset
+  // it to SUBMITTED and rewrite approved figures. Only the ADMIN may reopen it.
+  if (existingClosing.cashierReport?.status === "ADMIN_APPROVED" && session.role !== "ADMIN") {
+    return { error: "This verification report is already approved by the admin and can no longer be changed." };
   }
 
   const dateKey = toDateKey(existingClosing.date);
@@ -838,7 +877,7 @@ export async function reviewCashierVerificationReport(payload: {
   action: "MANAGER_ACKNOWLEDGE" | "ADMIN_APPROVE" | "CORRECTION_NEEDED";
   note?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cashierVerification", "update");
   if (!session || !["MANAGER", "ADMIN"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -858,8 +897,17 @@ export async function reviewCashierVerificationReport(payload: {
     return { error: "Cashier verification report not found" };
   }
 
+  if (!["MANAGER_ACKNOWLEDGE", "ADMIN_APPROVE", "CORRECTION_NEEDED"].includes(payload.action)) {
+    return { error: "Invalid review action" };
+  }
   if (payload.action === "ADMIN_APPROVE" && session.role !== "ADMIN") {
     return { error: "Only Admin can give final approval" };
+  }
+  if (report.status === "ADMIN_APPROVED" && session.role !== "ADMIN") {
+    return { error: "This report is already approved by the admin." };
+  }
+  if (payload.note != null && (typeof payload.note !== "string" || payload.note.length > 1000)) {
+    return { error: "Note must be at most 1000 characters" };
   }
 
   const now = new Date();
@@ -1017,7 +1065,7 @@ export async function getCashierVerificationReportsList(): Promise<{
   reports: CashierVerificationReportDTO[];
   error?: string;
 }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cashierVerification", "read");
   if (!session || !["ADMIN", "MANAGER", "CASHIER"].includes(session.role) || !session.agencyId) {
     return { reports: [], error: "Unauthorized" };
   }

@@ -12,27 +12,24 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, verifySession } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { burnWatermark } from "@/lib/watermark";
-import { uploadDeliveryProof } from "@/lib/cloudinary";
+import { uploadDeliveryProof, type ProofPhotoType } from "@/lib/cloudinary";
 import { prisma } from "@/lib/prisma";
+import { checkUpload, MB } from "@/lib/server/uploads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_FILE_SIZE_BYTES = 20 * MB; // raw phone-camera photos; re-encoded to ≤2400px below
+const PROOF_TYPES: readonly ProofPhotoType[] = ["payment_receipt", "customer_card", "additional"];
 
-export async function POST(req: NextRequest) {
-  // 1 ── Auth check (supports both Web cookie session and Mobile Bearer token)
-  let session = await getSession();
-  if (!session) {
-    const authHeader = req.headers.get("Authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      session = await verifySession(authHeader.slice(7));
-    }
-  }
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+// 1 ── Auth (web cookie session or mobile Bearer token) is enforced by withRouteAuth.
+export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
+  if (!await checkRateLimit(`upload-proof:${session.userId}`, 200, 10 * 60_000)) {
+    return NextResponse.json({ error: "Too many uploads. Please wait a few minutes." }, { status: 429 });
   }
 
   // 2 ── Parse multipart form
@@ -43,52 +40,51 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
   }
 
-  const file = formData.get("file") as File | null;
-  const deliveryId = (formData.get("deliveryId") as string) || "pending";
-  const type = (formData.get("type") as string) || "payment_receipt";
+  const file = formData.get("file");
+  const deliveryId = String(formData.get("deliveryId") || "pending");
+  const type = String(formData.get("type") || "payment_receipt");
 
-  if (!file) {
+  if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
   }
+  if (!PROOF_TYPES.includes(type as ProofPhotoType)) {
+    return NextResponse.json({ error: "Invalid photo type" }, { status: 400 });
+  }
 
-  // 3 ── Validate file size (allows images up to 50 MB)
+  // 3 ── Validate file size
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return NextResponse.json(
-      { error: `File too large. Maximum allowed size is 50 MB. Got ${(file.size / 1024 / 1024).toFixed(1)} MB.` },
+      { error: `File too large. Maximum allowed size is ${MAX_FILE_SIZE_BYTES / MB} MB. Got ${(file.size / MB).toFixed(1)} MB.` },
       { status: 413 }
     );
   }
 
-  // 4 ── Validate file type
-  const allowedMimes = ["image/jpeg", "image/jpg", "image/png", "image/heic", "image/heif", "image/webp"];
-  const isImageMime = allowedMimes.includes(file.type) || file.type.startsWith("image/");
-  const isImageExt = /\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(file.name);
-  if (!isImageMime && !isImageExt) {
-    return NextResponse.json(
-      { error: `Unsupported file type: ${file.type || "unknown"}. Please use a JPEG, PNG, or WEBP image.` },
-      { status: 415 }
-    );
+  // 4/5 ── Validate the real type from the file bytes (client MIME / extension are not trusted)
+  //        and re-encode (strips metadata and any embedded payload).
+  const checked = await checkUpload(Buffer.from(await file.arrayBuffer()), {
+    allow: ["image/jpeg", "image/png", "image/webp", "image/heic"],
+    maxBytes: MAX_FILE_SIZE_BYTES,
+    maxPx: 2400,
+  });
+  if (!checked.ok) {
+    return NextResponse.json({ error: "Unsupported file type. Please use a JPEG, PNG, or WEBP image." }, { status: 415 });
   }
+  const inputBuffer = checked.buffer;
 
-  // 5 ── Convert file to Buffer
-  const arrayBuffer = await file.arrayBuffer();
-  const inputBuffer = Buffer.from(arrayBuffer);
-
-  // 6 ── Fetch agency name & delivery boy name for Geo-tag watermark
+  // 6 ── Agency name & delivery boy name for the Geo-tag watermark. The name always comes
+  //      from the logged-in user (the stamp is proof of who delivered; never client-supplied).
   let agencyName = "Gas Agency";
-  let deliveryBoyName = (formData.get("deliveryBoyName") as string) || "";
+  let deliveryBoyName = "";
   try {
     const [agency, user] = await Promise.all([
       prisma.agency.findUnique({
         where: { id: session.agencyId },
         select: { name: true },
       }),
-      !deliveryBoyName
-        ? prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { name: true },
-          })
-        : null,
+      prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { name: true },
+      }),
     ]);
     if (agency?.name) agencyName = agency.name;
     if (user?.name) deliveryBoyName = user.name;
@@ -100,8 +96,8 @@ export async function POST(req: NextRequest) {
   const latRaw = formData.get("lat");
   const lngRaw = formData.get("lng");
   const accuracyRaw = formData.get("accuracy");
-  const customerId = (formData.get("customerId") as string) || "";
-  const customerName = (formData.get("customerName") as string) || "";
+  const customerId = String(formData.get("customerId") || "").slice(0, 60);
+  const customerName = String(formData.get("customerName") || "").slice(0, 120);
 
   const lat = latRaw && !isNaN(Number(latRaw)) ? Number(latRaw) : null;
   const lng = lngRaw && !isNaN(Number(lngRaw)) ? Number(lngRaw) : null;
@@ -129,7 +125,7 @@ export async function POST(req: NextRequest) {
     const { url } = await uploadDeliveryProof(watermarkedBuffer, {
       agencyId: session.agencyId,
       deliveryId,
-      type: type as "payment_receipt" | "customer_card" | "additional",
+      type: type as ProofPhotoType,
       agencyName,
     });
 
@@ -138,4 +134,4 @@ export async function POST(req: NextRequest) {
     console.error("[upload-delivery-proof] Cloudinary upload error:", err);
     return NextResponse.json({ error: "Failed to upload image" }, { status: 500 });
   }
-}
+}, { allowBearer: true });

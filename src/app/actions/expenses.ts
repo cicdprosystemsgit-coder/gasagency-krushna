@@ -2,24 +2,36 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { syncExpenseToPersonalAccount } from "./agency-account-sync";
+import { authorize, toSession, getAuthorizedSession, assertOwned } from "@/lib/server/guard";
+import { syncExpenseToPersonalAccount } from "@/lib/server/agency-account-sync";
 import { revalidatePath } from "next/cache";
-import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
+import { formDataToObject, firstError } from "@/lib/validation/common";
+import { EmployeeExpenseSchema, ExpenseSchema, ReviewActionSchema, reviewNoteText } from "@/lib/validation/expenses";
+import { allowedFrom, EMPLOYEE_EXPENSE_FLOW } from "@/lib/server/workflows";
+
+const EXPENSE_INCLUDE = {
+  submittedBy: { select: { name: true, email: true, role: true } },
+  expenseCategory: { select: { name: true, color: true } },
+  manager: { select: { name: true } },
+  admin: { select: { name: true } },
+} as const;
 
 export async function createExpense(formData: FormData) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["expenses", "create"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
 
-  const description = (formData.get("description") as string)?.trim();
-  const amount = Number(formData.get("amount"));
-  if (!description) return { error: "Description required" };
-  if (!amount || amount <= 0) return { error: "Valid amount required" };
+  const parsed = ExpenseSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const { description, amount, category } = parsed.data;
 
   const expense = await prisma.expense.create({
     data: {
       description,
       amount,
-      category: (formData.get("category") as string) || "GENERAL",
+      category,
       date: new Date(),
       addedById: session.userId,
       agencyId: session.agencyId,
@@ -35,7 +47,7 @@ export async function createExpense(formData: FormData) {
 }
 
 export async function createAsset(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const name = (formData.get("name") as string)?.trim();
@@ -61,7 +73,7 @@ export async function createAsset(formData: FormData) {
 }
 
 export async function deleteAsset(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false };
 
   await prisma.vehicleAgencyAsset.update({
@@ -82,14 +94,28 @@ export async function submitEmployeeExpense(data: {
   receiptPublicId?: string;
   note?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("myExpenses", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
-  if (!data.categoryLabel?.trim()) return { error: "Category is required" };
-  if (!data.amount || data.amount <= 0) return { error: "Valid expense amount is required" };
+  const parsed = EmployeeExpenseSchema.safeParse(data ?? {});
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const input = parsed.data;
+  if (input.categoryId && !(await assertOwned(session, "expenseCategory", input.categoryId))) {
+    return { error: "Expense category not found" };
+  }
+  // From here on use only validated values.
+  data = {
+    expenseDate: input.expenseDate.toISOString(),
+    categoryId: input.categoryId ?? undefined,
+    categoryLabel: input.categoryLabel,
+    amount: input.amount,
+    receiptUrl: input.receiptUrl ?? undefined,
+    receiptPublicId: input.receiptPublicId ?? undefined,
+    note: input.note ?? undefined,
+  };
 
   try {
-    const expenseDate = data.expenseDate ? new Date(data.expenseDate) : new Date();
+    const expenseDate = input.expenseDate;
     const isAdmin = session.role === "ADMIN";
     const initialStatus = isAdmin ? "APPROVED" : "PENDING";
 
@@ -164,7 +190,7 @@ export async function submitEmployeeExpense(data: {
 }
 
 export async function getMyEmployeeExpenses() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("myExpenses", "read");
   if (!session || !session.agencyId) return { expenses: [] };
 
   const expenses = await prisma.employeeExpense.findMany({
@@ -183,7 +209,7 @@ export async function getMyEmployeeExpenses() {
 }
 
 export async function getAgencyEmployeeExpensesForManager() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "read");
   if (!session || !session.agencyId || !["ADMIN", "MANAGER"].includes(session.role)) {
     return { expenses: [] };
   }
@@ -204,7 +230,7 @@ export async function getAgencyEmployeeExpensesForManager() {
 }
 
 export async function getAgencyEmployeeExpensesForAdmin() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "read");
   if (!session || !session.agencyId || session.role !== "ADMIN") {
     return { expenses: [] };
   }
@@ -229,33 +255,44 @@ export async function managerReviewEmployeeExpense(
   action: "APPROVE" | "REJECT",
   managerNote?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "update");
   if (!session || !session.agencyId || !["ADMIN", "MANAGER"].includes(session.role)) {
     return { error: "Unauthorized" };
   }
+
+  const act = ReviewActionSchema.safeParse(action);
+  const note = reviewNoteText.safeParse(managerNote);
+  if (!act.success) return { error: firstError(act.error) };
+  if (!note.success) return { error: firstError(note.error) };
+  managerNote = note.data ?? undefined;
 
   const target = await prisma.employeeExpense.findFirst({
     where: { id, agencyId: session.agencyId },
   });
 
   if (!target) return { error: "Expense record not found" };
+  // Segregation of duties: a manager cannot review their own claim (admin can approve it directly).
+  if (target.submittedById === session.userId && session.role !== "ADMIN") {
+    return { error: "You cannot review your own expense claim" };
+  }
 
-  const newStatus = action === "APPROVE" ? "MANAGER_APPROVED" : "REJECTED";
+  const newStatus = act.data === "APPROVE" ? "MANAGER_APPROVED" : "REJECTED";
 
-  const updated = await prisma.employeeExpense.update({
-    where: { id },
+  // Conditional transition — only a PENDING claim can be manager-reviewed, and only once.
+  const claimed = await prisma.employeeExpense.updateMany({
+    where: { id, agencyId: session.agencyId, status: { in: allowedFrom(EMPLOYEE_EXPENSE_FLOW, newStatus) } },
     data: {
       status: newStatus,
       managerId: session.userId,
-      managerNote: managerNote?.trim() || null,
+      managerNote: managerNote || null,
       managerReviewedAt: new Date(),
     },
-    include: {
-      submittedBy: { select: { name: true, email: true, role: true } },
-      expenseCategory: { select: { name: true, color: true } },
-      manager: { select: { name: true } },
-      admin: { select: { name: true } },
-    },
+  });
+  if (claimed.count !== 1) return { error: "This expense was already reviewed. Please refresh." };
+
+  const updated = await prisma.employeeExpense.findUniqueOrThrow({
+    where: { id },
+    include: EXPENSE_INCLUDE,
   });
 
   revalidatePath("/manager/expenses");
@@ -297,10 +334,16 @@ export async function adminReviewEmployeeExpense(
   action: "APPROVE" | "REJECT",
   adminNote?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenses", "update");
   if (!session || !session.agencyId || session.role !== "ADMIN") {
     return { error: "Unauthorized" };
   }
+
+  const act = ReviewActionSchema.safeParse(action);
+  const note = reviewNoteText.safeParse(adminNote);
+  if (!act.success) return { error: firstError(act.error) };
+  if (!note.success) return { error: firstError(note.error) };
+  adminNote = note.data ?? undefined;
 
   const target = await prisma.employeeExpense.findFirst({
     where: { id, agencyId: session.agencyId },
@@ -308,27 +351,24 @@ export async function adminReviewEmployeeExpense(
 
   if (!target) return { error: "Expense record not found" };
 
-  const newStatus = action === "APPROVE" ? "APPROVED" : "REJECTED";
+  const newStatus = act.data === "APPROVE" ? "APPROVED" : "REJECTED";
 
-  const updated = await prisma.employeeExpense.update({
-    where: { id },
-    data: {
-      status: newStatus,
-      adminId: session.userId,
-      adminNote: adminNote?.trim() || null,
-      adminReviewedAt: new Date(),
-    },
-    include: {
-      submittedBy: { select: { name: true, email: true, role: true } },
-      expenseCategory: { select: { name: true, color: true } },
-      manager: { select: { name: true } },
-      admin: { select: { name: true } },
-    },
-  });
+  // Claim + ledger entry in one transaction: approving twice (double-click, two
+  // admins) can no longer post the same expense to the main ledger twice.
+  const ok = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.employeeExpense.updateMany({
+      where: { id, agencyId: session.agencyId, status: { in: allowedFrom(EMPLOYEE_EXPENSE_FLOW, newStatus) } },
+      data: {
+        status: newStatus,
+        adminId: session.userId,
+        adminNote: adminNote || null,
+        adminReviewedAt: new Date(),
+      },
+    });
+    if (claimed.count !== 1) return false;
 
-  if (newStatus === "APPROVED") {
-    try {
-      await prisma.expense.create({
+    if (newStatus === "APPROVED") {
+      await tx.expense.create({
         data: {
           agencyId: session.agencyId,
           addedById: target.submittedById,
@@ -339,10 +379,15 @@ export async function adminReviewEmployeeExpense(
           date: target.expenseDate,
         },
       });
-    } catch (e) {
-      console.error("Failed to sync approved employee expense to main expense ledger:", e);
     }
-  }
+    return true;
+  });
+  if (!ok) return { error: "This expense was already reviewed. Please refresh." };
+
+  const updated = await prisma.employeeExpense.findUniqueOrThrow({
+    where: { id },
+    include: EXPENSE_INCLUDE,
+  });
 
   revalidatePath("/admin/approvals");
   revalidatePath("/admin/expenses");
@@ -368,7 +413,7 @@ export async function adminReviewEmployeeExpense(
 }
 
 export async function deleteEmployeeExpense(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("myExpenses", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   const target = await prisma.employeeExpense.findFirst({
@@ -385,7 +430,11 @@ export async function deleteEmployeeExpense(id: string) {
     return { error: "Cannot delete an expense that has already been reviewed" };
   }
 
-  await prisma.employeeExpense.delete({ where: { id } });
+  // Non-admins: delete only while still PENDING (re-checked atomically).
+  const deleted = await prisma.employeeExpense.deleteMany({
+    where: { id, agencyId: session.agencyId, ...(session.role === "ADMIN" ? {} : { status: "PENDING" }) },
+  });
+  if (deleted.count !== 1) return { error: "Cannot delete an expense that has already been reviewed" };
 
   revalidatePath("/staff/expenses");
   revalidatePath("/delivery-boy/expenses");

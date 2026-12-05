@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma";
+
+/** Global client or an interactive-transaction client. */
+type StockDb = typeof prisma | Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 import { naturalSortCompare } from "@/lib/utils";
 
 export const STARTING_BATCH_NOS = new Set([
@@ -253,7 +256,9 @@ function getGodownRecordExitDate(record: { items: unknown; entryDate: Date }): D
  */
 export async function getAgencyStockWithRegisterBreakdown(
   agencyId: string,
-  targetDateStr?: string
+  targetDateStr?: string,
+  /** Pass the transaction client when checking stock inside a stock-locked transaction. */
+  db: StockDb = prisma
 ): Promise<{
   products: ProductDailyStockRow[];
   byProductId: Record<string, ProductDailyStockRow>;
@@ -274,7 +279,7 @@ export async function getAgencyStockWithRegisterBreakdown(
     commercialSales,
     officeTxns,
   ] = await Promise.all([
-    prisma.product.findMany({
+    db.product.findMany({
       where: { agencyId, isActive: true, isDeleted: false },
       select: {
         id: true,
@@ -287,7 +292,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         maxStock: true,
       },
     }),
-    prisma.godownInventory.findMany({
+    db.godownInventory.findMany({
       where: { agencyId, date: dateFilter },
       select: {
         date: true,
@@ -301,7 +306,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         notes: true,
       },
     }),
-    prisma.godownRecord.findMany({
+    db.godownRecord.findMany({
       where: {
         agencyId,
         isDeleted: false,
@@ -316,7 +321,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         emptyCylindersReturned: true,
       },
     }),
-    prisma.vehicleTripLog.findMany({
+    db.vehicleTripLog.findMany({
       where: {
         agencyId,
         isDeleted: false,
@@ -331,7 +336,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         items: true,
       },
     }),
-    prisma.deliveryRecord.findMany({
+    db.deliveryRecord.findMany({
       where: {
         agencyId,
         status: "DELIVERED",
@@ -345,7 +350,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         returnedQty: true,
       },
     }),
-    prisma.commercialSale.findMany({
+    db.commercialSale.findMany({
       where: {
         agencyId,
         date: dateFilter,
@@ -357,7 +362,7 @@ export async function getAgencyStockWithRegisterBreakdown(
         qty: true,
       },
     }),
-    prisma.officeTransaction.findMany({
+    db.officeTransaction.findMany({
       where: {
         agencyId,
         date: dateFilter,
@@ -744,13 +749,14 @@ export async function getAgencyStockWithRegisterBreakdown(
  */
 export async function getAgencyLiveStockSummary(
   agencyId: string,
-  asOfDate?: Date
+  asOfDate?: Date,
+  db: StockDb = prisma
 ): Promise<{
   products: ProductLiveStock[];
   byProductId: Record<string, ProductLiveStock>;
 }> {
   const dateStr = asOfDate ? getLocalDayBounds(asOfDate).dateStr : undefined;
-  const { products, byProductId } = await getAgencyStockWithRegisterBreakdown(agencyId, dateStr);
+  const { products, byProductId } = await getAgencyStockWithRegisterBreakdown(agencyId, dateStr, db);
   return { products, byProductId };
 }
 
@@ -759,9 +765,10 @@ export async function getAgencyLiveStockSummary(
  * for Vehicle Loading guards, GST invoicing, Office transactions, and Godown pages.
  */
 export async function getUnifiedProductStockMap(
-  agencyId: string
+  agencyId: string,
+  db: StockDb = prisma
 ): Promise<Record<string, { officeStock: number; godownStock: number; godownEmpty: number }>> {
-  const { products } = await getAgencyLiveStockSummary(agencyId);
+  const { products } = await getAgencyLiveStockSummary(agencyId, undefined, db);
   const map: Record<string, { officeStock: number; godownStock: number; godownEmpty: number }> = {};
   for (const p of products) {
     map[p.productId] = {

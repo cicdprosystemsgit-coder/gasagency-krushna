@@ -2,8 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession, assertOwned } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { uploadToAdminDrive, deleteFromAdminDrive, isDriveConfigured } from "@/lib/google-drive";
+import { checkUpload, MB, safeFileName, sniffFileType } from "@/lib/server/uploads";
+
+const DOC_ENTITY_TYPES = ["USER", "VEHICLE", "AGENCY"] as const;
 
 // ── Upload document (auto-selects Drive or Base64 fallback) ──────────────────
 export async function uploadDocument(data: {
@@ -16,33 +20,67 @@ export async function uploadDocument(data: {
   expiryDate?: string;
   employeeName?: string;    // required for Drive folder naming
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  if (!data.fileBase64 || data.fileBase64.length < 10) return { error: "Invalid file data" };
-  if (!data.fileName?.trim()) return { error: "File name is required" };
+  if (typeof data?.fileBase64 !== "string" || data.fileBase64.length < 10) return { error: "Invalid file data" };
+  if (typeof data.fileName !== "string" || !data.fileName.trim()) return { error: "File name is required" };
 
   // 10MB limit
   const approxSizeKB = Math.round((data.fileBase64.length * 3) / 4 / 1024);
   if (approxSizeKB > 10240) return { error: "File size must be under 10 MB" };
 
+  // Entity + doc type: whitelisted, and the referenced record must belong to this agency.
+  if (!DOC_ENTITY_TYPES.includes(data.entityType as (typeof DOC_ENTITY_TYPES)[number])) {
+    return { error: "Invalid document owner type" };
+  }
+  if (typeof data.docType !== "string" || !/^[A-Z0-9_]{1,40}$/.test(data.docType)) {
+    return { error: "Invalid document type" };
+  }
+  if (data.entityType === "USER" && !(await assertOwned(session, "user", data.entityId))) {
+    return { error: "Employee not found" };
+  }
+  if (data.entityType === "VEHICLE" && !(await assertOwned(session, "deliveryVehicle", data.entityId))) {
+    return { error: "Vehicle not found" };
+  }
+  const entityId = data.entityType === "AGENCY" ? "agency" : data.entityId;
+  let expiryDate: Date | null = null;
+  if (data.expiryDate) {
+    expiryDate = new Date(data.expiryDate);
+    if (Number.isNaN(expiryDate.getTime())) return { error: "Invalid expiry date" };
+  }
+
+  // Real type from the bytes: only PDF / JPEG / PNG. The client's mimeType is ignored —
+  // documents are later opened as data:/blob: URLs, so a spoofed text/html would be stored XSS.
+  const raw = Buffer.from(data.fileBase64, "base64");
+  const sniffed = sniffFileType(raw);
+  const checked = await checkUpload(raw, {
+    allow: ["application/pdf", "image/jpeg", "image/png"],
+    maxBytes: 10 * MB,
+    imageFormat: sniffed === "image/png" ? "png" : "jpeg",
+    maxPx: 3000,
+  });
+  if (!checked.ok) return { error: "Only PDF, JPG and PNG files are allowed." };
+  const mimeType = checked.mime;
+  const fileName = safeFileName(data.fileName, "document");
+
   let storageType = "LOCAL";
   let driveFileId: string | undefined;
   let driveViewUrl: string | undefined;
-  let storedBase64: string | undefined = data.fileBase64;
+  let storedBase64: string | undefined = checked.buffer.toString("base64");
 
   // ── Try Google Drive first ───────────────────────────────────────────────
-  if (isDriveConfigured() && data.entityType === "USER" && data.entityId) {
+  if (isDriveConfigured() && data.entityType === "USER" && entityId) {
     try {
-      const fileBuffer = Buffer.from(data.fileBase64, "base64");
-      const employeeName = data.employeeName ?? data.entityId;
+      const fileBuffer = checked.buffer;
+      const employeeName = String(data.employeeName ?? entityId).slice(0, 100);
       const result = await uploadToAdminDrive({
         fileBuffer,
-        fileName: `${data.docType}_${data.fileName}`,
-        mimeType: data.mimeType,
-        employeeId: data.entityId,
+        fileName: `${data.docType}_${fileName}`,
+        mimeType,
+        employeeId: entityId,
         employeeName,
       });
       driveFileId  = result.fileId;
@@ -59,12 +97,12 @@ export async function uploadDocument(data: {
     data: {
       agencyId:    session.agencyId,
       entityType:  data.entityType,
-      entityId:    data.entityId,
+      entityId,
       docType:     data.docType,
-      fileName:    data.fileName.trim(),
+      fileName,
       fileBase64:  storedBase64 ?? null,
-      mimeType:    data.mimeType || "application/pdf",
-      expiryDate:  data.expiryDate ? new Date(data.expiryDate) : null,
+      mimeType,
+      expiryDate,
       uploadedById: session.userId,
       storageType,
       driveFileId:  driveFileId  ?? null,
@@ -79,7 +117,7 @@ export async function uploadDocument(data: {
 
 // ── Get documents for an entity ───────────────────────────────────────────────
 export async function getDocuments(entityType?: string, entityId?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { docs: [] };
   }
@@ -101,7 +139,7 @@ export async function getDocuments(entityType?: string, entityId?: string) {
 
 // ── Get single document (with base64 for download — LOCAL only) ───────────────
 export async function getDocumentForDownload(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -117,12 +155,15 @@ export async function getDocumentForDownload(id: string) {
     return { doc: { ...doc, isDrive: true } };
   }
 
-  return { doc };
+  // Older rows stored the client-supplied MIME type; never hand an active type
+  // (text/html, image/svg+xml, …) back to a data:/blob: URL.
+  const SAFE_MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
+  return { doc: { ...doc, mimeType: SAFE_MIMES.includes(doc.mimeType) ? doc.mimeType : "application/octet-stream" } };
 }
 
 // ── Delete document ───────────────────────────────────────────────────────────
 export async function deleteDocument(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -146,7 +187,7 @@ export async function deleteDocument(id: string) {
 
 // ── Get expiring documents (next 30 days) ────────────────────────────────────
 export async function getExpiringDocuments() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "read");
   if (!session || !session.agencyId) return { docs: [] };
 
   const now = new Date();
@@ -167,7 +208,7 @@ export async function getExpiringDocuments() {
 
 // ── Get employee documents (for staff management view) ───────────────────────
 export async function getEmployeeDocuments(employeeId: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("documents", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { docs: [] };
   }

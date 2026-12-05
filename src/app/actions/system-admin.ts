@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession, createTokenPair, storeRefreshToken, setAuthCookies } from "@/lib/auth";
+import { createTokenPair, storeRefreshToken, setAuthCookies, revokeAllUserTokens } from "@/lib/auth";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { AgencyStatus } from "@/generated/prisma";
@@ -9,34 +9,32 @@ import { validatePassword } from "@/lib/passwordPolicy";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { ALL_FEATURE_KEYS } from "@/lib/features";
 import { headers } from "next/headers";
+import { authorize } from "@/lib/server/guard";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { firstError, formDataToObject, id as idSchema } from "@/lib/validation/common";
+import { createAgencySchema, updateAgencySchema, addAgencyUserSchema } from "@/lib/validation/system-admin";
 
+// Role is read from the DB (not the up-to-6h-old token), so a demoted account loses access at once.
 async function requireSystemAdmin() {
-  const session = await getSession();
-  if (!session || session.role !== "SYSTEM_ADMIN") throw new Error("Unauthorized");
-  return session;
+  const auth = await authorize({ roles: ["SYSTEM_ADMIN"], allowSystemAdmin: true });
+  if (!auth.ok) throw new Error("Unauthorized");
+  return auth.ctx;
+}
+
+async function auditSystem(actorId: string, action: string, entityType: string, entityId: string, after: object) {
+  const ip = getClientIp(await headers());
+  await writeAuditLog({ userId: actorId, agencyId: null, action, entityType, entityId, after, ipAddress: ip });
 }
 
 export async function createAgency(fd: FormData) {
-  await requireSystemAdmin();
+  const actor = await requireSystemAdmin();
+  const parsed = createAgencySchema.safeParse(formDataToObject(fd));
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
-  const name          = (fd.get("name") as string)?.trim();
-  const ownerName     = (fd.get("ownerName") as string)?.trim();
-  const email         = (fd.get("email") as string)?.trim().toLowerCase();
-  const phone         = (fd.get("phone") as string)?.trim();
-  const address       = (fd.get("address") as string)?.trim();
-  const city          = (fd.get("city") as string)?.trim();
-  const state         = (fd.get("state") as string)?.trim();
-  const gstin         = (fd.get("gstin") as string)?.trim() || null;
-  const distributorCode = (fd.get("distributorCode") as string)?.trim() || null;
-  const oilCompany    = (fd.get("oilCompany") as string)?.trim() || null;
-  const licenseNo     = (fd.get("licenseNo") as string)?.trim() || null;
-  const plan          = (fd.get("plan") as string)?.trim() || "basic";
-  const notes         = (fd.get("notes") as string)?.trim() || null;
-  const adminName     = (fd.get("adminName") as string)?.trim();
-  const adminEmail    = (fd.get("adminEmail") as string)?.trim().toLowerCase();
-  const adminPhone    = (fd.get("adminPhone") as string)?.trim() || null;
-  const adminPassword = fd.get("adminPassword") as string;
-  const slug          = (fd.get("slug") as string)?.trim().toLowerCase();
+  const {
+    name, ownerName, email, phone, address, city, state, gstin, distributorCode,
+    oilCompany, licenseNo, plan, notes, adminName, adminEmail, adminPhone, adminPassword, slug,
+  } = parsed.data;
 
   if (!name || !ownerName || !email || !phone || !address || !city || !state || !slug) {
     return { error: "Agency details are incomplete" };
@@ -65,9 +63,9 @@ export async function createAgency(fd: FormData) {
   let enabledFeatures: string[] = [];
   if (rawFeatures) {
     try {
-      const parsed = JSON.parse(rawFeatures);
-      if (Array.isArray(parsed)) {
-        enabledFeatures = parsed.filter((k) => ALL_FEATURE_KEYS.includes(k));
+      const features = JSON.parse(rawFeatures);
+      if (Array.isArray(features)) {
+        enabledFeatures = features.filter((k) => ALL_FEATURE_KEYS.includes(k));
       }
     } catch (_e) { /* ignore malformed JSON */ }
   }
@@ -91,29 +89,37 @@ export async function createAgency(fd: FormData) {
     include: { users: true },
   });
 
+  await auditSystem(actor.userId, AUDIT_ACTIONS.CREATE_AGENCY, "Agency", agency.id, { name, slug, adminEmail });
   revalidatePath("/system-admin/agencies");
   return { success: true, agencyId: agency.id };
 }
 
 export async function updateAgencyFeatures(agencyId: string, features: string[]) {
-  await requireSystemAdmin();
-  const enabledFeatures = features.filter((k) => ALL_FEATURE_KEYS.includes(k));
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(agencyId).success || !Array.isArray(features)) return { error: "Invalid request" };
+  const enabledFeatures = [...new Set(features.filter((k) => typeof k === "string" && ALL_FEATURE_KEYS.includes(k)))];
   await prisma.agency.update({ where: { id: agencyId }, data: { enabledFeatures } });
+  await auditSystem(actor.userId, AUDIT_ACTIONS.UPDATE_AGENCY, "Agency", agencyId, { enabledFeatures });
   revalidatePath(`/system-admin/agencies/${agencyId}`);
   return { success: true };
 }
 
 export async function updateAgencyStatus(id: string, status: AgencyStatus) {
-  await requireSystemAdmin();
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(id).success) return { error: "Invalid agency" };
+  if (!Object.values(AgencyStatus).includes(status)) return { error: "Invalid status" };
   await prisma.agency.update({ where: { id }, data: { status } });
+  await auditSystem(actor.userId, AUDIT_ACTIONS.UPDATE_AGENCY_STATUS, "Agency", id, { status });
   revalidatePath("/system-admin/agencies");
   return { success: true };
 }
 
 export async function updateAgency(id: string, fd: FormData) {
-  await requireSystemAdmin();
-
-  const slug = (fd.get("slug") as string)?.trim().toLowerCase();
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(id).success) return { error: "Invalid agency" };
+  const parsed = updateAgencySchema.safeParse(formDataToObject(fd));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const slug = parsed.data.slug;
 
   if (slug) {
     const existing = await prisma.agency.findUnique({ where: { slug } });
@@ -122,38 +128,25 @@ export async function updateAgency(id: string, fd: FormData) {
     }
   }
 
-  const data = {
-    name:           (fd.get("name") as string)?.trim(),
-    ownerName:      (fd.get("ownerName") as string)?.trim(),
-    phone:          (fd.get("phone") as string)?.trim(),
-    address:        (fd.get("address") as string)?.trim(),
-    city:           (fd.get("city") as string)?.trim(),
-    state:          (fd.get("state") as string)?.trim(),
-    gstin:          (fd.get("gstin") as string)?.trim() || null,
-    distributorCode:(fd.get("distributorCode") as string)?.trim() || null,
-    oilCompany:     (fd.get("oilCompany") as string)?.trim() || null,
-    licenseNo:      (fd.get("licenseNo") as string)?.trim() || null,
-    plan:           (fd.get("plan") as string)?.trim() || "basic",
-    notes:          (fd.get("notes") as string)?.trim() || null,
-    slug:           slug || null,
-  };
+  const data = parsed.data;
 
   await prisma.agency.update({ where: { id }, data });
+  await auditSystem(actor.userId, AUDIT_ACTIONS.UPDATE_AGENCY, "Agency", id, { name: data.name, slug: data.slug });
   revalidatePath(`/system-admin/agencies/${id}`);
   revalidatePath("/system-admin/agencies");
   return { success: true };
 }
 
 export async function addAgencyUser(agencyId: string, fd: FormData) {
-  await requireSystemAdmin();
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(agencyId).success) return { error: "Invalid agency" };
 
-  const name     = (fd.get("name") as string)?.trim();
-  const email    = (fd.get("email") as string)?.trim().toLowerCase();
-  const phone    = (fd.get("phone") as string)?.trim() || null;
-  const role     = fd.get("role") as string;
-  const password = fd.get("password") as string;
-
-  if (!name || !email || !role || !password) return { error: "All fields required" };
+  // role is an enum of agency roles: never SYSTEM_ADMIN (would bypass all tenant isolation).
+  const parsed = addAgencyUserSchema.safeParse(formDataToObject(fd));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const { name, email, phone, role, password } = parsed.data;
+  const agencyExists = await prisma.agency.findUnique({ where: { id: agencyId }, select: { id: true } });
+  if (!agencyExists) return { error: "Agency not found" };
   const pwCheck = validatePassword(password);
   if (!pwCheck.valid) return { error: pwCheck.message };
 
@@ -161,17 +154,23 @@ export async function addAgencyUser(agencyId: string, fd: FormData) {
   if (exists) return { error: "Email already registered" };
 
   const hashed = await bcrypt.hash(password, 12);
-  await prisma.user.create({
-    data: { name, email, phone, password: hashed, role: role as never, agencyId },
+  const created = await prisma.user.create({
+    data: { name, email, phone, password: hashed, role, agencyId },
+    select: { id: true },
   });
+  await auditSystem(actor.userId, AUDIT_ACTIONS.CREATE_STAFF, "User", created.id, { agencyId, email, role });
 
   revalidatePath(`/system-admin/agencies/${agencyId}`);
   return { success: true };
 }
 
 export async function toggleAgencyUser(userId: string, isActive: boolean, agencyId: string) {
-  await requireSystemAdmin();
-  await prisma.user.update({ where: { id: userId }, data: { isActive } });
+  const actor = await requireSystemAdmin();
+  if (typeof isActive !== "boolean") return { error: "Invalid status" };
+  if (!idSchema.safeParse(userId).success || !idSchema.safeParse(agencyId).success) return { error: "Invalid request" };
+  await prisma.user.update({ where: { id: userId, agencyId }, data: { isActive } });
+  await auditSystem(actor.userId, AUDIT_ACTIONS.TOGGLE_STAFF, "User", userId, { agencyId, isActive });
+  if (!isActive) await revokeAllUserTokens(userId);
   revalidatePath(`/system-admin/agencies/${agencyId}`);
   return { success: true };
 }
@@ -194,7 +193,8 @@ export async function getPlatformStats() {
 }
 
 export async function impersonateAgency(agencyId: string) {
-  await requireSystemAdmin();
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(agencyId).success) return { error: "Invalid agency" };
 
   // Find the admin user for this agency
   const targetUser = await prisma.user.findFirst({
@@ -219,7 +219,8 @@ export async function impersonateAgency(agencyId: string) {
   }
 
   const clientHeaders = await headers();
-  const ip = clientHeaders.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1";
+  // Trusted proxy IP (X-Real-IP from nginx), never the client-controlled first XFF hop.
+  const ip = getClientIp(clientHeaders);
   const userAgent = clientHeaders.get("user-agent") || "Impersonation Session";
 
   const { accessToken, rawRefreshToken, refreshJti } = await createTokenPair({
@@ -243,6 +244,50 @@ export async function impersonateAgency(agencyId: string) {
 
   await setAuthCookies(accessToken, rawRefreshToken);
 
+  // Impersonation hands a platform operator a tenant admin's session: always on record.
+  await writeAuditLog({
+    userId: actor.userId,
+    agencyId: targetUser.agencyId,
+    action: "IMPERSONATE_AGENCY",
+    entityType: "User",
+    entityId: targetUser.id,
+    after: { impersonatedEmail: targetUser.email, refreshJti },
+    ipAddress: ip,
+  });
+
   // Single-domain SaaS: impersonation lands directly on /admin (no subdomain redirect)
   return { success: true, redirectUrl: "/admin" };
+}
+
+/**
+ * Incident-response action: immediately invalidates all access and refresh tokens
+ * for every user in an agency via User.tokensValidAfter and RefreshToken revocation.
+ */
+export async function emergencyRevokeAgencySessions(agencyId: string) {
+  const actor = await requireSystemAdmin();
+  if (!idSchema.safeParse(agencyId).success) return { error: "Invalid agency" };
+
+  const now = new Date();
+  const [usersRes, tokensRes] = await prisma.$transaction([
+    prisma.user.updateMany({
+      where: { agencyId },
+      data: { tokensValidAfter: now },
+    }),
+    prisma.refreshToken.updateMany({
+      where: { user: { agencyId }, isRevoked: false },
+      data: { isRevoked: true, revokedAt: now },
+    }),
+  ]);
+
+  await auditSystem(actor.userId, AUDIT_ACTIONS.REVOKE_SESSIONS, "Agency", agencyId, {
+    revokedUsers: usersRes.count,
+    revokedRefreshTokens: tokensRes.count,
+  });
+
+  revalidatePath(`/system-admin/agencies/${agencyId}`);
+  return {
+    success: true,
+    revokedUsers: usersRes.count,
+    revokedRefreshTokens: tokensRes.count,
+  };
 }

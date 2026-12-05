@@ -1,30 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, verifySession } from "@/lib/auth";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { sanitizeNotificationLink } from "@/lib/notification-link";
 
 export const dynamic = "force-dynamic";
 
-async function getAuth(req: NextRequest) {
-  let session = await getSession();
-  if (!session) {
-    const auth = req.headers.get("Authorization");
-    if (auth?.startsWith("Bearer ")) {
-      session = await verifySession(auth.slice(7));
-    }
-  }
-  return session;
-}
 
 /**
  * GET /api/notifications
  * Returns user's in-app notifications
  */
-export async function GET(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
 
   const [rawNotifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({
@@ -52,18 +39,15 @@ export async function GET(req: NextRequest) {
   );
 
   return NextResponse.json({ data: notifications, unreadCount });
-}
+}, { allowBearer: true });
 
 /**
  * PATCH /api/notifications
  * Body: { id?: string, all?: boolean }
  * Marks single notification or all as read
  */
-export async function PATCH(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const PATCH = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
 
   const body = await req.json().catch(() => ({}));
   const { id, all } = body ?? {};
@@ -85,18 +69,15 @@ export async function PATCH(req: NextRequest) {
   }
 
   return NextResponse.json({ error: "Provide id or all=true" }, { status: 400 });
-}
+}, { allowBearer: true });
 
 /**
  * POST /api/notifications
  * Body: { pushToken: string }
  * Register an FCM push notification token for the current user's device
  */
-export async function POST(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
 
   const body = await req.json().catch(() => ({}));
   const { pushToken } = body ?? {};
@@ -138,5 +119,5 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ success: true, message: "FCM token registered" });
-}
+}, { allowBearer: true });
 

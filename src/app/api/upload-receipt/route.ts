@@ -1,47 +1,44 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { withRouteAuth } from "@/lib/server/guard";
 import { uploadReceiptToCloudinary } from "@/lib/cloudinary";
+import { checkUpload, MB, safeFileName } from "@/lib/server/uploads";
 
-export async function POST(req: Request) {
+export const POST = withRouteAuth(async (req, ctx) => {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!await checkRateLimit(`upload-receipt:${ctx.userId}`, 60, 10 * 60_000)) {
+      return NextResponse.json({ error: "Too many uploads. Please wait a few minutes." }, { status: 429 });
     }
 
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
+    const file = formData.get("file");
 
-    if (!file) {
+    if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json({ error: "No image file provided" }, { status: 400 });
     }
-
-    // Validate file type
-    const validTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
-    if (!validTypes.includes(file.type)) {
-      return NextResponse.json({ error: "Invalid file type. Please upload JPEG, PNG, WEBP, GIF or PDF." }, { status: 400 });
-    }
-
-    // Validate size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
+    if (file.size > 10 * MB) {
       return NextResponse.json({ error: "File size exceeds 10MB limit." }, { status: 400 });
     }
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    // Type is detected from the file's bytes (not the client MIME); images are re-encoded.
+    const checked = await checkUpload(Buffer.from(await file.arrayBuffer()), {
+      allow: ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"],
+      maxBytes: 10 * MB,
+    });
+    if (!checked.ok) {
+      return NextResponse.json({ error: "Invalid file type. Please upload JPEG, PNG, WEBP, GIF or PDF." }, { status: 400 });
+    }
 
-    const uploadRes = await uploadReceiptToCloudinary(buffer, file.name);
+    const baseName = safeFileName(file.name, "receipt").replace(/\.[^.]*$/, "");
+    const uploadRes = await uploadReceiptToCloudinary(checked.buffer, baseName);
 
     return NextResponse.json({
       success: true,
       url: uploadRes.url,
       publicId: uploadRes.publicId,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Cloudinary upload error:", error);
-    return NextResponse.json(
-      { error: error?.message || "Failed to upload receipt to Cloudinary" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to upload receipt" }, { status: 500 });
   }
-}
+});

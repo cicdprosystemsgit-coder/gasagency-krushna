@@ -123,6 +123,11 @@ export async function startTrial(agencyId: string) {
 
 // ── Check if agency subscription is active ───────────────────────────────────
 export async function checkSubscriptionStatus(agencyId: string) {
+  // Only the agency itself (or SYSTEM_ADMIN) may read its subscription status.
+  const session = await getSession();
+  if (!session || (session.role !== "SYSTEM_ADMIN" && session.agencyId !== agencyId)) {
+    return { active: false, reason: "Unauthorized" };
+  }
   const [agency, subscription] = await Promise.all([
     prisma.agency.findUnique({
       where: { id: agencyId },

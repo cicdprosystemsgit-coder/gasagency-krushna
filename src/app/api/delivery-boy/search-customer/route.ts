@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { checkPermission } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 
-export async function GET(req: NextRequest) {
+export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const session = toSession(ctx);
+    // Either permission is enough, so this check stays inline (the guard takes one permission).
+    const canSearch =
+      (await checkPermission(session.userId, "deliveries", "read")) ||
+      (await checkPermission(session.userId, "customers", "read"));
+    if (!canSearch) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -51,4 +56,4 @@ export async function GET(req: NextRequest) {
     console.error("Error searching customers:", error);
     return NextResponse.json({ error: "Failed to search customers" }, { status: 500 });
   }
-}
+});

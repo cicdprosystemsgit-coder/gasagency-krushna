@@ -2,10 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { createAuditLog } from "@/lib/audit";
 import crypto from "crypto";
 import { z } from "zod";
+import { isSafeWebhookUrl } from "@/lib/server/webhooks";
 
 const ALLOWED_SCOPES = [
   "customers:read", "customers:write",
@@ -16,7 +18,7 @@ const ALLOWED_SCOPES = [
 
 // ── Generate API key ──────────────────────────────────────────────────────────
 export async function generateApiKey(name: string, scopes: string[], expiresInDays?: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const schema = z.object({
@@ -61,7 +63,7 @@ export async function generateApiKey(name: string, scopes: string[], expiresInDa
 
 // ── List API keys ─────────────────────────────────────────────────────────────
 export async function getApiKeys() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "read");
   if (!session || !session.agencyId) return { keys: [] };
 
   const keys = await prisma.apiKey.findMany({
@@ -75,7 +77,7 @@ export async function getApiKeys() {
 
 // ── Revoke API key ────────────────────────────────────────────────────────────
 export async function revokeApiKey(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   await prisma.apiKey.update({
@@ -87,43 +89,22 @@ export async function revokeApiKey(id: string) {
   return { success: true };
 }
 
-// ── Validate incoming API key (used in v1 route middleware) ───────────────────
-export async function validateApiKey(rawKey: string): Promise<{
-  valid: boolean;
-  agencyId?: string;
-  scopes?: string[];
-}> {
-  if (!rawKey?.startsWith("gak_")) return { valid: false };
-
-  const keyHash = crypto.createHash("sha256").update(rawKey).digest("hex");
-
-  const key = await prisma.apiKey.findFirst({
-    where: { keyHash, isActive: true },
-  });
-
-  if (!key) return { valid: false };
-  if (key.expiresAt && key.expiresAt < new Date()) return { valid: false };
-
-  // Update last-used timestamp asynchronously
-  prisma.apiKey.update({
-    where: { id: key.id },
-    data: { lastUsedAt: new Date() },
-  }).catch(() => {});
-
-  return { valid: true, agencyId: key.agencyId, scopes: key.scopes };
-}
+// API key validation lives in @/lib/server/api-keys (server-only).
 
 // ── Webhooks management ───────────────────────────────────────────────────────
 export async function createWebhook(url: string, events: string[]) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const schema = z.object({
-    url: z.string().url("Invalid webhook URL"),
+    url: z.string().max(500).url("Invalid webhook URL"),
     events: z.array(z.string()).min(1),
   });
   const parsed = schema.safeParse({ url, events });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Validation error" };
+  if (!(await isSafeWebhookUrl(url))) {
+    return { error: "Webhook URL must be a public https:// address" };
+  }
 
   const secret = crypto.randomBytes(32).toString("hex");
 
@@ -136,7 +117,7 @@ export async function createWebhook(url: string, events: string[]) {
 }
 
 export async function getWebhooks() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "read");
   if (!session || !session.agencyId) return { webhooks: [] };
 
   const webhooks = await prisma.webhook.findMany({
@@ -149,7 +130,7 @@ export async function getWebhooks() {
 }
 
 export async function deleteWebhook(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("apiKeys", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   await prisma.webhook.delete({ where: { id, agencyId: session.agencyId } });
@@ -157,29 +138,4 @@ export async function deleteWebhook(id: string) {
   return { success: true };
 }
 
-// ── Fire webhook event (internal utility) ────────────────────────────────────
-export async function fireWebhookEvent(agencyId: string, event: string, payload: object) {
-  const hooks = await prisma.webhook.findMany({
-    where: { agencyId, isActive: true, events: { has: event } },
-  });
-
-  const results = await Promise.allSettled(
-    hooks.map(async (hook) => {
-      const body = JSON.stringify({ event, payload, timestamp: new Date().toISOString() });
-      const sig = crypto.createHmac("sha256", hook.secret).update(body).digest("hex");
-
-      await fetch(hook.url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-GasAgency-Signature": `sha256=${sig}`,
-          "X-GasAgency-Event": event,
-        },
-        body,
-        signal: AbortSignal.timeout(5000),
-      });
-    })
-  );
-
-  return results;
-}
+// Webhook delivery lives in @/lib/server/webhooks (server-only) — not a public action.

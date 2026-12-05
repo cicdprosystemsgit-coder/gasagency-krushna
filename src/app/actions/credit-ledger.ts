@@ -3,25 +3,34 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { authorize, assertOwned, getAuthorizedSession } from "@/lib/server/guard";
+import { generatePortalToken } from "@/lib/server/crypto-utils";
+import { CreditEntrySchema } from "@/lib/validation/sales";
+import { formDataToObject, firstError } from "@/lib/validation/common";
 
 export async function createCreditEntry(formData: FormData) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  // Server-side permission check (UI hides the form via canEdit, but that is not enforcement).
+  const auth = await authorize({ permission: ["creditLedger", "create"] });
+  if (!auth.ok) return { error: auth.error };
+  const { ctx } = auth;
 
-  const customerId = formData.get("customerId") as string;
-  const amount = Number(formData.get("amount"));
-  const dateStr = formData.get("date") as string;
-  if (!customerId || !amount || amount <= 0) return { error: "Invalid data" };
+  const parsed = CreditEntrySchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const input = parsed.data;
+
+  if (!(await assertOwned(ctx, "customer", input.customerId))) {
+    return { error: "Customer not found" };
+  }
 
   const entry = await prisma.creditLedgerEntry.create({
     data: {
-      customerId,
-      type: formData.get("type") as string,
-      amount,
-      description: (formData.get("description") as string) || null,
-      date: dateStr ? new Date(dateStr) : new Date(),
-      addedById: session.userId,
-      agencyId: session.agencyId,
+      customerId: input.customerId,
+      type: input.type,
+      amount: input.amount,
+      description: input.description,
+      date: input.date,
+      addedById: ctx.userId,
+      agencyId: ctx.agencyId,
     },
     include: {
       customer: { select: { name: true, phone: true } },
@@ -37,7 +46,7 @@ export async function createCreditEntry(formData: FormData) {
 }
 
 export async function addCustomer(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("creditLedger", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) return { error: "Unauthorized" };
 
   const name = (formData.get("name") as string)?.trim();
@@ -56,6 +65,7 @@ export async function addCustomer(formData: FormData) {
       address: (formData.get("address") as string) || null,
       type: (formData.get("type") as "COMMERCIAL" | "DOMESTIC") || "COMMERCIAL",
       customerCode: customerCode ? customerCode.toUpperCase() : null,
+      portalToken: generatePortalToken(),
       agencyId: session.agencyId,
     },
   });
@@ -68,7 +78,7 @@ export async function addCustomer(formData: FormData) {
 }
 
 export async function updateCreditEntry(id: string, formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("creditLedger", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -104,7 +114,8 @@ export async function updateCreditEntry(id: string, formData: FormData) {
     revalidatePath("/staff/credit-ledger");
 
     return { entry };
-  } catch (error: any) {
-    return { error: error.message || "Failed to update entry" };
+  } catch (error: unknown) {
+    console.error("[updateCreditEntry]", error);
+    return { error: "Failed to update entry" };
   }
 }

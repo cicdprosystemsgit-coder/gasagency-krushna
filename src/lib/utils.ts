@@ -35,7 +35,12 @@ export function getRenewalStatus(daysLeft: number): "expired" | "urgent" | "warn
 
 export function generateInvoiceNo(): string {
   const now = new Date();
-  return `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${Math.floor(Math.random() * 9000) + 1000}`;
+  // invoiceNo is unique across ALL agencies: 4 random digits collided often (~40 % chance of
+  // a clash on a day with 100 invoices platform-wide), so use 8 CSPRNG hex chars.
+  const rand = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+  return `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${rand}`;
 }
 
 export const ROLE_LABELS: Record<string, string> = {

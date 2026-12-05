@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import {
   CylinderClosingStatus,
@@ -17,8 +18,9 @@ import {
   type CylinderFlowTypeValue,
   type ReturnHandoffPayload,
 } from "@/lib/cylinder-closing-helpers";
-import { createNotification } from "@/app/actions/notifications";
+import { createNotification } from "@/lib/server/notifications";
 import { getRoleDashboardPrefix } from "@/lib/notification-link";
+import { payloadBoundsError } from "@/lib/validation/common";
 
 function normalizeDateBounds(dateStr: string) {
   const cleanKey = dateStr.slice(0, 10);
@@ -147,6 +149,80 @@ function serializeClosing(c: any): CylinderClosingDTO {
       finalDamagedQty: it.finalDamagedQty,
     })),
   };
+}
+
+const FLOW_TYPES = new Set([
+  "NORMAL", "UNSOLD_FILLED_RETURN", "NO_EMPTY_NC", "EXTRA_EMPTY_RECOVERY",
+  "DAMAGED_LEAKAGE", "SWAPPED_PRODUCT", "SHORTAGE_MISSING",
+]);
+const QTY_FIELDS = [
+  "loadedQty", "deliveredQty", "pendingQty", "expectedEmptyQty", "filledReturnQty", "emptyReturnQty",
+  "damagedQty", "verifiedFilledQty", "verifiedEmptyQty", "verifiedDamagedQty",
+  "finalFilledQty", "finalEmptyQty", "finalDamagedQty",
+] as const;
+
+/**
+ * Validates a cylinder-closing payload before any business logic: structural
+ * bounds, whole non-negative quantities, known flow types, note lengths, and
+ * that every referenced product / trip / vehicle / delivery boy belongs to
+ * the caller's agency.
+ */
+async function cylinderPayloadError(
+  agencyId: string,
+  payload: {
+    items?: unknown;
+    tripLogId?: string | null;
+    tripLogIds?: string[];
+    vehicleId?: string | null;
+    deliveryBoyId?: string;
+    tripNumber?: number;
+    [k: string]: unknown;
+  }
+): Promise<string | null> {
+  const structural = payloadBoundsError(payload, { maxNumber: 100_000 });
+  if (structural) return structural;
+  for (const key of ["deliveryBoyNotes", "godownNotes", "adminManagerNotes", "notes"]) {
+    const v = payload[key];
+    if (v != null && (typeof v !== "string" || v.length > 1000)) return "Notes must be at most 1000 characters";
+  }
+  if (payload.tripNumber != null && (!Number.isInteger(Number(payload.tripNumber)) || Number(payload.tripNumber) < 1 || Number(payload.tripNumber) > 50)) {
+    return "Invalid trip number";
+  }
+
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length > 50) return "Too many product rows";
+  const productIds = new Set<string>();
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") return "Invalid product row";
+    const it = raw as Record<string, unknown>;
+    if (typeof it.productId === "string" && it.productId) productIds.add(it.productId);
+    for (const f of QTY_FIELDS) {
+      const v = it[f];
+      if (v === undefined || v === null || v === "") continue;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0) return "Quantities must be whole numbers and cannot be negative.";
+    }
+    if (it.flowType != null && it.flowType !== "" && !FLOW_TYPES.has(String(it.flowType))) return "Invalid flow type";
+    for (const f of ["itemNotes", "godownItemNotes"]) {
+      const v = it[f];
+      if (v != null && (typeof v !== "string" || v.length > 500)) return "Row notes must be at most 500 characters";
+    }
+  }
+
+  const tripIds = [...new Set([payload.tripLogId, ...(payload.tripLogIds ?? [])].filter((x): x is string => typeof x === "string" && !!x))];
+  if (tripIds.length > 20) return "Too many trip references";
+
+  const [products, trips, vehicle, boy] = await Promise.all([
+    productIds.size ? prisma.product.count({ where: { id: { in: [...productIds] }, agencyId } }) : 0,
+    tripIds.length ? prisma.vehicleTripLog.count({ where: { id: { in: tripIds }, agencyId } }) : 0,
+    payload.vehicleId ? prisma.deliveryVehicle.count({ where: { id: payload.vehicleId, agencyId } }) : 1,
+    payload.deliveryBoyId ? prisma.user.count({ where: { id: payload.deliveryBoyId, agencyId } }) : 1,
+  ]);
+  if (products !== productIds.size) return "One or more products were not found in your agency catalog.";
+  if (trips !== tripIds.length) return "One or more trips were not found.";
+  if (vehicle !== 1) return "Vehicle not found.";
+  if (boy !== 1) return "Delivery boy not found.";
+  return null;
 }
 
 function parseTripItemsJson(rawItems: unknown): any[] {
@@ -444,7 +520,7 @@ async function buildBoyLiveBaseline(
 }
 
 export async function getDeliveryBoyCylinderClosingForDate(dateStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cylinderClosings", "read");
   if (!session || session.role !== "DELIVERY_BOY" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -508,10 +584,12 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
   deliveryBoyNotes?: string;
   items: CylinderClosingItemDTO[];
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cylinderClosings", "create");
   if (!session || session.role !== "DELIVERY_BOY" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const payloadError = await cylinderPayloadError(session.agencyId, payload);
+  if (payloadError) return { error: payloadError };
 
   const { cleanKey, start } = normalizeDateBounds(payload.date);
   const tripNumber = Math.max(1, Number(payload.tripNumber) || 1);
@@ -665,7 +743,7 @@ export async function submitDeliveryBoyCylinderClosing(payload: {
 }
 
 export async function getCylinderClosingsOverview(dateStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cylinderClosings", "read");
   if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -949,9 +1027,8 @@ export async function godownVerifyCylinderClosing(payload: {
   godownNotes?: string;
   items: CylinderClosingItemDTO[];
 }) {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("cylinderClosings", "update");
+  if (!session ||
     !["GODOWN_KEEPER", "ADMIN", "MANAGER"].includes(session.role) ||
     !session.agencyId
   ) {
@@ -961,6 +1038,8 @@ export async function godownVerifyCylinderClosing(payload: {
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return { error: "Product verification rows are required." };
   }
+  const payloadError = await cylinderPayloadError(session.agencyId, payload);
+  if (payloadError) return { error: payloadError };
 
   const unverified = payload.items.filter((it) => !it.isVerifiedByGodown);
   if (unverified.length > 0) {
@@ -1086,7 +1165,7 @@ export async function confirmCylinderClosing(payload: {
   adminManagerNotes?: string;
   items: CylinderClosingItemDTO[];
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("cylinderClosings", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Only Admin or Manager can confirm cylinder closings." };
   }
@@ -1094,6 +1173,8 @@ export async function confirmCylinderClosing(payload: {
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return { error: "Product rows are required to confirm." };
   }
+  const payloadError = await cylinderPayloadError(session.agencyId, payload);
+  if (payloadError) return { error: payloadError };
 
   const agencyId = session.agencyId;
   const existing = await prisma.cylinderClosing.findFirst({
@@ -1275,9 +1356,8 @@ export async function editCylinderClosing(payload: {
   adminManagerNotes?: string | null;
   items: CylinderClosingItemDTO[];
 }) {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("cylinderClosings", "update");
+  if (!session ||
     !["GODOWN_KEEPER", "ADMIN", "MANAGER"].includes(session.role) ||
     !session.agencyId
   ) {
@@ -1287,6 +1367,8 @@ export async function editCylinderClosing(payload: {
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return { error: "At least one product row is required." };
   }
+  const payloadError = await cylinderPayloadError(session.agencyId, payload);
+  if (payloadError) return { error: payloadError };
 
   const agencyId = session.agencyId;
   const existing = await prisma.cylinderClosing.findFirst({
@@ -1450,14 +1532,16 @@ export async function createStaffCylinderClosing(payload: {
   notes?: string;
   items: CylinderClosingItemDTO[];
 }) {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("cylinderClosings", "create");
+  if (!session ||
     !["GODOWN_KEEPER", "ADMIN", "MANAGER"].includes(session.role) ||
     !session.agencyId
   ) {
     return { error: "Unauthorized" };
   }
+  if (!payload?.deliveryBoyId) return { error: "Delivery boy is required." };
+  const payloadError = await cylinderPayloadError(session.agencyId, payload);
+  if (payloadError) return { error: payloadError };
 
   const { cleanKey, start } = normalizeDateBounds(payload.date);
   const tripNumber = Math.max(1, Number(payload.tripNumber) || 1);
@@ -1586,6 +1670,11 @@ export async function getPendingReturnClosingsForGodown(
   agencyId: string,
   dateStr: string
 ): Promise<ReturnHandoffPayload[]> {
+  // The agency always comes from the authenticated session; a caller-supplied
+  // agencyId that differs is rejected (prevents cross-tenant reads).
+  const auth = await authorize({ permission: ["godown", "read"] });
+  if (!auth.ok || auth.ctx.agencyId !== agencyId) return [];
+  if (typeof dateStr !== "string") return [];
   const cleanKey = dateStr.slice(0, 10);
   const rows = await prisma.cylinderClosing.findMany({
     where: {

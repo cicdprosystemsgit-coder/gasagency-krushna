@@ -4,6 +4,7 @@
  * Uses per-agency folder isolation for clean multi-tenant storage.
  */
 
+import { randomBytes } from "crypto";
 import { v2 as cloudinary } from "cloudinary";
 import { buildAgencyFolderName } from "@/lib/s3-backup";
 
@@ -45,7 +46,11 @@ export async function uploadDeliveryProof(
 
   // Public ID for the asset (no extension — Cloudinary appends automatically)
   const agencyFolder = buildAgencyFolderName(agencyId, agencyName);
-  const publicId = `gasagency/agencies/${agencyFolder}/delivery-proofs/${yearMonth}/${deliveryId}_${type}`;
+  // deliveryId is caller-supplied ("pending" before submit): restrict its charset and add a
+  // random suffix so one upload can never overwrite another delivery's proof photo.
+  const safeDeliveryId = deliveryId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "pending";
+  const suffix = randomBytes(6).toString("hex");
+  const publicId = `gasagency/agencies/${agencyFolder}/delivery-proofs/${yearMonth}/${safeDeliveryId}_${type}_${suffix}`;
 
   // Upload as a stream from buffer
   const result = await new Promise<{ secure_url: string; public_id: string }>(
@@ -53,7 +58,7 @@ export async function uploadDeliveryProof(
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           public_id: publicId,
-          overwrite: true,
+          overwrite: false,
           resource_type: "image",
           format: "jpg",
           tags: [`agency_${agencyId}`, "delivery_proof", yearMonth],

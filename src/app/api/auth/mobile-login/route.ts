@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createTokenPair, storeRefreshToken } from "@/lib/auth";
 import bcrypt from "bcryptjs";
+import { checkRateLimit, resetRateLimit } from "@/lib/rateLimiter";
+import { clearLoginFailures, isLocked, recordLoginFailure, LOCKED_MESSAGE } from "@/lib/server/account-lockout";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { verifyTOTP, checkBackupCode } from "@/lib/totp";
+
+const WINDOW_MS = 15 * 60_000;
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +21,26 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { email, password } = body ?? {};
+    const body = await req.json().catch(() => null);
+    const { email, password, totp, backupCode } = body ?? {};
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password || email.length > 254 || password.length > 200) {
       return NextResponse.json(
         { error: "Email and password are required" },
         { status: 400 }
       );
     }
 
+    const ip = getClientIp(req.headers);
+    const normalizedEmail = email.toLowerCase().trim();
+    const ipKey = `mobile-login:${ip}:${normalizedEmail}`;
+    const accountKey = `login-account:${normalizedEmail}`; // shared with web login
+    if (!await checkRateLimit(ipKey, 5, WINDOW_MS) || !await checkRateLimit(accountKey, 10, WINDOW_MS)) {
+      return NextResponse.json({ error: "Too many failed attempts. Please try again in 15 minutes." }, { status: 429 });
+    }
+
     const user = await prisma.user.findUnique({
-      where: { email: (email as string).toLowerCase().trim() },
+      where: { email: normalizedEmail },
       select: {
         id: true,
         email: true,
@@ -37,7 +51,11 @@ export async function POST(req: NextRequest) {
         isActive: true,
         customRole: true,
         customRoleId: true,
-        agency: { select: { slug: true } },
+        twoFactorEnabled: true,
+        twoFactorSecret: true,
+        twoFactorBackupCodes: true,
+        lockedUntil: true,
+        agency: { select: { slug: true, status: true } },
       },
     });
 
@@ -45,15 +63,55 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
+    if (isLocked(user)) {
+      return NextResponse.json({ error: LOCKED_MESSAGE }, { status: 429 });
+    }
+
     const passwordValid = await bcrypt.compare(
       password as string,
       user.password ?? ""
     );
     if (!passwordValid) {
+      await recordLoginFailure(user, { method: "password", ip, channel: "mobile" });
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
-    const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+    if (user.agency && user.agency.status !== "ACTIVE") {
+      return NextResponse.json({ error: "Agency account is not active" }, { status: 403 });
+    }
+
+    // 2FA must apply to the mobile login too (previously password-only).
+    if (user.twoFactorEnabled) {
+      const twoFaKey = `2fa:${user.id}`; // shared with web 2FA limiter
+      if (typeof totp !== "string" && typeof backupCode !== "string") {
+        return NextResponse.json({ error: "Two-factor code required", requires2FA: true }, { status: 401 });
+      }
+      if (!await checkRateLimit(twoFaKey, 5, WINDOW_MS)) {
+        return NextResponse.json({ error: "Too many failed 2FA attempts. Please try again in 15 minutes." }, { status: 429 });
+      }
+      if (typeof totp === "string") {
+        if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, totp.trim())) {
+          await recordLoginFailure(user, { method: "2fa", ip, channel: "mobile" });
+          return NextResponse.json({ error: "Invalid two-factor code", requires2FA: true }, { status: 401 });
+        }
+      } else {
+        const matched = await checkBackupCode(String(backupCode).trim(), user.twoFactorBackupCodes);
+        if (!matched) {
+          await recordLoginFailure(user, { method: "backup-code", ip, channel: "mobile" });
+          return NextResponse.json({ error: "Invalid backup code", requires2FA: true }, { status: 401 });
+        }
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { twoFactorBackupCodes: user.twoFactorBackupCodes.filter((h) => h !== matched) },
+        });
+      }
+      await resetRateLimit(twoFaKey);
+    }
+
+    await resetRateLimit(ipKey);
+    await resetRateLimit(accountKey);
+    await clearLoginFailures(user.id);
+
     const userAgent = req.headers.get("user-agent") ?? "unknown";
 
     const { accessToken, rawRefreshToken, refreshJti } = await createTokenPair({

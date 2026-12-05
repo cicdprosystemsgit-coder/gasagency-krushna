@@ -3,64 +3,15 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { PLANS } from "@/lib/plans";
-import { revalidatePath } from "next/cache";
+import { activateSubscriptionFromPayment } from "@/lib/server/billing";
 
 const CF_BASE   = process.env.CASHFREE_BASE_URL ?? "https://sandbox.cashfree.com/pg";
 const CF_APP_ID = process.env.CASHFREE_APP_ID!;
 const CF_SECRET = process.env.CASHFREE_SECRET!;
 const APP_URL   = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 
-// ── Shared: activate subscription after confirmed payment ─────────────────────
-export async function activateSubscriptionFromPayment({
-  agencyId,
-  orderId,
-  plan,
-  billingCycle,
-  amount,
-  cfPaymentId,
-  cfPaymentStatus,
-}: {
-  agencyId:       string;
-  orderId:        string;
-  plan:           "basic" | "professional" | "enterprise";
-  billingCycle:   "monthly" | "yearly";
-  amount:         number;
-  cfPaymentId?:   string;
-  cfPaymentStatus?: string;
-}) {
-  const planDef = PLANS[plan];
-  const endDate = new Date();
-  endDate.setMonth(endDate.getMonth() + (billingCycle === "yearly" ? 12 : 1));
-
-  await prisma.$transaction([
-    prisma.cashfreeTransaction.update({
-      where: { orderId },
-      data:  { status: "PAID", cfPaymentId: cfPaymentId ?? null, cfPaymentStatus: cfPaymentStatus ?? null },
-    }),
-    prisma.agencySubscription.upsert({
-      where:  { agencyId },
-      update: {
-        plan, billingCycle, startDate: new Date(), endDate,
-        isActive: true, amount, paymentRef: orderId, updatedAt: new Date(),
-      },
-      create: {
-        agencyId, plan, billingCycle, startDate: new Date(), endDate,
-        isActive: true, amount, paymentRef: orderId,
-      },
-    }),
-    prisma.agency.update({
-      where: { id: agencyId },
-      data:  {
-        subscriptionPlan: plan,
-        maxUsers:         planDef.maxUsers === -1 ? 9999 : planDef.maxUsers,
-        trialEndsAt:      null, // clear any running trial on paid activation
-      },
-    }),
-  ]);
-
-  revalidatePath("/admin/billing");
-  revalidatePath("/system-admin/subscriptions");
-}
+// Subscription activation lives in @/lib/server/billing (server-only) so it is
+// NOT a public server action. Never re-export it from this file.
 
 // ── Step 1: Create a Cashfree order and return the paymentSessionId ────────────
 export async function createCashfreeOrder(
@@ -68,8 +19,9 @@ export async function createCashfreeOrder(
   billingCycle: "monthly" | "yearly"
 ) {
   const session = await getSession();
-  if (!session?.agencyId) return { error: "Unauthorized" };
-  if (!(plan in PLANS))   return { error: "Invalid plan" };
+  if (!session?.agencyId || session.role !== "ADMIN") return { error: "Unauthorized" };
+  if (typeof plan !== "string" || !Object.hasOwn(PLANS, plan)) return { error: "Invalid plan" };
+  if (billingCycle !== "monthly" && billingCycle !== "yearly") return { error: "Invalid billing cycle" };
 
   const planDef = PLANS[plan];
   const amount  = billingCycle === "yearly" ? planDef.price.yearly : planDef.price.monthly;
@@ -139,7 +91,10 @@ export async function createCashfreeOrder(
 // ── Step 2: Poll payment status — called by the callback page after redirect ──
 export async function verifyCashfreePayment(orderId: string) {
   const session = await getSession();
-  if (!session?.agencyId) return { error: "Unauthorized" };
+  if (!session?.agencyId || session.role !== "ADMIN") return { error: "Unauthorized" };
+  if (typeof orderId !== "string" || !/^[A-Za-z0-9_-]{1,50}$/.test(orderId)) {
+    return { error: "Order not found" };
+  }
 
   const tx = await prisma.cashfreeTransaction.findUnique({
     where:  { orderId },
@@ -152,7 +107,7 @@ export async function verifyCashfreePayment(orderId: string) {
   if (tx.status === "PAID") return { ok: true as const, status: "PAID", alreadyActivated: true };
 
   // Fetch live status from Cashfree
-  const response = await fetch(`${CF_BASE}/orders/${orderId}`, {
+  const response = await fetch(`${CF_BASE}/orders/${encodeURIComponent(orderId)}`, {
     headers: {
       "x-client-id":     CF_APP_ID,
       "x-client-secret": CF_SECRET,
@@ -167,14 +122,14 @@ export async function verifyCashfreePayment(orderId: string) {
   const cfStatus: string = data.order_status;
 
   if (cfStatus === "PAID") {
-    await activateSubscriptionFromPayment({
-      agencyId:     session.agencyId,
+    const result = await activateSubscriptionFromPayment({
       orderId,
-      plan:         tx.plan         as "basic" | "professional" | "enterprise",
-      billingCycle: tx.billingCycle as "monthly" | "yearly",
-      amount:       tx.amount,
-      cfPaymentId:  String(data.cf_order_id ?? ""),
+      paidAmount:  data.order_amount !== undefined ? Number(data.order_amount) : undefined,
+      cfPaymentId: String(data.cf_order_id ?? ""),
     });
+    if (!result.activated && result.reason !== "already_paid") {
+      return { error: "Payment could not be verified. Please contact support." };
+    }
     return { ok: true as const, status: "PAID" };
   }
 

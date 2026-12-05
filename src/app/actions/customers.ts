@@ -2,8 +2,27 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { checkPermission } from "@/lib/rbac";
+import { firstError, formDataToObject } from "@/lib/validation/common";
+import { CustomerSchema, customerRuleError } from "@/lib/validation/customers";
+import { generatePortalToken } from "@/lib/server/crypto-utils";
+
+function uniqueCustomerErrorMessage(e: unknown): string | null {
+  const err = e as { code?: string; message?: string; meta?: { target?: string[] | string } };
+  const msg = err?.message ?? "";
+  const isUnique = err?.code === "P2002" || msg.includes("Unique constraint") || msg.includes("unique");
+  if (!isUnique) return null;
+  const target = Array.isArray(err?.meta?.target) ? err.meta.target.join(",") : String(err?.meta?.target ?? msg);
+  if (target.includes("customerCode")) {
+    return "A customer with this consumer / registration number already exists in your agency.";
+  }
+  if (target.includes("phone")) {
+    return "A customer with this phone number already exists.";
+  }
+  return "A customer with this consumer number or phone already exists.";
+}
 
 const REVALIDATE_PATHS = [
   "/admin/customer-management",
@@ -17,36 +36,20 @@ function revalidateAll() {
 
 export async function createCustomer(formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "create");
     if (!session || !session.agencyId)
       return { error: "Unauthorized" };
 
     const isAllowed = await checkPermission(session.userId, "customers", "create");
     if (!isAllowed) return { error: "Access Denied: You do not have permission to create customers." };
 
-    const name = (formData.get("name") as string)?.trim();
-    const phone = (formData.get("phone") as string)?.trim();
-    const address = (formData.get("address") as string)?.trim() || null;
-    const areaRoute = (formData.get("areaRoute") as string)?.trim() || null;
-    const type = (formData.get("type") as string) || "DOMESTIC";
-    const customerCode = (formData.get("customerCode") as string)?.trim() || null;
-    const email = (formData.get("email") as string)?.trim() || null;
-    const gstNumber = (formData.get("gstNumber") as string)?.trim() || null;
-    const contactPerson = (formData.get("contactPerson") as string)?.trim() || null;
-    const businessType = (formData.get("businessType") as string)?.trim() || null;
+    const parsed = CustomerSchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { name, phone, address, areaRoute, type, customerCode, email, gstNumber, contactPerson, businessType } = parsed.data;
+    const ruleError = customerRuleError(type, parsed.data);
+    if (ruleError) return { error: ruleError };
 
-    if (!name) return { error: "Name is required" };
-    if (!phone) return { error: "Phone number is required" };
-
-    if (type === "COMMERCIAL") {
-      if (!businessType) return { error: "Business Type is required for commercial customers." };
-      if (!address) return { error: "Address is required for commercial customers." };
-      if (!customerCode) return { error: "Consumer Number is required." };
-    } else {
-      // DOMESTIC
-      if (!address) return { error: "Address is required." };
-      if (!customerCode) return { error: "Consumer Number is required." };
-    }
+    const normalizedCode = customerCode ? customerCode.toUpperCase() : null;
 
     const customer = await prisma.customer.create({
       data: {
@@ -54,8 +57,9 @@ export async function createCustomer(formData: FormData) {
         phone,
         address,
         areaRoute,
-        type: type as "DOMESTIC" | "COMMERCIAL",
-        customerCode,
+        type,
+        customerCode: normalizedCode,
+        portalToken: generatePortalToken(),
         email,
         gstNumber,
         contactPerson,
@@ -70,34 +74,25 @@ export async function createCustomer(formData: FormData) {
     return { customer };
   } catch (e: unknown) {
     console.error("[createCustomer]", e);
-    const msg = e instanceof Error ? e.message : "";
-    if (msg.includes("Unique constraint") || msg.includes("unique"))
-      return { error: "A customer with this phone number already exists." };
+    const uniqueMsg = uniqueCustomerErrorMessage(e);
+    if (uniqueMsg) return { error: uniqueMsg };
     return { error: "Failed to create customer. Please try again." };
   }
 }
 
 export async function updateCustomer(id: string, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "update");
     if (!session || !session.agencyId)
       return { error: "Unauthorized" };
 
     const isAllowed = await checkPermission(session.userId, "customers", "update");
     if (!isAllowed) return { error: "Access Denied: You do not have permission to update customers." };
 
-    const name = (formData.get("name") as string)?.trim();
-    const phone = (formData.get("phone") as string)?.trim();
-    const address = (formData.get("address") as string)?.trim() || null;
-    const areaRoute = (formData.get("areaRoute") as string)?.trim() || null;
-    const customerCode = (formData.get("customerCode") as string)?.trim() || null;
-    const email = (formData.get("email") as string)?.trim() || null;
-    const gstNumber = (formData.get("gstNumber") as string)?.trim() || null;
-    const contactPerson = (formData.get("contactPerson") as string)?.trim() || null;
-    const businessType = (formData.get("businessType") as string)?.trim() || null;
-
-    if (!name) return { error: "Name is required" };
-    if (!phone) return { error: "Phone number is required" };
+    // `type` is not editable here: the stored type decides the required fields.
+    const parsed = CustomerSchema.omit({ type: true }).safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { name, phone, address, areaRoute, customerCode, email, gstNumber, contactPerson, businessType } = parsed.data;
 
     const existing = await prisma.customer.findFirst({
       where: { id, agencyId: session.agencyId },
@@ -105,32 +100,29 @@ export async function updateCustomer(id: string, formData: FormData) {
     });
     if (!existing) return { error: "Customer not found or unauthorized." };
 
-    if (existing.type === "COMMERCIAL") {
-      if (!businessType) return { error: "Business Type is required for commercial customers." };
-      if (!address) return { error: "Address is required for commercial customers." };
-      if (!customerCode) return { error: "Commercial Registration Number is required." };
-    } else {
-      // DOMESTIC
-      if (!address) return { error: "Address is required." };
-      if (!customerCode) return { error: "Consumer Number is required." };
-    }
+    const ruleError = customerRuleError(existing.type, { ...parsed.data, type: existing.type });
+    if (ruleError) return { error: ruleError };
+
+    const normalizedCode = customerCode ? customerCode.toUpperCase() : null;
 
     const customer = await prisma.customer.update({
-      where: { id },
-      data: { name, phone, address, areaRoute, customerCode, email, gstNumber, contactPerson, businessType },
+      where: { id, agencyId: session.agencyId },
+      data: { name, phone, address, areaRoute, customerCode: normalizedCode, email, gstNumber, contactPerson, businessType },
     });
 
     revalidateAll();
     return { customer };
   } catch (e) {
     console.error("[updateCustomer]", e);
+    const uniqueMsg = uniqueCustomerErrorMessage(e);
+    if (uniqueMsg) return { error: uniqueMsg };
     return { error: "Failed to update customer." };
   }
 }
 
 export async function toggleCustomerStatus(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "update");
     if (!session || !session.agencyId)
       return { error: "Unauthorized" };
 
@@ -156,7 +148,7 @@ export async function toggleCustomerStatus(id: string) {
 // ── Soft Delete (1st step delete -> moves to Trash) ───────────────────────────
 export async function deleteCustomer(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "delete");
     if (!session || !session.agencyId)
       return { error: "Unauthorized" };
 
@@ -189,7 +181,7 @@ export async function deleteCustomer(id: string) {
 
 export async function deleteSelectedCustomers(ids: string[]) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "delete");
     if (!session || !session.agencyId) return { error: "Unauthorized" };
 
     const isAllowed = session.role === "ADMIN" || (await checkPermission(session.userId, "customers", "delete"));
@@ -227,7 +219,7 @@ export async function deleteSelectedCustomers(ids: string[]) {
 
 export async function deleteAllCustomers(type: "DOMESTIC" | "COMMERCIAL" | "ALL" = "ALL") {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "delete");
     if (!session || !session.agencyId) return { error: "Unauthorized" };
 
     const isAllowed = session.role === "ADMIN" || (await checkPermission(session.userId, "customers", "delete"));
@@ -267,7 +259,7 @@ export async function deleteAllCustomers(type: "DOMESTIC" | "COMMERCIAL" | "ALL"
 // ── Restore / Recover Customer ────────────────────────────────────────────────
 export async function recoverCustomer(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "update");
     if (!session || !session.agencyId) return { error: "Unauthorized" };
 
     const isAllowed = session.role === "ADMIN" || (await checkPermission(session.userId, "customers", "update"));
@@ -300,7 +292,7 @@ export async function recoverCustomer(id: string) {
 
 export async function recoverSelectedCustomers(ids: string[]) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "update");
     if (!session || !session.agencyId) return { error: "Unauthorized" };
 
     const isAllowed = session.role === "ADMIN" || (await checkPermission(session.userId, "customers", "update"));
@@ -336,8 +328,10 @@ export async function recoverSelectedCustomers(ids: string[]) {
 // ── Linked History & Unlink System ───────────────────────────────────────────
 export async function getCustomerLinkedHistory(customerId: string) {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) return { error: "Unauthorized", records: [], totalCount: 0 };
+    // Server-side authorization (fresh DB role/agency + RBAC overrides).
+    const auth = await authorize({ permission: ["customers", "read"] });
+    if (!auth.ok) return { error: auth.error, records: [], totalCount: 0 };
+    const session = toSession(auth.ctx);
     if (!customerId) return { error: "Customer ID is required", records: [], totalCount: 0 };
 
     const customer = await prisma.customer.findFirst({
@@ -493,7 +487,8 @@ async function getOrCreateArchivedCustomer(agencyId: string, baseName: string, b
         phone: baseCustomer?.phone ? `${baseCustomer.phone}-ARCHIVED-${Date.now()}` : `ARCHIVED-${Date.now()}`,
         address: baseCustomer?.address ?? null,
         type: baseCustomer?.type ?? "DOMESTIC",
-        customerCode: baseCustomer?.customerCode ? `${baseCustomer.customerCode}-DEL` : null,
+        customerCode: baseCustomer?.customerCode ? `${baseCustomer.customerCode}-DEL-${Date.now()}` : null,
+        portalToken: generatePortalToken(),
         isActive: false,
         isDeleted: true,
         deletedAt: new Date(),
@@ -508,7 +503,7 @@ export async function unlinkCustomerRecord(
   type: "delivery" | "sale" | "credit" | "office" | "receipt" | "complaint" | "regulator" | "invoice",
   id: string
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
@@ -568,7 +563,7 @@ export async function unlinkCustomerRecord(
 export async function unlinkAllCustomerRecords(
   customerId: string
 ): Promise<{ success: boolean; unlinkedCount?: number; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
@@ -629,7 +624,7 @@ export async function unlinkAllCustomerRecords(
 }
 
 export async function permanentDeleteCustomer(id: string): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false, error: "Unauthorized" };
   if (!id) return { success: false, error: "Customer ID is required" };
 
@@ -697,7 +692,7 @@ export async function permanentDeleteCustomer(id: string): Promise<{ success: bo
 }
 
 export async function permanentDeleteSelectedCustomers(ids: string[]): Promise<{ success: boolean; count?: number; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false, error: "Unauthorized" };
   if (!ids.length) return { success: false, error: "No customers selected" };
 
@@ -732,7 +727,7 @@ export async function getCustomersPaginated({
   isDeleted?: boolean;
 }) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("customers", "read");
     if (!session || !session.agencyId) return { error: "Unauthorized" };
 
     const isAllowed = await checkPermission(session.userId, "customers", "read");
@@ -798,5 +793,36 @@ export async function getCustomersPaginated({
   } catch (err) {
     console.error("[getCustomersPaginated]", err);
     return { error: "Failed to fetch customers" };
+  }
+}
+
+export async function regenerateCustomerPortalToken(customerId: string): Promise<{
+  portalToken?: string;
+  error?: string;
+}> {
+  try {
+    const session = await getAuthorizedSession("customers", "update");
+    if (!session || !session.agencyId) return { error: "Unauthorized" };
+
+    const isAllowed = await checkPermission(session.userId, "customers", "update");
+    if (!isAllowed) return { error: "Access Denied: You do not have permission to update customers." };
+
+    const existing = await prisma.customer.findFirst({
+      where: { id: customerId, agencyId: session.agencyId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!existing) return { error: "Customer not found" };
+
+    const portalToken = generatePortalToken();
+    await prisma.customer.update({
+      where: { id: existing.id },
+      data: { portalToken },
+    });
+
+    revalidateAll();
+    return { portalToken };
+  } catch (e) {
+    console.error("[regenerateCustomerPortalToken]", e);
+    return { error: "Failed to regenerate portal link." };
   }
 }

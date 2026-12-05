@@ -282,8 +282,8 @@ export async function getTaxSummary(financialYear: string) {
       fdInterestDetails,
       loanDetails,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error in getTaxSummary:", error);
-    return { error: error.message || "Failed to generate tax summary" };
+    return { error: "Failed to generate tax summary" };
   }
 }

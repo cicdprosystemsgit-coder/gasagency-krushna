@@ -2,7 +2,10 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
+import { formDataToObject, firstError } from "@/lib/validation/common";
+import { CylinderItemsSchema, GodownEntrySchema, GodownExitSchema, parseCoord } from "@/lib/validation/godown";
 
 /* ── Types ──────────────────────────────────────────────────────────────────── */
 
@@ -19,45 +22,66 @@ export interface GodownItemsJson {
   exitNotes?: string;
 }
 
+/**
+ * Parses a client-sent items JSON: rows without a product are dropped (as the
+ * UI does), quantities must be whole and non-negative, every product must belong
+ * to the agency, and product names come from the catalog (not the client).
+ */
+async function parseCylinderItems(raw: FormDataEntryValue | null, agencyId: string): Promise<CylinderItem[] | { error: string }> {
+  let data: unknown = [];
+  if (raw) {
+    try { data = JSON.parse(String(raw)); } catch { return { error: "Invalid cylinder items" }; }
+  }
+  if (!Array.isArray(data)) return { error: "Invalid cylinder items" };
+  const rows = data.filter((r) => r && typeof r === "object" && (r as { productId?: unknown }).productId);
+  const parsed = CylinderItemsSchema.safeParse(rows);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+
+  const ids = [...new Set(parsed.data.map((i) => i.productId))];
+  if (ids.length === 0) return [];
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids }, agencyId },
+    select: { id: true, name: true },
+  });
+  if (products.length !== ids.length) return { error: "One or more products were not found in your agency catalog." };
+  const names = new Map(products.map((p) => [p.id, p.name]));
+  return parsed.data.map((i) => ({ productId: i.productId, productName: names.get(i.productId)!, qty: i.qty }));
+}
+
 /* ── Create Entry Record ─────────────────────────────────────────────────────── */
 
 export async function createGodownEntry(formData: FormData) {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) return { error: "Unauthorized" };
+    // Server-side authorization (fresh DB role/agency + RBAC overrides).
+    const auth = await authorize({ permission: ["godown", "create"] });
+    if (!auth.ok) return { error: auth.error };
+    const session = toSession(auth.ctx);
 
-    const vehicleNo = (formData.get("vehicleNo") as string)?.trim().toUpperCase();
-    if (!vehicleNo) return { error: "Vehicle number is required" };
+    if (!formData.get("vehicleNo")) return { error: "Vehicle number is required" };
+    if (!formData.get("entryDate")) return { error: "Entry date is required" };
+    const parsed = GodownEntrySchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { vehicleNo, entryDate, notes, ervNo, ervDate } = parsed.data;
 
-    const entryDateStr = formData.get("entryDate") as string;
-    if (!entryDateStr) return { error: "Entry date is required" };
+    const entryItems = await parseCylinderItems(formData.get("entryItems"), session.agencyId);
+    if (!Array.isArray(entryItems)) return { error: entryItems.error };
 
-    const entryItemsStr = formData.get("entryItems") as string;
-    let entryItems: CylinderItem[] = [];
-    if (entryItemsStr) {
-      try { entryItems = JSON.parse(entryItemsStr); } catch { /* ignore */ }
-    }
+    const filledCylindersReceived = entryItems.reduce((s, i) => s + i.qty, 0);
 
-    const filledCylindersReceived = entryItems.reduce((s, i) => s + (i.qty || 0), 0);
-
-    const entryLat = formData.get("entryLat") ? Number(formData.get("entryLat")) : null;
-    const entryLng = formData.get("entryLng") ? Number(formData.get("entryLng")) : null;
-    const entryAccuracy = formData.get("entryAccuracy") ? Number(formData.get("entryAccuracy")) : null;
-
-    const ervNo = (formData.get("ervNo") as string)?.trim() || null;
-    const ervDateStr = formData.get("ervDate") as string;
-    const ervDate = ervDateStr ? new Date(ervDateStr) : null;
+    const entryLat = parseCoord(formData.get("entryLat"), 90);
+    const entryLng = parseCoord(formData.get("entryLng"), 180);
+    const entryAccuracy = parseCoord(formData.get("entryAccuracy"), 1_000_000);
 
     const itemsJson: GodownItemsJson = { entryItems };
 
     const record = await prisma.godownRecord.create({
       data: {
         vehicleNo,
-        entryDate: new Date(entryDateStr),
+        entryDate,
         filledCylindersReceived,
         emptyCylindersReturned: 0,
         items: itemsJson as any,
-        notes: (formData.get("notes") as string) || null,
+        notes,
         ervNo,
         ervDate,
         submittedById: session.userId,
@@ -106,23 +130,23 @@ function revalidateGodownPaths() {
 
 export async function recordGodownExit(formData: FormData) {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) return { error: "Unauthorized" };
+    // Server-side authorization (fresh DB role/agency + RBAC overrides).
+    const auth = await authorize({ permission: ["godown", "create"] });
+    if (!auth.ok) return { error: auth.error };
+    const session = toSession(auth.ctx);
 
-    const recordId = formData.get("recordId") as string;
-    if (!recordId) return { error: "Record ID is required" };
+    if (!formData.get("recordId")) return { error: "Record ID is required" };
+    if (!formData.get("exitDate")) return { error: "Exit date is required" };
+    const parsed = GodownExitSchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { recordId, ervNo, ervDate } = parsed.data;
+    const exitDateStr = parsed.data.exitDate.toISOString();
 
-    const exitDateStr = formData.get("exitDate") as string;
-    if (!exitDateStr) return { error: "Exit date is required" };
+    const exitItems = await parseCylinderItems(formData.get("exitItems"), session.agencyId);
+    if (!Array.isArray(exitItems)) return { error: exitItems.error };
 
-    const exitItemsStr = formData.get("exitItems") as string;
-    let exitItems: CylinderItem[] = [];
-    if (exitItemsStr) {
-      try { exitItems = JSON.parse(exitItemsStr); } catch { /* ignore */ }
-    }
-
-    const emptyCylindersReturned = exitItems.reduce((s, i) => s + (i.qty || 0), 0);
-    const exitNotes = (formData.get("exitNotes") as string) || undefined;
+    const emptyCylindersReturned = exitItems.reduce((s, i) => s + i.qty, 0);
+    const exitNotes = parsed.data.exitNotes ?? undefined;
 
     // Fetch existing record
     const existing = await prisma.godownRecord.findUnique({
@@ -139,13 +163,9 @@ export async function recordGodownExit(formData: FormData) {
       ...(exitNotes ? { exitNotes } : {}),
     };
 
-    const ervNo = (formData.get("ervNo") as string)?.trim() || null;
-    const ervDateStr = formData.get("ervDate") as string;
-    const ervDate = ervDateStr ? new Date(ervDateStr) : null;
-
-    const exitLat = formData.get("exitLat") ? Number(formData.get("exitLat")) : null;
-    const exitLng = formData.get("exitLng") ? Number(formData.get("exitLng")) : null;
-    const exitAccuracy = formData.get("exitAccuracy") ? Number(formData.get("exitAccuracy")) : null;
+    const exitLat = parseCoord(formData.get("exitLat"), 90);
+    const exitLng = parseCoord(formData.get("exitLng"), 180);
+    const exitAccuracy = parseCoord(formData.get("exitAccuracy"), 1_000_000);
 
     const updated = await prisma.godownRecord.update({
       where: { id: recordId },
@@ -220,7 +240,7 @@ export async function recordGodownExit(formData: FormData) {
 
 export async function approveGodownRecord(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId)
       return { success: false, error: "Unauthorized" };
 
@@ -231,30 +251,44 @@ export async function approveGodownRecord(id: string) {
     if (!record) return { success: false, error: "Record not found" };
     if (record.status === "APPROVED") return { success: false, error: "Record already approved" };
 
-    // Update status
-    await prisma.godownRecord.update({
-      where: { id },
+    // Claim (status ≠ APPROVED → APPROVED) and stock movements in ONE transaction:
+    // two concurrent approvals can no longer both post the same stock movements.
+    const approved = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.godownRecord.updateMany({
+      where: { id, agencyId: session.agencyId, status: { not: "APPROVED" } },
       data: { status: "APPROVED", approvedAt: new Date() },
     });
+    if (claimed.count !== 1) return false;
 
     // Clean any pre-existing mirror rows for this record to prevent duplicates
-    await prisma.godownInventory.deleteMany({
+    await tx.godownInventory.deleteMany({
       where: {
         agencyId: session.agencyId,
         godownRecordId: id,
       },
     });
 
-    // Create GodownInventory movements (FILLED on entry, EMPTY on exit)
+    // Create GodownInventory movements (FILLED on entry, EMPTY on exit).
+    // Only positive whole quantities of this agency's products are materialised
+    // (older records may hold unvalidated client JSON).
     const items = record.items as any;
     if (items) {
-      const entryItems = items.entryItems || [];
-      const exitItems = items.exitItems || [];
+      const all: Partial<CylinderItem>[] = [...(items.entryItems || []), ...(items.exitItems || [])];
+      const ownIds = new Set(
+        (await tx.product.findMany({
+          where: { agencyId: session.agencyId, id: { in: all.map((i) => String(i?.productId ?? "")) } },
+          select: { id: true },
+        })).map((p) => p.id)
+      );
+      const valid = (i: Partial<CylinderItem> | null): i is CylinderItem =>
+        !!i && ownIds.has(String(i.productId)) && Number.isInteger(i.qty) && (i.qty ?? 0) > 0 && (i.qty ?? 0) <= 100_000;
+      const entryItems: CylinderItem[] = (items.entryItems || []).filter(valid);
+      const exitItems: CylinderItem[] = (items.exitItems || []).filter(valid);
 
       // Create RECEIVED (FILLED) movements for entry items
       for (const item of entryItems) {
         if (item.productId && item.qty > 0) {
-          await prisma.godownInventory.create({
+          await tx.godownInventory.create({
             data: {
               date: record.entryDate,
               moveType: "RECEIVED",
@@ -275,7 +309,7 @@ export async function approveGodownRecord(id: string) {
       const exitDateStr = items.exitDate || record.entryDate.toISOString();
       for (const item of exitItems) {
         if (item.productId && item.qty > 0) {
-          await prisma.godownInventory.create({
+          await tx.godownInventory.create({
             data: {
               date: new Date(exitDateStr),
               moveType: "DISPATCHED",
@@ -292,6 +326,9 @@ export async function approveGodownRecord(id: string) {
         }
       }
     }
+    return true;
+    });
+    if (!approved) return { success: false, error: "Record already approved" };
 
     revalidateGodownPaths();
 
@@ -306,7 +343,7 @@ export async function approveGodownRecord(id: string) {
 
 export async function rejectGodownRecord(id: string) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId)
       return { success: false, error: "Unauthorized" };
 
@@ -336,27 +373,21 @@ export async function rejectGodownRecord(id: string) {
 
 export async function updateGodownEntry(id: string, formData: FormData) {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId)
       return { error: "Unauthorized" };
 
-    const vehicleNo = (formData.get("vehicleNo") as string)?.trim().toUpperCase();
-    if (!vehicleNo) return { error: "Vehicle number is required" };
+    if (!formData.get("vehicleNo")) return { error: "Vehicle number is required" };
+    if (!formData.get("entryDate")) return { error: "Entry date is required" };
+    const parsed = GodownEntrySchema.safeParse(formDataToObject(formData));
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const { vehicleNo, notes, ervNo, ervDate } = parsed.data;
+    const entryDateStr = parsed.data.entryDate.toISOString();
 
-    const entryDateStr = formData.get("entryDate") as string;
-    if (!entryDateStr) return { error: "Entry date is required" };
+    const entryItems = await parseCylinderItems(formData.get("entryItems"), session.agencyId);
+    if (!Array.isArray(entryItems)) return { error: entryItems.error };
 
-    const entryItemsStr = formData.get("entryItems") as string;
-    let entryItems: CylinderItem[] = [];
-    if (entryItemsStr) {
-      try { entryItems = JSON.parse(entryItemsStr); } catch { /* ignore */ }
-    }
-
-    const filledCylindersReceived = entryItems.reduce((s, i) => s + (i.qty || 0), 0);
-
-    const ervNo = (formData.get("ervNo") as string)?.trim() || null;
-    const ervDateStr = formData.get("ervDate") as string;
-    const ervDate = ervDateStr ? new Date(ervDateStr) : null;
+    const filledCylindersReceived = entryItems.reduce((s, i) => s + i.qty, 0);
 
     // Fetch existing record to merge items JSON and get previous status
     const existing = await prisma.godownRecord.findUnique({
@@ -379,7 +410,7 @@ export async function updateGodownEntry(id: string, formData: FormData) {
         entryDate: new Date(entryDateStr),
         filledCylindersReceived,
         items: itemsJson as any,
-        notes: (formData.get("notes") as string) || null,
+        notes,
         ervNo,
         ervDate,
       },
@@ -450,8 +481,10 @@ export async function createGodownRecord(formData: FormData) {
 
 export async function addCylinderType(name: string) {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) return { error: "Unauthorized" };
+    // Server-side authorization (fresh DB role/agency + RBAC overrides).
+    const auth = await authorize({ permission: ["godown", "create"] });
+    if (!auth.ok) return { error: auth.error };
+    const session = toSession(auth.ctx);
 
     const trimmed = name.trim();
     if (!trimmed) return { error: "Name is required" };
@@ -476,7 +509,7 @@ export async function addCylinderType(name: string) {
 
 export async function softDeleteGodownRecord(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
       return { success: false, error: "Unauthorized" };
     }
@@ -523,7 +556,7 @@ export async function softDeleteGodownRecord(id: string): Promise<{ success: boo
 
 export async function restoreGodownRecord(id: string): Promise<{ success: boolean; record?: any; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
       return { success: false, error: "Unauthorized" };
     }
@@ -620,7 +653,7 @@ export async function restoreGodownRecord(id: string): Promise<{ success: boolea
 
 export async function permanentDeleteGodownRecord(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("godown", "update");
     if (!session || session.role !== "ADMIN" || !session.agencyId) {
       return { success: false, error: "Unauthorized: Admin access required for permanent deletion" };
     }

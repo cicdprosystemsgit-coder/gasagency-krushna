@@ -12,9 +12,22 @@ const GLOBAL_MODELS = new Set([
   "JobLog",          // background job log — optional agencyId, system-wide
   "RefreshToken",    // userId-scoped, no agencyId column
   "RenewalReminder", // linked via assetId only, no agencyId column
+  // Child models without an agencyId column — scoped through their parent.
+  // Always load them via a tenant-scoped parent (or nested include).
+  "UdhaariRecovery",
+  "UdhaariReminder",
+  "EmiPayment",
+  "VendorLedgerEntry",
+  "CylinderClosingItem",
 ]);
 
-const READ_OPS  = ["findFirst", "findMany", "count", "aggregate", "groupBy"];
+const READ_OPS  = [
+  "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy",
+  // Prisma >= 5 accepts extra non-unique filters in a unique where clause,
+  // so findUnique({ where: { id } }) becomes { id, agencyId } — a record of
+  // another agency is simply "not found".
+  "findUnique", "findUniqueOrThrow",
+];
 const WRITE_OPS = ["update", "updateMany", "delete", "deleteMany"];
 
 /**
@@ -23,10 +36,7 @@ const WRITE_OPS = ["update", "updateMany", "delete", "deleteMany"];
  *
  * SYSTEM_ADMIN bypasses all filtering and can query across all tenants.
  *
- * NOTE: `findUnique` / `findUniqueOrThrow` are NOT injected — Prisma's unique
- * lookup only accepts fields that are part of a @unique constraint, so adding
- * `agencyId` would break the query. Cross-tenant leakage via raw ID lookup is
- * prevented by the middleware subdomain check + JWT agencySlug validation.
+ * findUnique / findUniqueOrThrow are scoped too (extended unique where).
  */
 export function createTenantPrisma(agencyId: string | null, role: Role) {
   return baseClient.$extends({
@@ -85,7 +95,7 @@ export function createTenantPrisma(agencyId: string | null, role: Role) {
             return query({ ...args, where: { ...args.where, agencyId } });
           }
 
-          // findUnique / findUniqueOrThrow — pass through unmodified (see JSDoc above)
+          // Remaining ops (e.g. createManyAndReturn handled above, raw ops) pass through
           return query(args);
         },
       },

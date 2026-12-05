@@ -2,11 +2,14 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
+import { firstError } from "@/lib/validation/common";
+import { ExpenseCategorySchema, ExpenseCategoryUpdateSchema } from "@/lib/validation/expenses";
 import { revalidatePath } from "next/cache";
 
 // ── Get all expense categories ────────────────────────────────────────────────
 export async function getExpenseCategories() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "read");
   if (!session || !session.agencyId) return { categories: [] };
 
   const categories = await prisma.expenseCategory.findMany({
@@ -23,17 +26,21 @@ export async function createExpenseCategory(data: {
   monthlyBudget?: number;
   color?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "create", {
+    tab: ["expenses", "Expense Categories & Budgets"],
+  });
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
-  if (!data.name?.trim()) return { error: "Category name is required" };
+
+  const parsed = ExpenseCategorySchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
   try {
     const category = await prisma.expenseCategory.create({
       data: {
         agencyId: session.agencyId,
-        name: data.name.trim(),
-        monthlyBudget: data.monthlyBudget ?? 0,
-        color: data.color ?? null,
+        name: parsed.data.name,
+        monthlyBudget: parsed.data.monthlyBudget,
+        color: parsed.data.color ?? null,
       },
     });
     revalidatePath("/admin/expenses");
@@ -48,15 +55,20 @@ export async function updateExpenseCategory(
   id: string,
   data: { name?: string; monthlyBudget?: number; color?: string }
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "update", {
+    tab: ["expenses", "Expense Categories & Budgets"],
+  });
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
+
+  const parsed = ExpenseCategoryUpdateSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
   const category = await prisma.expenseCategory.update({
     where: { id, agencyId: session.agencyId },
     data: {
-      ...(data.name ? { name: data.name.trim() } : {}),
-      ...(data.monthlyBudget !== undefined ? { monthlyBudget: data.monthlyBudget } : {}),
-      ...(data.color !== undefined ? { color: data.color } : {}),
+      ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+      ...(parsed.data.monthlyBudget !== undefined ? { monthlyBudget: parsed.data.monthlyBudget } : {}),
+      ...(parsed.data.color !== undefined ? { color: parsed.data.color } : {}),
     },
   });
 
@@ -66,7 +78,9 @@ export async function updateExpenseCategory(
 
 // ── Delete (deactivate) expense category ─────────────────────────────────────
 export async function deleteExpenseCategory(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "delete", {
+    tab: ["expenses", "Expense Categories & Budgets"],
+  });
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   await prisma.expenseCategory.update({
@@ -80,7 +94,7 @@ export async function deleteExpenseCategory(id: string) {
 
 // ── Get budget vs actual for current month ────────────────────────────────────
 export async function getBudgetVsActual(month?: number, year?: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "read");
   if (!session || !session.agencyId) return { data: [] };
 
   const m = month ?? new Date().getMonth() + 1;
@@ -139,7 +153,9 @@ export async function getBudgetVsActual(month?: number, year?: number) {
 
 // ── Seed default categories for a new agency ─────────────────────────────────
 export async function seedDefaultCategories() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("expenseCategories", "update", {
+    tab: ["expenses", "Expense Categories & Budgets"],
+  });
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const defaults = [

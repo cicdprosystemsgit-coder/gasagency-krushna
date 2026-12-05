@@ -1,10 +1,15 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
-import { generateTOTPSecret, verifyTOTP, generateBackupCodes, hashBackupCode, checkBackupCode } from "@/lib/totp";
+import { getSession, revokeAllSessions, rollSessionForNext6Hours } from "@/lib/auth";
+import { generateTOTPSecret, verifyTOTP, generateBackupCodes, hashBackupCode, sealTOTPSecret } from "@/lib/totp";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { checkRateLimit, resetRateLimit } from "@/lib/rateLimiter";
+import { recordLoginFailure } from "@/lib/server/account-lockout";
+
+const CODE_WINDOW_MS = 15 * 60_000;
+const TOO_MANY = "Too many attempts. Please wait 15 minutes and try again.";
 
 // ── Step 1: Initiate 2FA setup — returns secret + QR URI ─────────────────────
 export async function initiate2FASetup() {
@@ -22,7 +27,7 @@ export async function initiate2FASetup() {
 
   await prisma.user.update({
     where: { id: session.userId },
-    data: { twoFactorSecret: secret },
+    data: { twoFactorSecret: sealTOTPSecret(secret) },
   });
 
   return { secret, uri };
@@ -37,6 +42,10 @@ export async function confirm2FASetup(token: string) {
   const parsed = schema.safeParse(token);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid token" };
 
+  // Shared with web/mobile 2FA login: guesses against the secret are capped per user.
+  const limitKey = `2fa:${session.userId}`;
+  if (!(await checkRateLimit(limitKey, 5, CODE_WINDOW_MS))) return { error: TOO_MANY };
+
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
     select: { twoFactorSecret: true, twoFactorEnabled: true },
@@ -46,6 +55,7 @@ export async function confirm2FASetup(token: string) {
 
   const valid = verifyTOTP(user.twoFactorSecret, token);
   if (!valid) return { error: "Invalid code — check your authenticator app" };
+  await resetRateLimit(limitKey);
 
   const backupCodes = generateBackupCodes();
   const hashes = await Promise.all(backupCodes.map(hashBackupCode));
@@ -59,41 +69,11 @@ export async function confirm2FASetup(token: string) {
   return { success: true, backupCodes };
 }
 
-// ── Verify 2FA token (called during login second step) ───────────────────────
-export async function verify2FAToken(userId: string, token: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { twoFactorSecret: true, twoFactorEnabled: true },
-  });
 
-  if (!user?.twoFactorEnabled || !user.twoFactorSecret) {
-    return { valid: true };
-  }
-
-  const valid = verifyTOTP(user.twoFactorSecret, token);
-  return { valid };
-}
-
-// ── Verify backup code during login (consumes the code) ──────────────────────
-export async function verifyBackupCode(userId: string, raw: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { twoFactorEnabled: true, twoFactorBackupCodes: true },
-  });
-
-  if (!user?.twoFactorEnabled) return { valid: true };
-
-  const matchedHash = await checkBackupCode(raw, user.twoFactorBackupCodes);
-  if (!matchedHash) return { valid: false };
-
-  // Consume the backup code — remove it so it can't be reused
-  await prisma.user.update({
-    where: { id: userId },
-    data: { twoFactorBackupCodes: user.twoFactorBackupCodes.filter((h) => h !== matchedHash) },
-  });
-
-  return { valid: true };
-}
+// NOTE: backup-code verification during login happens inside verify2FALogin
+// (auth.ts), bound to the signed pending_2fa cookie and rate-limited per user.
+// Do not add an exported verifyBackupCode(userId, code) here: it would be an
+// unauthenticated brute-force endpoint for any user's backup codes.
 
 // ── Disable 2FA (requires valid token from the user's authenticator) ────────
 export async function disable2FA(token: string) {
@@ -101,16 +81,26 @@ export async function disable2FA(token: string) {
   if (!session || !session.userId) {
     return { error: "Unauthorized" };
   }
+  if (typeof token !== "string" || token.length > 20) return { error: "Invalid code" };
+
+  // Without a cap, a stolen session could brute-force the 6-digit code and turn 2FA off.
+  const limitKey = `2fa:${session.userId}`;
+  if (!(await checkRateLimit(limitKey, 5, CODE_WINDOW_MS))) return { error: TOO_MANY };
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { twoFactorSecret: true, twoFactorEnabled: true },
+    select: { twoFactorSecret: true, twoFactorEnabled: true, agencyId: true, name: true, email: true },
   });
 
   if (!user?.twoFactorEnabled) return { error: "2FA is not enabled" };
   if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, token.trim())) {
+    await recordLoginFailure(
+      { id: session.userId, agencyId: user.agencyId, name: user.name, email: user.email },
+      { method: "2fa" },
+    );
     return { error: "Invalid 6-digit code. Please enter the current code from your authenticator app." };
   }
+  await resetRateLimit(limitKey);
 
   await prisma.user.update({
     where: { id: session.userId },
@@ -144,11 +134,33 @@ export async function get2FAStatus() {
 }
 
 // ── Self-Service: Set or update own Login PIN (4 to 6 numbers only) ───────────
-export async function setUserLoginPin(pin: string) {
+export async function setUserLoginPin(pin: string, currentPassword: string) {
   const session = await getSession();
   if (!session || !session.userId) return { error: "Unauthorized" };
 
-  const cleanPin = pin.trim();
+  // The PIN is a login credential: re-check the password so a hijacked session cannot
+  // plant a PIN of its own and keep signing in after the session expires.
+  if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 200) {
+    return { error: "Enter your account password to confirm." };
+  }
+  const limitKey = `pin-set:${session.userId}`;
+  if (!(await checkRateLimit(limitKey, 5, CODE_WINDOW_MS))) return { error: TOO_MANY };
+  const owner = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { password: true, agencyId: true, name: true, email: true },
+  });
+  if (!owner || !(await bcrypt.compare(currentPassword, owner.password))) {
+    if (owner) {
+      await recordLoginFailure(
+        { id: session.userId, agencyId: owner.agencyId, name: owner.name, email: owner.email },
+        { method: "password" },
+      );
+    }
+    return { error: "Incorrect password." };
+  }
+  await resetRateLimit(limitKey);
+
+  const cleanPin = typeof pin === "string" ? pin.trim() : "";
   if (!/^\d{4,6}$/.test(cleanPin)) {
     return { error: "Security PIN must be between 4 and 6 numbers only." };
   }
@@ -158,6 +170,9 @@ export async function setUserLoginPin(pin: string) {
     where: { id: session.userId },
     data: { loginPin: hashed },
   });
+  // A new PIN signs out every other device; this one gets a fresh session.
+  await revokeAllSessions(session.userId);
+  await rollSessionForNext6Hours(session.userId);
 
   revalidatePath("/admin/security");
   return { success: true, message: "Security PIN saved successfully! You can now use it to sign in." };

@@ -1,8 +1,11 @@
-"use server";
+import "server-only";
+
+// Internal helpers (server-only): called by expense/salary/company-payment
+// actions AFTER they authorize the caller. Not public server actions.
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { recalculateAccountBalance } from "./personal-accounts";
+import { recalculateAccountBalance } from "@/lib/server/account-balance";
 
 // Helper to get agency account for an agency (supports preferred specific account)
 async function getAgencyAccount(agencyId: string, preferredAccountId?: string) {
@@ -64,8 +67,9 @@ export async function syncExpenseToPersonalAccount(expenseId: string, preferredA
 
     await recalculateAccountBalance(agencyAccount.id);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to sync expense" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to sync expense" };
   }
 }
 
@@ -84,8 +88,9 @@ export async function removeExpenseSync(expenseId: string) {
       await recalculateAccountBalance(existing.accountId);
     }
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to remove expense sync" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to remove expense sync" };
   }
 }
 
@@ -143,8 +148,9 @@ export async function syncSalaryToPersonalAccount(drawingId: string, preferredAc
 
     await recalculateAccountBalance(agencyAccount.id);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to sync salary" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to sync salary" };
   }
 }
 
@@ -163,8 +169,9 @@ export async function removeSalarySync(drawingId: string) {
       await recalculateAccountBalance(existing.accountId);
     }
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to remove salary sync" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to remove salary sync" };
   }
 }
 
@@ -219,8 +226,9 @@ export async function syncCompanyPaymentToPersonalAccount(paymentId: string, pre
 
     await recalculateAccountBalance(agencyAccount.id);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to sync company payment" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to sync company payment" };
   }
 }
 
@@ -239,7 +247,8 @@ export async function removeCompanyPaymentSync(paymentId: string) {
       await recalculateAccountBalance(existing.accountId);
     }
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to remove company payment sync" };
+  } catch (error) {
+    console.error("[agency-account-sync]", error);
+    return { error: "Failed to remove company payment sync" };
   }
 }

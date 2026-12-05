@@ -29,7 +29,10 @@ export async function POST(req: NextRequest) {
   }
 
   await clearAuthCookies();
-  const res = NextResponse.json({ ok: true });
+  const res = NextResponse.json(
+    { ok: true },
+    { headers: { "Clear-Site-Data": '"cache"' } }
+  );
   res.cookies.delete("at");
   res.cookies.delete("rt");
   res.cookies.delete("last_active_email");

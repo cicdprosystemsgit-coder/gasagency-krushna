@@ -2,10 +2,41 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { DeliveryRequestStatus } from "@/generated/prisma";
-import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
 import { getLocalDayBounds, getUnifiedProductStockMap } from "@/lib/stock-accounting";
+import { lockStock, STOCK_TX_OPTIONS } from "@/lib/server/stock-lock";
+import { firstError, id as idSchema } from "@/lib/validation/common";
+import {
+  DeliveryCountRequestSchema,
+  DeliveryIdsSchema,
+  DeliveryReviewSchema,
+  FulfillDeliveryCountSchema,
+} from "@/lib/validation/delivery-count";
+
+/** Business-rule failure inside a transaction whose message is safe to show. */
+class DeliveryCountError extends Error {}
+
+/**
+ * Replace client-sent product names with catalog names; `null` when any
+ * product does not belong to the agency.
+ */
+async function withCatalogNames<T extends { productId: string }>(
+  agencyId: string,
+  items: T[]
+): Promise<Array<T & { productName: string }> | null> {
+  const ids = [...new Set(items.map((i) => i.productId))];
+  if (ids.length === 0) return [];
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids }, agencyId },
+    select: { id: true, name: true },
+  });
+  if (products.length !== ids.length) return null;
+  const names = new Map(products.map((p) => [p.id, p.name]));
+  return items.map((i) => ({ ...i, productName: names.get(i.productId)! }));
+}
 
 export interface DeliveryCountItemInput {
   productId: string;
@@ -24,7 +55,7 @@ export async function submitDeliveryCountRequest(data: {
   items: DeliveryCountItemInput[];
   notes?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("deliveryCount", "create");
   if (!session || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -33,21 +64,28 @@ export async function submitDeliveryCountRequest(data: {
     return { error: "Only delivery boys, godown keepers, or managers can submit delivery count requests" };
   }
 
-  if (!data.items || data.items.length === 0) {
-    return { error: "Please specify at least one product quantity" };
-  }
+  const parsed = DeliveryCountRequestSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
-  const validItems = data.items.filter((item) => Number(item.requestedQty) > 0);
-  if (validItems.length === 0) {
+  const positive = parsed.data.items.filter((item) => item.requestedQty > 0);
+  if (positive.length === 0) {
     return { error: "Total requested quantity must be greater than 0" };
   }
 
-  const totalRequested = validItems.reduce((sum, item) => sum + Number(item.requestedQty), 0);
-
-  const parsedDate = new Date(data.date || new Date().toISOString());
+  const parsedDate = parsed.data.date;
   const { dayStart, dayEnd } = getLocalDayBounds(parsedDate);
 
   try {
+    // Products must belong to this agency; names come from the catalog.
+    const named = await withCatalogNames(session.agencyId, positive);
+    if (!named) return { error: "One or more products were not found in your agency catalog." };
+    const validItems = named.map((it) => ({
+      productId: it.productId,
+      productName: it.productName,
+      requestedQty: it.requestedQty,
+    }));
+    const totalRequested = validItems.reduce((sum, item) => sum + item.requestedQty, 0);
+
     const existingForDay = await prisma.deliveryCountRequest.findMany({
       where: {
         agencyId: session.agencyId,
@@ -64,10 +102,10 @@ export async function submitDeliveryCountRequest(data: {
       data: {
         date: parsedDate,
         requestedById: session.userId,
-        items: validItems as any,
+        items: validItems,
         totalRequested,
         tripNumber: nextTripNumber,
-        notes: data.notes?.trim() || null,
+        notes: parsed.data.notes,
         status: DeliveryRequestStatus.PENDING,
         agencyId: session.agencyId,
       },
@@ -117,7 +155,7 @@ export async function submitDeliveryCountRequest(data: {
 }
 
 export async function cancelDeliveryCountRequest(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("deliveryCount", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   try {
@@ -134,9 +172,11 @@ export async function cancelDeliveryCountRequest(id: string) {
       return { error: "Request not found or cannot be cancelled" };
     }
 
-    await prisma.deliveryCountRequest.delete({
-      where: { id },
+    // Conditional delete: a request reviewed/fulfilled meanwhile is kept.
+    const removed = await prisma.deliveryCountRequest.deleteMany({
+      where: { id: existing.id, agencyId: session.agencyId, status: DeliveryRequestStatus.PENDING },
     });
+    if (removed.count !== 1) return { error: "Request not found or cannot be cancelled" };
 
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
@@ -156,20 +196,27 @@ export async function reviewDeliveryCountRequest(
   action: "APPROVED" | "REJECTED",
   reviewNote?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("deliveryCount", "update");
   if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  if (action === "REJECTED" && !reviewNote?.trim()) {
+  const review = DeliveryReviewSchema.safeParse({ action, reviewNote });
+  if (!review.success) return { error: firstError(review.error) };
+  action = review.data.action;
+  reviewNote = review.data.reviewNote || undefined;
+  if (action === "REJECTED" && !reviewNote) {
     return { error: "Rejection note is required" };
   }
+  if (!idSchema.safeParse(id).success) return { error: "Delivery count request not found" };
 
   try {
     const existingReq = await prisma.deliveryCountRequest.findFirst({
       where: { id, agencyId: session.agencyId },
       select: {
         id: true,
+        status: true,
+        requestedById: true,
         tripLogId: true,
         isDirectFill: true,
         totalLoaded: true,
@@ -179,6 +226,9 @@ export async function reviewDeliveryCountRequest(
     if (!existingReq) {
       return { error: "Delivery count request not found" };
     }
+    if (existingReq.requestedById === session.userId && session.role !== "ADMIN") {
+      return { error: "You cannot review your own request." };
+    }
 
     const alreadyLoadedOnVehicle =
       !!existingReq.tripLogId || !!existingReq.isDirectFill || (existingReq.totalLoaded ?? 0) > 0;
@@ -187,14 +237,26 @@ export async function reviewDeliveryCountRequest(
         ? DeliveryRequestStatus.FULFILLED
         : (action as DeliveryRequestStatus);
 
-    const updated = await prisma.deliveryCountRequest.update({
-      where: { id },
+    // Workflow: approve only from PENDING; reject from PENDING or APPROVED
+    // (never undo a fulfilled/loaded request). Conditional = no double review.
+    const from: DeliveryRequestStatus[] = action === "APPROVED"
+      ? [DeliveryRequestStatus.PENDING]
+      : [DeliveryRequestStatus.PENDING, DeliveryRequestStatus.APPROVED];
+    const claimed = await prisma.deliveryCountRequest.updateMany({
+      where: { id, agencyId: session.agencyId, status: { in: from } },
       data: {
         status: nextStatus,
         reviewedById: session.userId,
-        reviewNote: reviewNote?.trim() || null,
+        reviewNote: reviewNote || null,
         reviewedAt: new Date(),
       },
+    });
+    if (claimed.count !== 1) {
+      return { error: "This request was already reviewed or fulfilled." };
+    }
+
+    const updated = await prisma.deliveryCountRequest.findUniqueOrThrow({
+      where: { id },
       include: {
         requestedBy: { select: { id: true, name: true, phone: true, role: true } },
         reviewedBy: { select: { id: true, name: true } },
@@ -239,10 +301,18 @@ export async function bulkReviewDeliveryCountRequests(
   action: "APPROVED" | "REJECTED",
   reviewNote?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("deliveryCount", "update");
   if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+
+  const review = DeliveryReviewSchema.safeParse({ action, reviewNote });
+  if (!review.success) return { error: firstError(review.error) };
+  const idsParsed = DeliveryIdsSchema.safeParse(ids);
+  if (!idsParsed.success) return { error: firstError(idsParsed.error) };
+  action = review.data.action;
+  reviewNote = review.data.reviewNote || undefined;
+  ids = idsParsed.data;
 
   try {
     const targets = await prisma.deliveryCountRequest.findMany({
@@ -250,6 +320,8 @@ export async function bulkReviewDeliveryCountRequests(
         id: { in: ids },
         agencyId: session.agencyId,
         status: DeliveryRequestStatus.PENDING,
+        // Nobody bulk-approves their own request (ADMIN excepted).
+        ...(session.role === "ADMIN" ? {} : { requestedById: { not: session.userId } }),
       },
       select: {
         id: true,
@@ -301,7 +373,7 @@ export async function bulkReviewDeliveryCountRequests(
     } else {
       await prisma.deliveryCountRequest.updateMany({
         where: {
-          id: { in: ids },
+          id: { in: targets.map((t) => t.id) },
           agencyId: session.agencyId,
           status: DeliveryRequestStatus.PENDING,
         },
@@ -342,7 +414,7 @@ export async function bulkReviewDeliveryCountRequests(
       )
     );
 
-    return { success: true, count: ids.length };
+    return { success: true, count: targets.length };
   } catch (error) {
     console.error("[bulkReviewDeliveryCountRequests]", error);
     return { error: "Failed to perform bulk review" };
@@ -359,14 +431,21 @@ export async function fulfillDeliveryCountRequest(
     godownNotes?: string;
   }
 ) {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("deliveryCount", "update");
+  if (!session ||
     !["GODOWN_KEEPER", "ADMIN", "MANAGER"].includes(session.role) ||
     !session.agencyId
   ) {
     return { error: "Unauthorized. Godown keeper access required." };
   }
+
+  const parsed = FulfillDeliveryCountSchema.safeParse(data ?? {});
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  if (!idSchema.safeParse(id).success) return { error: "Request not found" };
+  const fuelLitres = parsed.data.fuelLitres ?? null;
+  const fuelAmount = parsed.data.fuelAmount ?? null;
+  const fuelType = parsed.data.fuelType;
+  const godownNotes = parsed.data.godownNotes;
 
   try {
     const existing = await prisma.deliveryCountRequest.findFirst({
@@ -381,37 +460,52 @@ export async function fulfillDeliveryCountRequest(
       return { error: `Request must be PENDING or APPROVED before vehicle loading (Current status: ${existing.status})` };
     }
 
-    const totalLoaded = (data.fulfilledItems || []).reduce(
-      (sum, item) => sum + (Number(item.loadedQty) || 0),
-      0
-    );
+    const fulfilledItems = await withCatalogNames(session.agencyId, parsed.data.fulfilledItems);
+    if (!fulfilledItems) return { error: "One or more products were not found in your agency catalog." };
+    const totalLoaded = fulfilledItems.reduce((sum, item) => sum + item.loadedQty, 0);
 
-    // ── Godown filled stock availability check per product ────────────────────
-    const validFulfillItems = (data.fulfilledItems || []).filter((it) => Number(it.loadedQty) > 0);
-    if (validFulfillItems.length > 0) {
-      const stockMap = await getUnifiedProductStockMap(session.agencyId!);
-
-      for (const item of validFulfillItems) {
-        const requestedQty = Number(item.loadedQty);
-        const available = Math.max(0, stockMap[item.productId]?.godownStock ?? 0);
-        if (requestedQty > available) {
-          return {
-            error: `Insufficient filled godown stock for "${item.productName}". Requested: ${requestedQty}, Available in godown: ${available}. Please ensure godown stock is received from the company before dispatching to delivery vehicles.`,
-          };
-        }
-      }
-    }
-    // ─────────────────────────────────────────────────────────────────────────
-
-    const tripItems = (data.fulfilledItems || []).map((it) => ({
+    const tripItems = fulfilledItems.map((it) => ({
       productId: it.productId,
       productName: it.productName,
-      loaded: Number(it.loadedQty) || 0,
+      loaded: it.loadedQty,
       unsoldReturned: 0,
       emptyReturned: 0,
     }));
 
+    const agencyId = session.agencyId;
     const result = await prisma.$transaction(async (tx) => {
+      // 0. Claim the request first: a second (double-click / concurrent) fulfil
+      //    finds it already FULFILLED and loads nothing.
+      const claimed = await tx.deliveryCountRequest.updateMany({
+        where: {
+          id,
+          agencyId,
+          status: { in: [DeliveryRequestStatus.PENDING, DeliveryRequestStatus.APPROVED] },
+        },
+        data: { status: DeliveryRequestStatus.FULFILLED },
+      });
+      if (claimed.count !== 1) throw new DeliveryCountError("This request was already fulfilled or reviewed.");
+
+      // Godown FILLED stock check (summed per product) under per-product locks.
+      const requested = new Map<string, { qty: number; name: string }>();
+      for (const it of fulfilledItems) {
+        if (it.loadedQty <= 0) continue;
+        const prev = requested.get(it.productId);
+        requested.set(it.productId, { qty: (prev?.qty ?? 0) + it.loadedQty, name: it.productName });
+      }
+      if (requested.size > 0) {
+        await lockStock(tx, agencyId, [...requested.keys()]);
+        const stockMap = await getUnifiedProductStockMap(agencyId, tx);
+        for (const [productId, { qty, name }] of requested) {
+          const available = Math.max(0, stockMap[productId]?.godownStock ?? 0);
+          if (qty > available) {
+            throw new DeliveryCountError(
+              `Insufficient filled godown stock for "${name}". Requested: ${qty}, Available in godown: ${available}. Please ensure godown stock is received from the company before dispatching to delivery vehicles.`
+            );
+          }
+        }
+      }
+
       // 1. Find delivery boy's assigned vehicle
       const vehicle = await tx.deliveryVehicle.findUnique({
         where: { assignedToId: existing.requestedById },
@@ -435,10 +529,10 @@ export async function fulfillDeliveryCountRequest(
               where: { id: existingLinkedTrip.id },
               data: {
                 cylindersLoaded: totalLoaded,
-                items: tripItems as any,
+                items: tripItems,
                 departureTime: existingLinkedTrip.departureTime || new Date(),
                 tripStatus: "OUT_FOR_DELIVERY",
-                notes: data.godownNotes || existingLinkedTrip.notes,
+                notes: godownNotes || existingLinkedTrip.notes,
               },
             });
           } else {
@@ -469,10 +563,10 @@ export async function fulfillDeliveryCountRequest(
               cylindersLoaded: totalLoaded,
               cylindersReturned: 0,
               cylindersDelivered: 0,
-              items: tripItems as any,
+              items: tripItems,
               departureTime: new Date(),
               tripStatus: "OUT_FOR_DELIVERY",
-              notes: data.godownNotes || `Loaded via daily delivery count request (Trip #${resolvedTripNumber})`,
+              notes: godownNotes || `Loaded via daily delivery count request (Trip #${resolvedTripNumber})`,
               recordedById: session.userId,
               agencyId: session.agencyId!,
             },
@@ -490,14 +584,14 @@ export async function fulfillDeliveryCountRequest(
           reviewedById: existing.reviewedById || session.userId,
           reviewedAt: existing.reviewedAt || new Date(),
           reviewNote: existing.reviewNote || (existing.status === DeliveryRequestStatus.PENDING ? "Accepted & dispatched directly at godown" : null),
-          fulfilledItems: (data.fulfilledItems as any) || [],
+          fulfilledItems,
           totalLoaded,
           tripNumber: resolvedTripNumber,
           tripLogId: linkedTripId,
-          fuelLitres: data.fuelLitres != null && !isNaN(Number(data.fuelLitres)) ? Number(data.fuelLitres) : null,
-          fuelAmount: data.fuelAmount != null && !isNaN(Number(data.fuelAmount)) ? Number(data.fuelAmount) : null,
-          fuelType: data.fuelType?.trim() || null,
-          godownNotes: data.godownNotes?.trim() || null,
+          fuelLitres,
+          fuelAmount,
+          fuelType,
+          godownNotes,
           fulfilledAt: new Date(),
         },
         include: {
@@ -507,7 +601,7 @@ export async function fulfillDeliveryCountRequest(
       });
 
       // 3. Synchronize with Old Flow: Automatically record Fuel Expense if fuelAmount > 0
-      if (data.fuelAmount && Number(data.fuelAmount) > 0) {
+      if (fuelAmount && fuelAmount > 0) {
         const fuelCategory = await tx.expenseCategory.findFirst({
           where: { agencyId: session.agencyId!, name: { equals: "Fuel", mode: "insensitive" } },
         });
@@ -515,10 +609,10 @@ export async function fulfillDeliveryCountRequest(
         await tx.expense.create({
           data: {
             date: existing.date,
-            amount: Number(data.fuelAmount),
+            amount: fuelAmount,
             category: fuelCategory?.name || "Fuel",
             categoryId: fuelCategory?.id || null,
-            description: `Vehicle Fuel (${data.fuelType || "Petrol"} ${data.fuelLitres || 0}L) - ${
+            description: `Vehicle Fuel (${fuelType || "Petrol"} ${fuelLitres || 0}L) - ${
               vehicle ? `${vehicle.vehicleNo} (${vehicle.vehicleName})` : "Delivery Vehicle"
             } [${updated.requestedBy.name}]`,
             addedById: session.userId,
@@ -528,7 +622,7 @@ export async function fulfillDeliveryCountRequest(
       }
 
       return updated;
-    });
+    }, STOCK_TX_OPTIONS);
 
     // Revalidate all pages across BOTH old and new flows
     revalidatePath("/godown-keeper/delivery-requests");
@@ -562,6 +656,7 @@ export async function fulfillDeliveryCountRequest(
     return { success: true, request: result };
   } catch (error) {
     console.error("[fulfillDeliveryCountRequest]", error);
+    if (error instanceof DeliveryCountError) return { error: error.message };
     return { error: "Failed to fulfill vehicle loading request" };
   }
 }

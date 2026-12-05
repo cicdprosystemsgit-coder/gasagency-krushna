@@ -1,6 +1,7 @@
 import { inngest } from "./client";
 import { prisma } from "@/lib/prisma";
 import { executeFullBackup } from "@/lib/backup-orchestrator";
+import { runDailySecurityDigest } from "@/lib/server/security-alerts";
 
 // ── Job 1: Daily Stock Snapshot ───────────────────────────────────────────────
 export const dailyStockSnapshot = inngest.createFunction(
@@ -442,6 +443,14 @@ export const deliveryPhotoBackupJob = inngest.createFunction(
   }
 );
 
+// ── Job 9: Daily Security Digest & Backup Freshness Alert (8:00 AM IST) ───────
+export const dailySecurityDigest = inngest.createFunction(
+  { id: "daily-security-digest", triggers: [{ cron: "30 2 * * *" }] },
+  async ({ step }: { step: any }) => {
+    return step.run("dispatch-daily-security-digest", () => runDailySecurityDigest());
+  }
+);
+
 export const functions = [
   dailyStockSnapshot,
   documentExpiryReminder,
@@ -451,4 +460,5 @@ export const functions = [
   bulkSalarySlipDispatch,
   dailyAttendanceAlert,
   deliveryPhotoBackupJob, // Job 8 — S3 photo backup
+  dailySecurityDigest,    // Job 9 — Security AuditLog daily digest & backup freshness check
 ];

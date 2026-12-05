@@ -1,71 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, rollSessionForNext6Hours, getRoleDashboard } from "@/lib/auth";
+import { getSession, rollSessionForNext6Hours, getRoleDashboard, shouldRollSession } from "@/lib/auth";
+import { authorizeFromSession } from "@/lib/server/guard";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET/POST /api/auth/auto-login
+ * POST /api/auth/auto-login
  *
- * Dedicated endpoint for browser and mobile app clients:
- * If a user used the same email within the last 6 hours:
- * 1. Confirms the active session and grants direct access.
- * 2. Continuously rolls/refreshes the token and cookies for the NEXT 6 hours.
+ * Confirms an active session (cookie-authenticated), validates against the
+ * httpOnly `last_active_email` cookie on the server (V44), rolls cookies only
+ * when the access token is past half-life, and never exposes tokens in JSON (V30).
  */
-export async function GET(req: NextRequest) {
-  return handleAutoLogin(req);
-}
-
 export async function POST(req: NextRequest) {
-  return handleAutoLogin(req);
-}
-
-async function handleAutoLogin(req: NextRequest) {
   const session = await getSession();
-
-  let requestedEmail = req.nextUrl.searchParams.get("email")?.toLowerCase().trim();
-
-  if (!requestedEmail && req.method === "POST") {
-    try {
-      const body = await req.json();
-      requestedEmail = body.email?.toLowerCase().trim();
-    } catch {
-      // Body parsing optional
-    }
-  }
-
-  // If there's an active session
-  if (session && session.userId) {
-    // If a specific email was provided, verify it matches the active session
-    if (requestedEmail && session.email.toLowerCase() !== requestedEmail) {
-      return NextResponse.json({
-        canAutoLogin: false,
-        directLogin: false,
-        reason: "email_mismatch",
-      });
-    }
-
-    // Refresh token and cookies for the next 6 hours (2nd time, 3rd time, so on)
-    const rolled = await rollSessionForNext6Hours(session.userId);
-
-    const dashboard = getRoleDashboard(session.role);
-
+  const auth = await authorizeFromSession(session, { allowSystemAdmin: true });
+  if (!session || !auth.ok) {
     return NextResponse.json({
-      canAutoLogin: true,
-      directLogin: true,
-      email: session.email,
-      name: session.name,
-      role: session.role,
-      dashboard,
-      token: rolled?.accessToken,
-      expiresInSeconds: 6 * 60 * 60, // 6 hours
+      canAutoLogin: false,
+      directLogin: false,
+      reason: "no_active_session_within_6h",
     });
   }
 
-  // No active session within 6 hours
+  // Server reads the httpOnly last_active_email cookie (never from query params)
+  const cookieEmail = req.cookies.get("last_active_email")?.value?.toLowerCase().trim();
+  if (cookieEmail && auth.ctx.email.toLowerCase() !== cookieEmail) {
+    return NextResponse.json({
+      canAutoLogin: false,
+      directLogin: false,
+      reason: "email_mismatch",
+    });
+  }
+
+  // Roll only past half of the access token's own lifetime (V29 / M2)
+  if (shouldRollSession(session)) {
+    await rollSessionForNext6Hours(auth.ctx.userId, {
+      currentRefreshToken: req.cookies.get("rt")?.value,
+    });
+  }
+
+  const dashboard = getRoleDashboard(auth.ctx.role);
+
   return NextResponse.json({
-    canAutoLogin: false,
-    directLogin: false,
-    reason: "no_active_session_within_6h",
+    canAutoLogin: true,
+    directLogin: true,
+    email: auth.ctx.email,
+    name: auth.ctx.name,
+    role: auth.ctx.role,
+    dashboard,
+    expiresInSeconds: 6 * 60 * 60,
   });
 }
-

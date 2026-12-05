@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiAuth, requireScope } from "../_middleware";
 import { prisma } from "@/lib/prisma";
+import { z } from "zod";
 
 // GET /api/v1/deliveries — delivery records (list or single by id)
 export async function GET(req: NextRequest) {
@@ -123,57 +124,75 @@ export async function GET(req: NextRequest) {
 }
 
 // PATCH /api/v1/deliveries — update delivery record (status, GPS, photos, payment)
+const money = z.coerce.number().finite().min(0).max(10_000_000);
+const count = z.coerce.number().int().min(0).max(10_000);
+const httpsUrl = z.string().trim().max(2000).url().refine((u) => u.startsWith("https://"), "Must be an https URL").nullable();
+
+const DeliveryPatchSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64),
+    status: z.string().trim().regex(/^[A-Z_]{2,30}$/, "Invalid status").optional(),
+    deliveredQty: count.optional(),
+    returnedQty: count.optional(),
+    pendingQty: count.optional(),
+    cashCollected: money.optional(),
+    paymentMode: z.enum(["CASH", "CREDIT", "PARTIAL", "ONLINE", "PhonePe", "GPay", "Paytm", "Paybook", "Others"]).optional(),
+    creditAmount: money.optional(),
+    notes: z.string().max(1000).nullable().optional(),
+    deliveryLat: z.coerce.number().min(-90).max(90).optional(),
+    deliveryLng: z.coerce.number().min(-180).max(180).optional(),
+    deliveryAccuracy: z.coerce.number().min(0).max(100_000).optional(),
+    paymentReceiptUrl: httpsUrl.optional(),
+    customerCardUrl: httpsUrl.optional(),
+    additionalImageUrl: httpsUrl.optional(),
+  })
+  .strict();
+
 export async function PATCH(req: NextRequest) {
-  return withApiAuth(req, async (agencyId, scopes) => {
+  return withApiAuth(req, async (agencyId, scopes, _userId, caller) => {
     if (!requireScope(scopes, "deliveries:write")) {
       return NextResponse.json({ error: "Insufficient scope: deliveries:write required" }, { status: 403 });
     }
 
-    const body = await req.json();
-    const {
-      id,
-      status,
-      deliveredQty,
-      returnedQty,
-      pendingQty,
-      cashCollected,
-      paymentMode,
-      creditAmount,
-      notes,
-      deliveryLat,
-      deliveryLng,
-      deliveryAccuracy,
-      paymentReceiptUrl,
-      customerCardUrl,
-      additionalImageUrl,
-    } = body ?? {};
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
 
-    if (!id) {
-      return NextResponse.json({ error: "Delivery id is required" }, { status: 400 });
+    const parsed = DeliveryPatchSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
+        { status: 400 }
+      );
+    }
+    const { id, ...fields } = parsed.data;
+
+    // Ownership: delivery boys may only update their own delivery records.
+    const existing = await prisma.deliveryRecord.findFirst({
+      where: {
+        id,
+        agencyId,
+        ...(caller?.kind === "user" && caller.role === "DELIVERY_BOY" ? { deliveredById: caller.userId } : {}),
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Delivery not found" }, { status: 404 });
     }
 
     const updateData: Record<string, unknown> = {};
-    if (status !== undefined) updateData.status = status;
-    if (deliveredQty !== undefined) updateData.deliveredQty = Number(deliveredQty);
-    if (returnedQty !== undefined) updateData.returnedQty = Number(returnedQty);
-    if (pendingQty !== undefined) updateData.pendingQty = Number(pendingQty);
-    if (cashCollected !== undefined) updateData.cashCollected = Number(cashCollected);
-    if (paymentMode !== undefined) updateData.paymentMode = paymentMode;
-    if (creditAmount !== undefined) updateData.creditAmount = Number(creditAmount);
-    if (notes !== undefined) updateData.notes = notes;
-    if (deliveryLat !== undefined) updateData.deliveryLat = Number(deliveryLat);
-    if (deliveryLng !== undefined) updateData.deliveryLng = Number(deliveryLng);
-    if (deliveryAccuracy !== undefined) updateData.deliveryAccuracy = Number(deliveryAccuracy);
-    if (paymentReceiptUrl !== undefined) updateData.paymentReceiptUrl = paymentReceiptUrl;
-    if (customerCardUrl !== undefined) updateData.customerCardUrl = customerCardUrl;
-    if (additionalImageUrl !== undefined) updateData.additionalImageUrl = additionalImageUrl;
-
-    if (paymentReceiptUrl || customerCardUrl || additionalImageUrl) {
+    for (const [k, v] of Object.entries(fields)) {
+      if (v !== undefined) updateData[k] = v;
+    }
+    if (fields.paymentReceiptUrl || fields.customerCardUrl || fields.additionalImageUrl) {
       updateData.photosCapturedAt = new Date();
     }
 
     const updated = await prisma.deliveryRecord.update({
-      where: { id, agencyId },
+      where: { id: existing.id, agencyId },
       data: updateData,
     });
 

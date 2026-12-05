@@ -1,5 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
+
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
@@ -29,6 +34,21 @@ export async function submitDemoRequest(
   const parsed = DemoSchema.safeParse(raw);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const ip = getClientIp(await headers());
+
+  // Public form — throttle spam (5 requests / 15 min / IP) + Turnstile check.
+  if (!await checkRateLimit(`demo:${ip}`, 5, 15 * 60_000)) {
+    return { error: "Too many requests. Please try again later." };
+  }
+
+  const turnstileResult = await verifyTurnstileToken(
+    formData.get("cf-turnstile-response") as string | null,
+    ip
+  );
+  if (!turnstileResult.ok) {
+    return { error: turnstileResult.error ?? "CAPTCHA verification failed." };
   }
 
   try {

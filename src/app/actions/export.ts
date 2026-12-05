@@ -1,6 +1,21 @@
 "use server";
 
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
+import { generatePortalToken } from "@/lib/server/crypto-utils";
+import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
+import { decryptField } from "@/lib/encryption";
+
+function auditExport(session: { userId: string; agencyId?: string | null }, format: string, type: string, filters: { from?: string; to?: string } | undefined) {
+  const range = { from: String(filters?.from ?? "").slice(0, 30), to: String(filters?.to ?? "").slice(0, 30) };
+  void writeAuditLog({
+    userId: session.userId,
+    agencyId: session.agencyId ?? null,
+    action: AUDIT_ACTIONS.DATA_EXPORT,
+    entityType: "Export",
+    after: { format, type: String(type).slice(0, 60), range },
+  });
+}
 import { prisma } from "@/lib/prisma";
 import ExcelJS from "exceljs";
 import { CustomerType } from "@/generated/prisma";
@@ -52,10 +67,11 @@ export async function getExportExcelSpec(
   type: ExportType,
   filters: { from?: string; to?: string } = {}
 ): Promise<{ filename: string; agencyName: string; agencySubtitle: string; sheets: ExcelSheetSpec[] } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("export", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  auditExport(session, "excel", type, filters);
 
   const agencyId = session.agencyId;
   const agencyMeta = await getAgencyHeader(agencyId);
@@ -124,7 +140,7 @@ export async function getExportExcelSpec(
           phone: u.phone ?? "",
           email: u.email,
           bank: u.bankName ?? "",
-          ifsc: u.ifscCode ?? "",
+          ifsc: decryptField(u.ifscCode) ?? "",
           joined: u.createdAt.toLocaleDateString("en-IN"),
         })),
       });
@@ -413,7 +429,7 @@ export async function exportToExcel(
 export async function importCustomersFromExcel(
   base64: string
 ): Promise<{ imported: number; errors: string[] } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("export", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -449,7 +465,7 @@ export async function importCustomersFromExcel(
 
     try {
       await prisma.customer.create({
-        data: { agencyId, name, phone: phone || "", type: type as CustomerType, address: address || undefined, isActive: true },
+        data: { agencyId, name, phone: phone || "", type: type as CustomerType, address: address || undefined, portalToken: generatePortalToken(), isActive: true },
       });
       imported++;
     } catch {
@@ -465,10 +481,11 @@ export async function exportToPDF(
   type: PdfExportType,
   filters: { from?: string; to?: string } = {}
 ): Promise<{ base64: string; filename: string } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("export", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  auditExport(session, "pdf", type, filters);
 
   const agencyId = session.agencyId;
   const agencyMeta = await getAgencyHeader(agencyId);
@@ -672,7 +689,7 @@ export async function exportToPDF(
 export async function importOpeningStockFromExcel(
   base64: string
 ): Promise<{ imported: number; errors: string[] } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("export", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) {
     return { error: "Unauthorized" };
   }

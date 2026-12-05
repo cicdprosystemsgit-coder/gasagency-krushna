@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { isPlantMirrorMovement, isStartingBatch, parseGodownRecordItems } from "@/lib/stock-accounting";
 
 export interface ProductStockHistoryEvent {
@@ -35,7 +36,7 @@ export async function getProductStockMovementHistory(
   };
   error?: string;
 }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "read");
   if (!session || !session.agencyId) {
     return { error: "Unauthorized" };
   }

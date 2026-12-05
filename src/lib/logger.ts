@@ -23,6 +23,45 @@ if (!fs.existsSync(LOG_DIR)) {
   fs.mkdirSync(LOG_DIR, { recursive: true });
 }
 
+// ── Redaction ────────────────────────────────────────────────────────────────
+// Secrets must never reach log files: values of sensitive-looking keys are masked at any
+// depth, and bearer tokens / JWTs / API keys are masked inside free text.
+const SENSITIVE_KEY = /pass(word)?|pin$|^pin|otp|secret|token|authorization|cookie|api[-_]?key|backup[-_]?code|private[-_]?key|signature/i;
+const TEXT_PATTERNS: [RegExp, string][] = [
+  [/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],
+  [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]"],
+  [/gak_[A-Za-z0-9_-]{8,}/g, "gak_[REDACTED]"],
+];
+
+function redactText(text: string): string {
+  let out = text;
+  for (const [re, rep] of TEXT_PATTERNS) out = out.replace(re, rep);
+  return out;
+}
+
+export function redact(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return redactText(value);
+  if (value === null || typeof value !== "object" || depth > 6) return value;
+  if (value instanceof Error) {
+    return { name: value.name, message: redactText(value.message), stack: value.stack && redactText(value.stack) };
+  }
+  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = SENSITIVE_KEY.test(k) && v != null && v !== "" ? "[REDACTED]" : redact(v, depth + 1);
+  }
+  return out;
+}
+
+const redactFormat = winston.format((info) => {
+  for (const key of Object.keys(info)) {
+    if (key === "level" || key === "timestamp") continue;
+    const v = info[key];
+    info[key] = SENSITIVE_KEY.test(key) && v != null && v !== "" ? "[REDACTED]" : redact(v);
+  }
+  return info;
+});
+
 // ── Formats ──────────────────────────────────────────────────────────────────
 const jsonFormat = winston.format.combine(
   winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss.SSS" }),
@@ -66,6 +105,7 @@ rotatingTransport.on("new", (newFilename) => {
 
 // ── Logger instance ──────────────────────────────────────────────────────────
 export const logger = winston.createLogger({
+  format: redactFormat(),
   level: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === "production" ? "info" : "debug"),
   transports: [
     rotatingTransport,

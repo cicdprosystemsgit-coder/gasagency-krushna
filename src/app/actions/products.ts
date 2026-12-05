@@ -2,8 +2,11 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { type Product, type Prisma } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { formDataToObject, firstError, id as idSchema } from "@/lib/validation/common";
+import { ProductSchema, SortOrderSchema, StartingStockSchema } from "@/lib/validation/products";
 
 export type HistoryValue = string | number | boolean | null;
 export interface HistoryDiff {
@@ -14,25 +17,12 @@ export interface HistoryDiff {
 }
 
 export async function createProduct(formData: FormData): Promise<{ product?: Product; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
-  const name = (formData.get("name") as string)?.trim();
-  if (!name) return { error: "Product name is required" };
-
-  const isCylinder = formData.get("isCylinder") === "true";
-  const hsnCode = (formData.get("hsnCode") as string)?.trim() || null;
-  const rawGst = formData.get("gstRate");
-  const gstRate = rawGst !== null && rawGst !== "" ? Math.max(0, Number(rawGst)) : 5;
-
-  const unitCostVal = Number(formData.get("unitCost")) || 0;
-  const saleRateVal = Number(formData.get("saleRate")) || 0;
-  const rawMargin = formData.get("margin");
-  const computedMargin = Math.round((saleRateVal - unitCostVal) * 100) / 100;
-  const marginVal =
-    rawMargin !== null && rawMargin !== "" && Number(rawMargin) !== 0
-      ? Number(rawMargin)
-      : computedMargin;
+  const parsed = ProductSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const { name, isCylinder, hsnCode, gstRate, unitCost: unitCostVal, saleRate: saleRateVal, margin: marginVal } = parsed.data;
 
   const product = await prisma.product.create({
     data: {
@@ -50,28 +40,16 @@ export async function createProduct(formData: FormData): Promise<{ product?: Pro
 }
 
 export async function updateProduct(formData: FormData): Promise<{ product?: Product; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
-  const id = formData.get("id") as string;
-  if (!id) return { error: "Product ID is required" };
+  const idParsed = idSchema.safeParse(formData.get("id") ?? "");
+  if (!idParsed.success) return { error: "Product ID is required" };
+  const id = idParsed.data;
 
-  const name = (formData.get("name") as string)?.trim();
-  if (!name) return { error: "Product name is required" };
-
-  const isCylinder = formData.get("isCylinder") === "true";
-  const hsnCode = (formData.get("hsnCode") as string)?.trim() || null;
-  const rawGst = formData.get("gstRate");
-  const gstRate = rawGst !== null && rawGst !== "" ? Math.max(0, Number(rawGst)) : 5;
-  const unitCost = Number(formData.get("unitCost")) || 0;
-  const saleRate = Number(formData.get("saleRate")) || 0;
-  const rawMargin = formData.get("margin");
-  const computedMargin = Math.round((saleRate - unitCost) * 100) / 100;
-  const margin =
-    rawMargin !== null && rawMargin !== "" && Number(rawMargin) !== 0
-      ? Number(rawMargin)
-      : computedMargin;
-  const changeNote = (formData.get("changeNote") as string)?.trim() || null;
+  const parsed = ProductSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const { name, isCylinder, hsnCode, gstRate, unitCost, saleRate, margin, changeNote } = parsed.data;
 
   try {
     const current = await prisma.product.findUnique({
@@ -164,12 +142,12 @@ export async function updateProduct(formData: FormData): Promise<{ product?: Pro
     return { product };
   } catch (err: any) {
     console.error("updateProduct error:", err);
-    return { error: err?.message || "Failed to update product." };
+    return { error: "Failed to update product." };
   }
 }
 
 export async function deleteProducts(formData: FormData): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false, error: "Unauthorized" };
 
   const ids = formData.getAll("ids") as string[];
@@ -205,28 +183,24 @@ export async function deleteProducts(formData: FormData): Promise<{ success: boo
     return { success: true };
   } catch (err: any) {
     console.error("deleteProducts error:", err);
-    return { success: false, error: err?.message || "An unexpected error occurred while deleting the product." };
+    return { success: false, error: "An unexpected error occurred while deleting the product." };
   }
 }
 
 export async function recoverProduct(formData: FormData): Promise<{ product?: Product; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
-  const id = formData.get("id") as string;
-  if (!id) return { error: "Product ID is required" };
+  const idParsed = idSchema.safeParse(formData.get("id") ?? "");
+  if (!idParsed.success) return { error: "Product ID is required" };
+  const id = idParsed.data;
 
-  const rawName = (formData.get("name") as string)?.trim();
-  if (!rawName) return { error: "Product name is required" };
-
+  const parsed = ProductSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const { isCylinder, hsnCode, gstRate, unitCost, saleRate, margin } = parsed.data;
   // Strip any "(Deleted)" suffix so product name is clean upon recovery
-  const name = rawName.replace(/\s*\(Deleted\)$/i, "").trim();
-  const isCylinder = formData.get("isCylinder") === "true";
-  const hsnCode = (formData.get("hsnCode") as string)?.trim() || null;
-  const gstRate = Number(formData.get("gstRate")) || 5;
-  const unitCost = Number(formData.get("unitCost")) || 0;
-  const saleRate = Number(formData.get("saleRate")) || 0;
-  const margin = Number(formData.get("margin")) || Math.max(0, saleRate - unitCost);
+  const name = parsed.data.name.replace(/\s*\(Deleted\)$/i, "").trim();
+  if (!name) return { error: "Product name is required" };
 
   try {
     const existing = await prisma.product.findUnique({
@@ -296,12 +270,12 @@ export async function recoverProduct(formData: FormData): Promise<{ product?: Pr
     return { product };
   } catch (err: any) {
     console.error("recoverProduct error:", err);
-    return { error: err?.message || "Failed to recover product." };
+    return { error: "Failed to recover product." };
   }
 }
 
 export async function getProductUpdateHistory(productId: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized", history: [] };
   if (!productId) return { error: "Product ID is required", history: [] };
 
@@ -362,13 +336,15 @@ export async function getProductUpdateHistory(productId: string) {
     };
   } catch (err: any) {
     console.error("getProductUpdateHistory error:", err);
-    return { error: err?.message || "Failed to load update history", history: [] };
+    return { error: "Failed to load update history", history: [] };
   }
 }
 
 export async function getProductLinkedHistory(productId: string) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized", records: [], totalCount: 0 };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["inventory", "read"] });
+  if (!auth.ok) return { error: auth.error, records: [], totalCount: 0 };
+  const session = toSession(auth.ctx);
   if (!productId) return { error: "Product ID is required", records: [], totalCount: 0 };
 
   try {
@@ -475,7 +451,7 @@ export async function getProductLinkedHistory(productId: string) {
     };
   } catch (err: any) {
     console.error("getProductLinkedHistory error:", err);
-    return { error: err?.message || "Failed to fetch linked history", records: [], totalCount: 0 };
+    return { error: "Failed to fetch linked history", records: [], totalCount: 0 };
   }
 }
 
@@ -515,7 +491,7 @@ export async function unlinkProductRecord(
   type: "delivery" | "godown" | "commercial" | "stock" | "office" | "payment",
   id: string
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
@@ -580,14 +556,14 @@ export async function unlinkProductRecord(
     return { success: true };
   } catch (err: any) {
     console.error("unlinkProductRecord error:", err);
-    return { success: false, error: err?.message || "Failed to unlink record" };
+    return { success: false, error: "Failed to unlink record" };
   }
 }
 
 export async function unlinkAllProductRecords(
   productId: string
 ): Promise<{ success: boolean; unlinkedCount?: number; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
@@ -633,12 +609,12 @@ export async function unlinkAllProductRecords(
     return { success: true, unlinkedCount: total };
   } catch (err: any) {
     console.error("unlinkAllProductRecords error:", err);
-    return { success: false, error: err?.message || "Failed to unlink records" };
+    return { success: false, error: "Failed to unlink records" };
   }
 }
 
 export async function permanentDeleteProduct(id: string): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false, error: "Unauthorized" };
   if (!id) return { success: false, error: "Product ID is required" };
 
@@ -706,19 +682,22 @@ export async function permanentDeleteProduct(id: string): Promise<{ success: boo
       };
     }
 
-    return { success: false, error: err?.message || "Failed to permanently delete product." };
+    return { success: false, error: "Failed to permanently delete product." };
   }
 }
 
 export async function updateProductsSortOrder(
   orderedIds: string[]
 ): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
   const agencyId = session.agencyId;
-  if (!orderedIds || orderedIds.length === 0) return { success: true };
+  const parsedIds = SortOrderSchema.safeParse(orderedIds);
+  if (!parsedIds.success) return { success: false, error: firstError(parsedIds.error) };
+  orderedIds = parsedIds.data;
+  if (orderedIds.length === 0) return { success: true };
 
   try {
     await prisma.$transaction(
@@ -733,7 +712,7 @@ export async function updateProductsSortOrder(
     return { success: true };
   } catch (err: any) {
     console.error("updateProductsSortOrder error:", err);
-    return { success: false, error: err?.message || "Failed to update sequence order" };
+    return { success: false, error: "Failed to update sequence order" };
   }
 }
 
@@ -742,33 +721,25 @@ export async function setInitialStartingStock(formData: FormData): Promise<{
   error?: string;
   count?: number;
 }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("inventory", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }
 
   const agencyId = session.agencyId;
-  const itemsJson = formData.get("items") as string;
-  const targetDateStr = formData.get("date") as string;
-  const notes = ((formData.get("notes") as string) || "Initial starting stock setup").trim();
-
-  let items: Array<{
-    productId: string;
-    filledQty?: number;
-    emptyQty?: number;
-  }> = [];
-
+  let rawItems: unknown;
   try {
-    items = JSON.parse(itemsJson || "[]");
+    rawItems = JSON.parse(String(formData.get("items") ?? "[]"));
   } catch {
     return { success: false, error: "Invalid starting stock payload" };
   }
-
-  if (!Array.isArray(items) || items.length === 0) {
-    return { success: false, error: "No products selected for starting stock setup" };
-  }
-
-  const date = targetDateStr ? new Date(targetDateStr) : new Date();
+  const parsed = StartingStockSchema.safeParse({
+    items: rawItems,
+    date: formData.get("date") ?? "",
+    notes: formData.get("notes") ?? "",
+  });
+  if (!parsed.success) return { success: false, error: firstError(parsed.error) };
+  const { items, date, notes } = parsed.data;
 
   // Find products to verify ownership and cylinder status
   const productIds = items.map((i) => i.productId).filter(Boolean);
@@ -784,9 +755,9 @@ export async function setInitialStartingStock(formData: FormData): Promise<{
     const prod = validMap.get(item.productId);
     if (!prod) continue;
 
-    const filledQty = Math.max(0, Math.round(Number(item.filledQty) || 0));
+    const filledQty = item.filledQty;
     // Only cylinder products can have empty cylinder starting stock
-    const emptyQty = prod.isCylinder ? Math.max(0, Math.round(Number(item.emptyQty) || 0)) : 0;
+    const emptyQty = prod.isCylinder ? item.emptyQty : 0;
 
     if (filledQty === 0 && emptyQty === 0) continue;
 

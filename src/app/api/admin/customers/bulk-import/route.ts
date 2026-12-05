@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimiter";
 import { prisma } from "@/lib/prisma";
-import { checkPermission } from "@/lib/rbac";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
+import { generatePortalToken } from "@/lib/server/crypto-utils";
 import ExcelJS from "exceljs";
 import { revalidatePath } from "next/cache";
 import os from "os";
@@ -11,6 +12,9 @@ import path from "path";
 export const maxDuration = 300; // 5 minutes for processing 32,000+ records
 export const dynamic = "force-dynamic";
 
+const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+const MAX_CHUNKS = 500;
+
 function cleanHeader(val: unknown): string {
   if (!val) return "";
   return String(val)
@@ -19,22 +23,12 @@ function cleanHeader(val: unknown): string {
     .replace(/[^a-z0-9]/g, ""); // "Customer Type" -> "customertype", "Area / Route" -> "arearoute"
 }
 
-export async function POST(req: NextRequest) {
+// customers:create is checked by withRouteAuth (fresh DB role + Access Management overrides).
+export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
   try {
-    const session = await getSession();
-    if (!session || !session.agencyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const isAllowed =
-      ["ADMIN", "MANAGER"].includes(session.role) ||
-      (await checkPermission(session.userId, "customers", "create"));
-
-    if (!isAllowed) {
-      return NextResponse.json(
-        { error: "Access Denied: You do not have permission to import customers." },
-        { status: 403 }
-      );
+    const session = toSession(ctx);
+    if (!await checkRateLimit(`bulk-import:${session.userId}`, 300, 10 * 60_000)) {
+      return NextResponse.json({ error: "Too many uploads. Please wait a few minutes." }, { status: 429 });
     }
 
     const formData = await req.formData();
@@ -50,20 +44,36 @@ export async function POST(req: NextRequest) {
 
     // ── Chunked Upload Handling (Bypasses any Nginx/Cloudflare 1MB/10MB limits) ──
     if (chunk) {
-      const uploadId = (formData.get("uploadId") as string) || "default";
-      const chunkIndex = parseInt((formData.get("chunkIndex") as string) || "0", 10);
-      const totalChunks = parseInt((formData.get("totalChunks") as string) || "1", 10);
-      fileName = (formData.get("fileName") as string) || "import.xlsx";
+      const uploadId = String(formData.get("uploadId") || "default");
+      const chunkIndex = parseInt(String(formData.get("chunkIndex") || "0"), 10);
+      const totalChunks = parseInt(String(formData.get("totalChunks") || "1"), 10);
+      fileName = String(formData.get("fileName") || "import.xlsx").slice(0, 200);
+
+      if (
+        !Number.isInteger(chunkIndex) || !Number.isInteger(totalChunks) ||
+        totalChunks < 1 || totalChunks > MAX_CHUNKS || chunkIndex < 0 || chunkIndex >= totalChunks
+      ) {
+        return NextResponse.json({ error: "Invalid upload chunk." }, { status: 400 });
+      }
 
       const chunkBuffer = Buffer.from(await chunk.arrayBuffer());
       const tempDir = os.tmpdir();
-      const safeUploadId = uploadId.replace(/[^a-zA-Z0-9_-]/g, "");
+      const safeUploadId = uploadId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const safeAgencyId = session.agencyId.replace(/[^a-zA-Z0-9_-]/g, "");
       const tempFilePath = path.join(tempDir, `gasagency_upload_${safeAgencyId}_${safeUploadId}.part`);
 
       if (chunkIndex === 0) {
         await fs.promises.writeFile(tempFilePath, chunkBuffer);
       } else {
+        // Cap the assembled file so repeated chunks cannot fill the server's disk.
+        const current = await fs.promises.stat(tempFilePath).then((s) => s.size).catch(() => -1);
+        if (current < 0) {
+          return NextResponse.json({ error: "Upload session expired. Please upload the file again." }, { status: 400 });
+        }
+        if (current + chunkBuffer.length > MAX_IMPORT_BYTES) {
+          await fs.promises.unlink(tempFilePath).catch(() => {});
+          return NextResponse.json({ error: "File is too large to import (max 50 MB)." }, { status: 413 });
+        }
         await fs.promises.appendFile(tempFilePath, chunkBuffer);
       }
 
@@ -86,6 +96,9 @@ export async function POST(req: NextRequest) {
       }
     } else {
       const file = directFile!;
+      if (file.size > MAX_IMPORT_BYTES) {
+        return NextResponse.json({ error: "File is too large to import (max 50 MB)." }, { status: 413 });
+      }
       fileName = file.name;
       const arrayBuffer = await file.arrayBuffer();
       buffer = Buffer.from(arrayBuffer);
@@ -272,6 +285,7 @@ export async function POST(req: NextRequest) {
       areaRoute: string | null;
       type: "DOMESTIC" | "COMMERCIAL";
       customerCode: string;
+      portalToken: string;
       email: string | null;
       gstNumber: string | null;
       businessType: string | null;
@@ -302,13 +316,13 @@ export async function POST(req: NextRequest) {
 
       let consumerNo = getVal(colMap.consumerNo);
       let name = getVal(colMap.name);
-      let address = getVal(colMap.address);
-      let areaRoute = getVal(colMap.area);
+      const address = getVal(colMap.address);
+      const areaRoute = getVal(colMap.area);
       let rawType = getVal(colMap.type).toUpperCase();
-      let phone = getVal(colMap.phone);
-      let email = getVal(colMap.email);
+      const phone = getVal(colMap.phone);
+      const email = getVal(colMap.email);
       let gst = getVal(colMap.gst);
-      let businessType = getVal(colMap.businessType);
+      const businessType = getVal(colMap.businessType);
       const contactPerson = getVal(colMap.contactPerson);
 
       // Skip header text if rowIdx === 1 and not caught earlier
@@ -366,6 +380,7 @@ export async function POST(req: NextRequest) {
         areaRoute: areaRoute || null,
         type,
         customerCode: consumerNo,
+        portalToken: generatePortalToken(),
         email: email || null,
         gstNumber: gst || null,
         businessType: businessType || (isCommercial ? "Commercial" : null),
@@ -474,4 +489,4 @@ export async function POST(req: NextRequest) {
     const message = error instanceof Error ? error.message : "Failed to parse and import file.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
+}, { permission: ["customers", "create"] });

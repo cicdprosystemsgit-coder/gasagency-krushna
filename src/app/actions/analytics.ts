@@ -2,12 +2,13 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { computeProfitSummary } from "@/lib/profit-accounting";
 
 // ── Analytics: Revenue trend (last N months) ────────────────────────────────
 export async function getRevenueTrend(months = 6) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -56,7 +57,7 @@ export async function getRevenueTrend(months = 6) {
 
 // ── Analytics: Product-wise sales (this month or range) ──────────────────────
 export async function getProductSales(dateFrom?: string, dateTo?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -89,7 +90,7 @@ export async function getProductSales(dateFrom?: string, dateTo?: string) {
 
 // ── Analytics: Delivery boy performance (this month or range) ────────────────
 export async function getDeliveryBoyPerformance(dateFrom?: string, dateTo?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -145,7 +146,7 @@ export async function getDeliveryBoyPerformance(dateFrom?: string, dateTo?: stri
 
 // ── Analytics: Top 10 customers by volume ───────────────────────────────────
 export async function getTopCustomers() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -182,7 +183,7 @@ export async function getTopCustomers() {
 
 // ── Analytics: P&L Summary (this month or range) ─────────────────────────────
 export async function getPLSummary(dateFrom?: string, dateTo?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: null };
   const agencyId = session.agencyId;
 
@@ -280,7 +281,7 @@ export async function getPLSummary(dateFrom?: string, dateTo?: string) {
 
 // ── Analytics: Inventory turnover ───────────────────────────────────────────
 export async function getInventoryTurnover() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("analytics", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 

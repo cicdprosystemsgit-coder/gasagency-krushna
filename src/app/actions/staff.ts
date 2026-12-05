@@ -1,12 +1,16 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, revokeAllSessions, revokeAllUserTokens } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import bcrypt from "bcryptjs";
 import { type Role } from "@/generated/prisma";
 import { validatePassword } from "@/lib/passwordPolicy";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { MAX_AMOUNT } from "@/lib/validation/common";
+import { encryptIfConfigured, decryptUserPii } from "@/lib/encryption";
 
 // ── Select shape shared between create/update responses ──────────────────────
 const USER_SELECT = {
@@ -24,6 +28,23 @@ const USER_SELECT = {
   }
 } as const;
 
+// ── Role assignment rules (server-side; the UI dropdown is NOT enforcement) ──
+/** Roles an agency ADMIN may assign. Never ADMIN or SYSTEM_ADMIN. */
+const ASSIGNABLE_ROLES = ["MANAGER", "GODOWN_KEEPER", "CASHIER", "STAFF", "DELIVERY_BOY"] as const;
+function isAssignableRole(r: string): r is (typeof ASSIGNABLE_ROLES)[number] {
+  return (ASSIGNABLE_ROLES as readonly string[]).includes(r);
+}
+
+/** customRoleId must belong to the caller's agency; returns the canonical name. */
+async function resolveCustomRole(agencyId: string, customRoleId: string | null) {
+  if (!customRoleId) return { ok: true as const, name: null };
+  const cr = await prisma.customRole.findFirst({
+    where: { id: customRoleId, agencyId },
+    select: { name: true },
+  });
+  return cr ? { ok: true as const, name: cr.name } : { ok: false as const, name: null };
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function str(fd: FormData, key: string): string {
   return ((fd.get(key) as string) ?? "").trim();
@@ -33,8 +54,46 @@ function optStr(fd: FormData, key: string): string | null {
   return v || null;
 }
 
+/** Max stored avatar: ~1.5 MB of image bytes as base64. */
+const MAX_PHOTO_CHARS = 2_000_000;
+const PHOTO_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * Bounds the regex checks below don't cover: lengths, salary range/date and
+ * the avatar data URL (only raster images, capped size, no SVG/script URLs).
+ */
+function staffFieldError(fd: FormData): string | null {
+  const limits: Array<[string, number, string]> = [
+    ["name", 80, "Name"], ["email", 254, "Email"], ["customRole", 60, "Custom role"],
+    ["bankName", 80, "Bank name"], ["salaryNotes", 500, "Salary notes"],
+  ];
+  for (const [key, max, label] of limits) {
+    if (str(fd, key).length > max) return `${label} must be at most ${max} characters`;
+  }
+  const email = str(fd, "email");
+  if (email && !z.email().safeParse(email).success) return "Valid email required";
+
+  const rawSalary = str(fd, "monthlySalary");
+  if (rawSalary) {
+    const n = Number(rawSalary);
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_AMOUNT) return "Salary must be a positive number";
+  }
+  const eff = str(fd, "effectiveFrom");
+  if (eff) {
+    const d = new Date(eff);
+    if (Number.isNaN(d.getTime())) return "Invalid salary effective date";
+    if (Math.abs(d.getTime() - Date.now()) > 10 * 365 * 86_400_000) return "Salary effective date is out of range";
+  }
+
+  const photo = str(fd, "photoBase64");
+  if (photo && (photo.length > MAX_PHOTO_CHARS || !PHOTO_RE.test(photo))) {
+    return "Photo must be a PNG, JPEG, WebP or GIF image under 1.5 MB";
+  }
+  return null;
+}
+
 export async function createStaffUser(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const name     = str(formData, "name");
@@ -60,6 +119,11 @@ export async function createStaffUser(formData: FormData) {
   const salaryNotes   = optStr(formData, "salaryNotes");
 
   // Validations
+  const fieldError = staffFieldError(formData);
+  if (fieldError) return { error: fieldError };
+  if (!isAssignableRole(role)) return { error: "Invalid role" };
+  const customRoleCheck = await resolveCustomRole(session.agencyId, customRoleId);
+  if (!customRoleCheck.ok) return { error: "Invalid custom role" };
   if (!name || !/^[a-zA-Z\s]+$/.test(name))  return { error: "Valid name required (alphabets only)" };
   if (!email || !email.includes("@"))          return { error: "Valid email required" };
   if (phone && !/^\d{10}$/.test(phone))        return { error: "Phone must be 10 digits" };
@@ -84,14 +148,14 @@ export async function createStaffUser(formData: FormData) {
     data: {
       name, email, phone, role, password: hashed,
       loginPin: hashedPin,
-      customRole,
+      customRole: customRoleId ? customRoleCheck.name : customRole,
       customRoleId,
       agencyId: session.agencyId,
-      bankAccountNo,
+      bankAccountNo: encryptIfConfigured(bankAccountNo),
       bankName,
-      ifscCode: ifscCode ? ifscCode.toUpperCase() : null,
-      aadhaarNo,
-      panNo: panNo ? panNo.toUpperCase() : null,
+      ifscCode: encryptIfConfigured(ifscCode ? ifscCode.toUpperCase() : null),
+      aadhaarNo: encryptIfConfigured(aadhaarNo),
+      panNo: encryptIfConfigured(panNo ? panNo.toUpperCase() : null),
       photoBase64,
       salaryProfile: monthlySalaryVal !== null && effectiveFrom ? {
         create: {
@@ -104,11 +168,11 @@ export async function createStaffUser(formData: FormData) {
     },
     select: USER_SELECT,
   });
-  return { user };
+  return { user: decryptUserPii(user) };
 }
 
 export async function updateStaffUser(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   const id          = str(formData, "id");
@@ -135,6 +199,8 @@ export async function updateStaffUser(formData: FormData) {
   const salaryNotes   = optStr(formData, "salaryNotes");
 
   if (!id)                                      return { error: "Employee ID missing" };
+  const fieldError = staffFieldError(formData);
+  if (fieldError) return { error: fieldError };
   if (!name || !/^[a-zA-Z\s]+$/.test(name))    return { error: "Valid name required (alphabets only)" };
   if (!email || !email.includes("@"))            return { error: "Valid email required" };
   if (phone && !/^\d{10}$/.test(phone))          return { error: "Phone must be 10 digits" };
@@ -155,6 +221,10 @@ export async function updateStaffUser(formData: FormData) {
 
   const existing = await prisma.user.findFirst({ where: { id, agencyId: session.agencyId } });
   if (!existing) return { error: "Employee not found" };
+  // Role may stay as-is, otherwise it must be an assignable agency role.
+  if (role !== existing.role && !isAssignableRole(role)) return { error: "Invalid role" };
+  const customRoleCheck = await resolveCustomRole(session.agencyId, customRoleId);
+  if (!customRoleCheck.ok) return { error: "Invalid custom role" };
 
   if (email !== existing.email) {
     const conflict = await prisma.user.findUnique({ where: { email } });
@@ -163,13 +233,13 @@ export async function updateStaffUser(formData: FormData) {
 
   const data: Record<string, any> = {
     name, email, phone, role,
-    customRole,
+    customRole: customRoleId ? customRoleCheck.name : customRole,
     customRoleId,
-    bankAccountNo,
+    bankAccountNo: encryptIfConfigured(bankAccountNo),
     bankName,
-    ifscCode: ifscCode ? ifscCode.toUpperCase() : null,
-    aadhaarNo,
-    panNo: panNo ? panNo.toUpperCase() : null,
+    ifscCode: encryptIfConfigured(ifscCode ? ifscCode.toUpperCase() : null),
+    aadhaarNo: encryptIfConfigured(aadhaarNo),
+    panNo: encryptIfConfigured(panNo ? panNo.toUpperCase() : null),
     photoBase64,
   };
   if (newPassword) {
@@ -204,10 +274,16 @@ export async function updateStaffUser(formData: FormData) {
   // throws if no record exists. Instead we run a separate deleteMany below.
 
   const user = await prisma.user.update({
-    where: { id },
+    where: { id, agencyId: session.agencyId },
     data,
     select: USER_SELECT,
   });
+
+  // Password/PIN/role/status changed by admin → kill the employee's existing sessions.
+  // Access tokens are cut off too (tokensValidAfter), not only refresh tokens.
+  if (newPassword || newLoginPin || role !== existing.role) {
+    await revokeAllSessions(id);
+  }
 
   // Safely clear salary profile when monthlySalary is blank —
   // deleteMany on the model itself is always safe (no-op when record doesn't exist)
@@ -221,11 +297,11 @@ export async function updateStaffUser(formData: FormData) {
     after: { name, email, role, passwordChanged: !!newPassword },
   });
 
-  return { user };
+  return { user: decryptUserPii(user) };
 }
 
 export async function deleteStaffUser(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId)
     return { success: false, error: "Unauthorized" };
 
@@ -248,14 +324,17 @@ export async function deleteStaffUser(id: string) {
 }
 
 export async function toggleStaffStatus(id: string, isActive: boolean) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { success: false };
+  if (typeof isActive !== "boolean") return { success: false };
+  if (id === session.userId) return { success: false }; // cannot deactivate yourself
   await prisma.user.update({ where: { id, agencyId: session.agencyId }, data: { isActive } });
+  if (!isActive) await revokeAllUserTokens(id);
   return { success: true };
 }
 
 export async function getCustomRoles() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   try {
@@ -271,11 +350,13 @@ export async function getCustomRoles() {
 }
 
 export async function createCustomRole(name: string, baseRole: Role) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
-  const trimmedName = name.trim();
+  const trimmedName = typeof name === "string" ? name.trim() : "";
   if (!trimmedName) return { error: "Role name cannot be empty" };
+  if (trimmedName.length > 50) return { error: "Role name is too long" };
+  if (!isAssignableRole(baseRole)) return { error: "Invalid base role" };
 
   try {
     const customRole = await prisma.customRole.create({
@@ -296,7 +377,7 @@ export async function createCustomRole(name: string, baseRole: Role) {
 }
 
 export async function deleteCustomRole(customRoleId: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("staff", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   try {

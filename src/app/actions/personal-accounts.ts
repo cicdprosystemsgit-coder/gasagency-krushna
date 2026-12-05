@@ -1,16 +1,17 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
 import { PersonalAccountType } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { recalculateAccountBalance } from "@/lib/server/account-balance";
+import { requireAuth } from "@/lib/server/guard";
+import { decryptAccountPii, encryptIfConfigured } from "@/lib/encryption";
+import { firstError } from "@/lib/validation/common";
+import { PersonalAccountSchema, PersonalAccountUpdateSchema } from "@/lib/validation/accounts";
 
 async function requireAdmin() {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN" || !session.agencyId) {
-    throw new Error("Unauthorized: ADMIN role required");
-  }
-  return { agencyId: session.agencyId, userId: session.userId };
+  const ctx = await requireAuth({ roles: ["ADMIN"], permission: ["personalAccounts", "read"] });
+  return { agencyId: ctx.agencyId, userId: ctx.userId };
 }
 
 export async function createPersonalAccount(data: {
@@ -25,33 +26,37 @@ export async function createPersonalAccount(data: {
   notes?: string;
 }) {
   try {
-    const { agencyId, userId } = await requireAdmin();
+    const ctx = await requireAuth({ roles: ["ADMIN"], permission: ["personalAccounts", "create"] });
+    const { agencyId, userId } = ctx;
 
-    if (!data.name.trim()) return { error: "Account name is required" };
+    const parsed = PersonalAccountSchema.safeParse(data);
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const input = parsed.data;
 
     const account = await prisma.personalAccount.create({
       data: {
         agencyId,
         ownerId: userId,
-        name: data.name.trim(),
-        accountType: data.accountType,
-        bankName: data.bankName?.trim() || null,
-        accountNo: data.accountNo?.trim() || null,
-        ifscCode: data.ifscCode?.trim() || null,
-        openingBalance: data.openingBalance,
-        currentBalance: data.openingBalance, // Initial current balance is opening balance
-        isAgencyAccount: !!data.isAgencyAccount,
-        color: data.color || "#4F46E5", // Default Tailwind Indigo-600
-        notes: data.notes?.trim() || null,
+        name: input.name,
+        accountType: input.accountType as PersonalAccountType,
+        bankName: input.bankName,
+        accountNo: encryptIfConfigured(input.accountNo),
+        ifscCode: encryptIfConfigured(input.ifscCode),
+        openingBalance: input.openingBalance,
+        currentBalance: input.openingBalance, // Initial current balance is opening balance
+        isAgencyAccount: !!input.isAgencyAccount,
+        color: input.color,
+        notes: input.notes,
         isActive: true,
       },
     });
 
     revalidatePath("/admin/accounts");
     revalidatePath("/admin/accounts/agency-account");
-    return { success: true, account };
-  } catch (error: any) {
-    return { error: error.message || "Failed to create account" };
+    return { success: true, account: decryptAccountPii(account) };
+  } catch (error: unknown) {
+    console.error("[createPersonalAccount]", error);
+    return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to create account" };
   }
 }
 
@@ -70,9 +75,12 @@ export async function updatePersonalAccount(
   }
 ) {
   try {
-    const { agencyId } = await requireAdmin();
+    const ctx = await requireAuth({ roles: ["ADMIN"], permission: ["personalAccounts", "update"] });
+    const { agencyId } = ctx;
 
-    if (!data.name.trim()) return { error: "Account name is required" };
+    const parsed = PersonalAccountUpdateSchema.safeParse(data);
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const input = parsed.data;
 
     const existingAccount = await prisma.personalAccount.findFirst({
       where: { id, agencyId },
@@ -82,35 +90,37 @@ export async function updatePersonalAccount(
     const account = await prisma.personalAccount.update({
       where: { id, agencyId },
       data: {
-        name: data.name.trim(),
-        bankName: data.bankName?.trim() || null,
-        accountNo: data.accountNo?.trim() || null,
-        ifscCode: data.ifscCode?.trim() || null,
-        openingBalance: data.openingBalance,
-        isAgencyAccount: data.isAgencyAccount !== undefined ? !!data.isAgencyAccount : existingAccount.isAgencyAccount,
-        color: data.color || "#4F46E5",
-        notes: data.notes?.trim() || null,
-        isActive: data.isActive !== undefined ? data.isActive : existingAccount.isActive,
+        name: input.name,
+        bankName: input.bankName,
+        accountNo: encryptIfConfigured(input.accountNo),
+        ifscCode: encryptIfConfigured(input.ifscCode),
+        openingBalance: input.openingBalance,
+        isAgencyAccount: input.isAgencyAccount !== undefined ? !!input.isAgencyAccount : existingAccount.isAgencyAccount,
+        color: input.color,
+        notes: input.notes,
+        isActive: input.isActive !== undefined ? input.isActive : existingAccount.isActive,
       },
     });
 
     // Recalculate balance if opening balance has changed
-    if (data.openingBalance !== existingAccount.openingBalance) {
+    if (input.openingBalance !== existingAccount.openingBalance) {
       await recalculateAccountBalance(id);
     }
 
     revalidatePath("/admin/accounts");
     revalidatePath("/admin/accounts/agency-account");
     revalidatePath(`/admin/accounts/${id}`);
-    return { success: true, account };
-  } catch (error: any) {
-    return { error: error.message || "Failed to update account" };
+    return { success: true, account: decryptAccountPii(account) };
+  } catch (error: unknown) {
+    console.error("[updatePersonalAccount]", error);
+    return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to update account" };
   }
 }
 
 export async function deletePersonalAccount(id: string) {
   try {
-    const { agencyId } = await requireAdmin();
+    const ctx = await requireAuth({ roles: ["ADMIN"], permission: ["personalAccounts", "delete"] });
+    const { agencyId } = ctx;
 
     // Soft delete by setting isActive to false
     const account = await prisma.personalAccount.update({
@@ -119,9 +129,10 @@ export async function deletePersonalAccount(id: string) {
     });
 
     revalidatePath("/admin/accounts");
-    return { success: true, account };
-  } catch (error: any) {
-    return { error: error.message || "Failed to delete account" };
+    return { success: true, account: decryptAccountPii(account) };
+  } catch (error: unknown) {
+    console.error("[deletePersonalAccount]", error);
+    return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to delete account" };
   }
 }
 
@@ -134,9 +145,10 @@ export async function getPersonalAccounts() {
       orderBy: { createdAt: "desc" },
     });
 
-    return { accounts };
-  } catch (error: any) {
-    return { error: error.message || "Failed to fetch accounts" };
+    return { accounts: accounts.map(decryptAccountPii) };
+  } catch (error: unknown) {
+    console.error("[getPersonalAccounts]", error);
+    return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to fetch accounts" };
   }
 }
 
@@ -149,45 +161,9 @@ export async function getPersonalAccountById(id: string) {
     });
 
     if (!account) return { error: "Account not found" };
-    return { account };
-  } catch (error: any) {
-    return { error: error.message || "Failed to fetch account" };
-  }
-}
-
-export async function recalculateAccountBalance(accountId: string) {
-  try {
-    const account = await prisma.personalAccount.findUnique({
-      where: { id: accountId },
-      include: { transactions: true },
-    });
-
-    if (!account) throw new Error("Account not found");
-
-    let balance = account.openingBalance;
-    for (const txn of account.transactions) {
-      if (
-        [
-          "INCOME",
-          "RECEIVED_FROM",
-          "UDHAARI_RECEIVED",
-          "TRANSFER_IN",
-          "AGENCY_DEPOSIT",
-        ].includes(txn.type)
-      ) {
-        balance += txn.amount;
-      } else {
-        balance -= txn.amount;
-      }
-    }
-
-    const updatedAccount = await prisma.personalAccount.update({
-      where: { id: accountId },
-      data: { currentBalance: balance },
-    });
-
-    return { success: true, currentBalance: updatedAccount.currentBalance };
-  } catch (error: any) {
-    return { error: error.message || "Failed to recalculate balance" };
+    return { account: decryptAccountPii(account) };
+  } catch (error: unknown) {
+    console.error("[getPersonalAccountById]", error);
+    return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to fetch account" };
   }
 }

@@ -20,6 +20,14 @@ import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { verifyTOTP } from "@/lib/totp";
 import { checkBackupCode } from "@/lib/totp";
 import type { Role } from "@/generated/prisma";
+import { getClientIp, signValue, verifySignedValue } from "@/lib/server/crypto-utils";
+import { isLocked, recordLoginFailure, LOCKED_MESSAGE } from "@/lib/server/account-lockout";
+
+const PENDING_2FA_TTL_MS = 5 * 60 * 1000;
+const PENDING_2FA_PURPOSE = "pending_2fa";
+/** Per-account ceiling across ALL IPs (stops brute force with rotating IPs). */
+const ACCOUNT_MAX_ATTEMPTS = 10;
+const WINDOW_MS = 15 * 60_000;
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -45,7 +53,8 @@ async function issueSession(params: {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { lastLoginAt: new Date(), lastLoginIp: ip },
+    // A fully successful sign-in clears the persistent lockout counter.
+    data: { lastLoginAt: new Date(), lastLoginIp: ip, failedLoginAttempts: 0, lockedUntil: null },
   });
 
   const { accessToken, rawRefreshToken, refreshJti } = await createTokenPair({
@@ -85,12 +94,13 @@ export async function loginAction(
   formData: FormData
 ): Promise<LoginState> {
   const headersList = await headers();
-  const ip        = headersList.get("x-forwarded-for") ?? headersList.get("x-real-ip") ?? "unknown";
+  const ip        = getClientIp(headersList);
   const userAgent = headersList.get("user-agent") ?? "unknown";
   const email     = (formData.get("email") as string)?.toLowerCase().trim();
 
   const limitKey = `login:${ip}:${email}`;
-  if (!checkRateLimit(limitKey, 5, 15 * 60_000)) {
+  const accountKey = `login-account:${email}`;
+  if (!await checkRateLimit(limitKey, 5, WINDOW_MS) || !await checkRateLimit(accountKey, ACCOUNT_MAX_ATTEMPTS, WINDOW_MS)) {
     return { error: "Too many failed attempts. Please try again in 15 minutes." };
   }
 
@@ -105,25 +115,35 @@ export async function loginAction(
       id: true, email: true, name: true, role: true,
       customRole: true, customRoleId: true,
       agencyId: true, isActive: true, password: true,
-      twoFactorEnabled: true,
+      twoFactorEnabled: true, lockedUntil: true,
       agency: { select: { slug: true, status: true } },
     },
   });
 
   if (!user || !user.isActive) return { error: "Invalid email or password" };
 
+  if (user.agency && user.agency.status === "PENDING_VERIFICATION") {
+    return { error: "Please verify your agency email address before signing in." };
+  }
   if (user.agency && user.agency.status !== "ACTIVE") {
     redirect("/maintenance");
   }
 
-  const valid = await bcrypt.compare(parsed.data.password, user.password);
-  if (!valid) return { error: "Invalid email or password" };
+  if (isLocked(user)) return { error: LOCKED_MESSAGE };
 
-  resetRateLimit(limitKey);
+  const valid = await bcrypt.compare(parsed.data.password, user.password);
+  if (!valid) {
+    await recordLoginFailure(user, { method: "password", ip });
+    return { error: "Invalid email or password" };
+  }
+
+  await resetRateLimit(limitKey);
+  await resetRateLimit(accountKey);
 
   if (user.twoFactorEnabled) {
     const cookieStore = await cookies();
-    cookieStore.set("pending_2fa", user.id, {
+    // Signed + expiring: a client cannot forge this cookie to skip the password/PIN step.
+    cookieStore.set("pending_2fa", signValue(user.id, PENDING_2FA_TTL_MS, PENDING_2FA_PURPOSE), {
       httpOnly: true,
       secure:   IS_PROD,
       sameSite: "strict",
@@ -154,7 +174,7 @@ export async function loginWithPinAction(
   formData: FormData
 ): Promise<LoginState> {
   const headersList = await headers();
-  const ip        = headersList.get("x-forwarded-for") ?? headersList.get("x-real-ip") ?? "unknown";
+  const ip        = getClientIp(headersList);
   const userAgent = headersList.get("user-agent") ?? "unknown";
   const identifier = ((formData.get("identifier") as string) ?? "").trim();
   const pin        = ((formData.get("pin") as string) ?? "").trim();
@@ -173,7 +193,8 @@ export async function loginWithPinAction(
   const isPhone = cleanId.replace(/\D/g, "").length >= 10;
 
   const limitKey = `pin_login:${ip}:${cleanId}`;
-  if (!checkRateLimit(limitKey, 5, 15 * 60_000)) {
+  const accountKey = `pin-account:${isPhone ? phone10 : cleanId}`;
+  if (!await checkRateLimit(limitKey, 5, WINDOW_MS) || !await checkRateLimit(accountKey, ACCOUNT_MAX_ATTEMPTS, WINDOW_MS)) {
     return { error: "Too many failed attempts. Please try again in 15 minutes." };
   }
 
@@ -187,7 +208,7 @@ export async function loginWithPinAction(
       id: true, email: true, name: true, role: true,
       customRole: true, customRoleId: true,
       agencyId: true, isActive: true, loginPin: true,
-      twoFactorEnabled: true,
+      twoFactorEnabled: true, lockedUntil: true,
       agency: { select: { slug: true, status: true } },
     },
   });
@@ -196,6 +217,9 @@ export async function loginWithPinAction(
     return { error: "Invalid mobile number/email or PIN." };
   }
 
+  if (user.agency && user.agency.status === "PENDING_VERIFICATION") {
+    return { error: "Please verify your agency email address before signing in." };
+  }
   if (user.agency && user.agency.status !== "ACTIVE") {
     redirect("/maintenance");
   }
@@ -204,16 +228,21 @@ export async function loginWithPinAction(
     return { error: "No PIN has been configured for this account. Please sign in with your password." };
   }
 
+  if (isLocked(user)) return { error: LOCKED_MESSAGE };
+
   const valid = await bcrypt.compare(pin, user.loginPin);
   if (!valid) {
+    await recordLoginFailure(user, { method: "pin", ip });
     return { error: "Invalid mobile number/email or PIN." };
   }
 
-  resetRateLimit(limitKey);
+  await resetRateLimit(limitKey);
+  await resetRateLimit(accountKey);
 
   if (user.twoFactorEnabled) {
     const cookieStore = await cookies();
-    cookieStore.set("pending_2fa", user.id, {
+    // Signed + expiring: a client cannot forge this cookie to skip the password/PIN step.
+    cookieStore.set("pending_2fa", signValue(user.id, PENDING_2FA_TTL_MS, PENDING_2FA_PURPOSE), {
       httpOnly: true,
       secure:   IS_PROD,
       sameSite: "strict",
@@ -244,18 +273,19 @@ export async function verify2FALogin(
   formData: FormData
 ): Promise<LoginState> {
   const headersList = await headers();
-  const ip        = headersList.get("x-forwarded-for") ?? headersList.get("x-real-ip") ?? "unknown";
+  const ip        = getClientIp(headersList);
   const userAgent = headersList.get("user-agent") ?? "unknown";
   const cookieStore = await cookies();
 
-  const userId = cookieStore.get("pending_2fa")?.value;
+  const userId = verifySignedValue(cookieStore.get("pending_2fa")?.value, PENDING_2FA_PURPOSE);
   const pendingEmail = cookieStore.get("pending_2fa_email")?.value;
   if (!userId) {
     return { error: "Verification session expired. Please sign in with your email and password again." };
   }
 
-  const limitKey = `2fa:${userId}:${ip}`;
-  if (!checkRateLimit(limitKey, 5, 15 * 60_000)) {
+  // Keyed by user only — an attacker rotating IPs gets no extra attempts.
+  const limitKey = `2fa:${userId}`;
+  if (!await checkRateLimit(limitKey, 5, WINDOW_MS)) {
     return {
       error: "Too many failed 2FA attempts. For security, please wait 15 minutes before trying again.",
       email: pendingEmail,
@@ -278,7 +308,7 @@ export async function verify2FALogin(
       id: true, email: true, name: true, role: true, agencyId: true,
       customRole: true, customRoleId: true,
       isActive: true, twoFactorSecret: true, twoFactorEnabled: true,
-      twoFactorBackupCodes: true,
+      twoFactorBackupCodes: true, lockedUntil: true,
       agency: { select: { slug: true, status: true } },
     },
   });
@@ -293,9 +323,12 @@ export async function verify2FALogin(
     redirect("/maintenance");
   }
 
+  if (isLocked(user)) return { error: LOCKED_MESSAGE, email: user.email };
+
   if (useBackup) {
     const matchedHash = await checkBackupCode(token, user.twoFactorBackupCodes);
     if (!matchedHash) {
+      await recordLoginFailure(user, { method: "backup-code", ip });
       return {
         error: "Invalid backup code. Ensure it is entered accurately (e.g. XXXX-XXXX). Each backup code can only be used once.",
         email: user.email,
@@ -308,6 +341,7 @@ export async function verify2FALogin(
     });
   } else {
     if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, token)) {
+      await recordLoginFailure(user, { method: "2fa", ip });
       return {
         error: "Invalid 6-digit code. Please verify that your device clock is set to automatic and enter the current code from your authenticator app.",
         email: user.email,
@@ -315,7 +349,7 @@ export async function verify2FALogin(
     }
   }
 
-  resetRateLimit(limitKey);
+  await resetRateLimit(limitKey);
   cookieStore.delete("pending_2fa");
   cookieStore.delete("pending_2fa_email");
 
@@ -344,7 +378,8 @@ export async function logoutAction() {
   if (atRaw && session) {
     try {
       const exp = session.exp ? new Date(session.exp * 1000) : new Date(Date.now() + 15 * 60_000);
-      await blacklistAccessToken(session.userId + "-" + Date.now(), exp);
+      // Blacklist THIS token's jti (a made-up id was stored before, so the token stayed valid).
+      if (session.jti) await blacklistAccessToken(session.jti, exp);
     } catch { /* best effort */ }
   }
 

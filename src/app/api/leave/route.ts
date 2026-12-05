@@ -1,157 +1,127 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, verifySession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { LeaveType } from "@/generated/prisma";
-import { notifyLeaveSubmitted } from "@/app/actions/notifications";
+import { withRouteAuth } from "@/lib/server/guard";
+import { notifyLeaveSubmitted } from "@/lib/server/notifications";
+import { LeaveApplicationSchema, computeLeaveDays } from "@/lib/validation/leave";
+import { firstError, id as idSchema } from "@/lib/validation/common";
 
 export const dynamic = "force-dynamic";
 
-async function getAuth(req: NextRequest) {
-  let session = await getSession();
-  if (!session) {
-    const auth = req.headers.get("Authorization");
-    if (auth?.startsWith("Bearer ")) {
-      session = await verifySession(auth.slice(7));
-    }
-  }
-  return session;
-}
-
 /**
  * GET /api/leave
- * Returns user's leave requests
+ * Returns the authenticated employee's own leave requests and balances.
  */
-export async function GET(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = withRouteAuth(
+  async (_req, ctx) => {
+    const [leaves, balances] = await Promise.all([
+      prisma.leaveRequest.findMany({
+        where: {
+          agencyId: ctx.agencyId,
+          employeeId: ctx.userId,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: {
+          reviewedBy: { select: { name: true } },
+        },
+      }),
+      prisma.leaveBalance.findMany({
+        where: {
+          agencyId: ctx.agencyId,
+          employeeId: ctx.userId,
+        },
+      }),
+    ]);
 
-  const [leaves, balances] = await Promise.all([
-    prisma.leaveRequest.findMany({
-      where: {
-        agencyId: session.agencyId,
-        employeeId: session.userId,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: {
-        reviewedBy: { select: { name: true } },
-      },
-    }),
-    prisma.leaveBalance.findMany({
-      where: {
-        agencyId: session.agencyId,
-        employeeId: session.userId,
-      },
-    }),
-  ]);
-
-  return NextResponse.json({ data: leaves, balances });
-}
+    return NextResponse.json({ data: leaves, balances });
+  },
+  { allowBearer: true, permission: ["leaves", "read"] }
+);
 
 /**
  * POST /api/leave
- * Body: { leaveType: LeaveType, startDate: string, endDate: string, totalDays: number, reason: string }
+ * Body: { leaveType: LeaveType, startDate: string, endDate: string, isHalfDay?: boolean, reason: string }
  */
-export async function POST(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const POST = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    const body = await req.json().catch(() => ({}));
+    const parsed = LeaveApplicationSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: firstError(parsed.error) }, { status: 400 });
+    }
+    const { leaveType, startDate, endDate, reason } = parsed.data;
+    const days = computeLeaveDays(startDate, endDate, leaveType);
+    if (days <= 0) {
+      return NextResponse.json({ error: "Invalid leave duration" }, { status: 400 });
+    }
 
-  const body = await req.json().catch(() => ({}));
-  const { leaveType, startDate, endDate, totalDays, reason } = body ?? {};
+    const overlap = await prisma.leaveRequest.findFirst({
+      where: {
+        agencyId: ctx.agencyId,
+        employeeId: ctx.userId,
+        status: { in: ["PENDING", "APPROVED"] },
+        OR: [{ startDate: { lte: endDate }, endDate: { gte: startDate } }],
+      },
+    });
 
-  if (!leaveType || !startDate || !endDate || !reason?.trim()) {
-    return NextResponse.json(
-      { error: "Leave type, dates, and reason are required" },
-      { status: 400 }
-    );
-  }
+    if (overlap) {
+      return NextResponse.json(
+        { error: "You already have a leave request overlapping these dates" },
+        { status: 400 }
+      );
+    }
 
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) {
-    return NextResponse.json({ error: "Invalid date range" }, { status: 400 });
-  }
+    const leave = await prisma.leaveRequest.create({
+      data: {
+        agencyId: ctx.agencyId,
+        employeeId: ctx.userId,
+        leaveType,
+        startDate,
+        endDate,
+        totalDays: days,
+        reason,
+      },
+    });
 
-  const days = Number(totalDays) > 0 ? Number(totalDays) : 1;
-
-  // Check overlap
-  const overlap = await prisma.leaveRequest.findFirst({
-    where: {
-      agencyId: session.agencyId,
-      employeeId: session.userId,
-      status: { in: ["PENDING", "APPROVED"] },
-      OR: [{ startDate: { lte: end }, endDate: { gte: start } }],
-    },
-  });
-
-  if (overlap) {
-    return NextResponse.json(
-      { error: "You already have a leave request overlapping these dates" },
-      { status: 400 }
-    );
-  }
-
-  const leave = await prisma.leaveRequest.create({
-    data: {
-      agencyId: session.agencyId,
-      employeeId: session.userId,
-      leaveType: leaveType as LeaveType,
-      startDate: start,
-      endDate: end,
+    await notifyLeaveSubmitted({
+      agencyId: ctx.agencyId,
+      employeeName: ctx.name || "An employee",
+      leaveType,
+      startDate,
       totalDays: days,
-      reason: reason.trim(),
-    },
-  });
+    });
 
-  await notifyLeaveSubmitted({
-    agencyId: session.agencyId,
-    employeeName: session.name || "An employee",
-    leaveType,
-    startDate: start,
-    totalDays: days,
-  });
-
-  return NextResponse.json({ success: true, data: leave });
-}
+    return NextResponse.json({ success: true, data: leave });
+  },
+  { allowBearer: true, permission: ["leaves", "create"] }
+);
 
 /**
  * DELETE /api/leave?id=<id>
- * Cancel a pending leave request
+ * Cancel a pending leave request owned by the caller.
  */
-export async function DELETE(req: NextRequest) {
-  const session = await getAuth(req);
-  if (!session || !session.agencyId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const DELETE = withRouteAuth(
+  async (req: NextRequest, ctx) => {
+    const { searchParams } = new URL(req.url);
+    const parsedId = idSchema.safeParse(searchParams.get("id"));
+    if (!parsedId.success) {
+      return NextResponse.json({ error: "Valid leave ID is required" }, { status: 400 });
+    }
 
-  const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
+    const deleted = await prisma.leaveRequest.deleteMany({
+      where: {
+        id: parsedId.data,
+        agencyId: ctx.agencyId,
+        employeeId: ctx.userId,
+        status: "PENDING",
+      },
+    });
 
-  if (!id) {
-    return NextResponse.json({ error: "Leave ID is required" }, { status: 400 });
-  }
+    if (deleted.count === 0) {
+      return NextResponse.json({ error: "Pending leave request not found" }, { status: 404 });
+    }
 
-  const leave = await prisma.leaveRequest.findFirst({
-    where: {
-      id,
-      agencyId: session.agencyId,
-      employeeId: session.userId,
-      status: "PENDING",
-    },
-  });
-
-  if (!leave) {
-    return NextResponse.json(
-      { error: "Pending leave request not found" },
-      { status: 404 }
-    );
-  }
-
-  await prisma.leaveRequest.delete({ where: { id } });
-
-  return NextResponse.json({ success: true });
-}
+    return NextResponse.json({ success: true });
+  },
+  { allowBearer: true, permission: ["leaves", "create"] }
+);

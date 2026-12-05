@@ -2,15 +2,32 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession, assertOwned } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
+import { firstError } from "@/lib/validation/common";
+import { PaymentReceiptSchema } from "@/lib/validation/transactions";
 
-// ── Generate unique receipt number ───────────────────────────────────────────
-async function generateReceiptNo(agencyId: string): Promise<string> {
-  const year = new Date().getFullYear();
-  const count = await prisma.paymentReceipt.count({
-    where: { agencyId },
+// ── Receipt numbering ────────────────────────────────────────────────────────
+// receiptNo is unique across ALL agencies. The old `count + 1` scheme collided
+// between agencies (both start at RCP-YYYY-0001), after deletions, and under
+// concurrent saves. Next number = highest of this agency's numbers this year + 1;
+// on a unique-constraint collision we retry, and after the first collision the
+// number gets an agency tag so it cannot clash with another agency's sequence.
+async function nextReceiptSeq(agencyId: string, year: number): Promise<number> {
+  const rows = await prisma.paymentReceipt.findMany({
+    where: { agencyId, receiptNo: { startsWith: `RCP-${year}-` } },
+    select: { receiptNo: true },
   });
-  return `RCP-${year}-${String(count + 1).padStart(4, "0")}`;
+  let max = 0;
+  for (const r of rows) {
+    const n = Number(r.receiptNo.split("-").pop());
+    if (Number.isInteger(n) && n > max) max = n;
+  }
+  return max + 1;
+}
+
+function isUniqueViolation(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
 }
 
 // ── Create payment receipt ───────────────────────────────────────────────────
@@ -22,34 +39,53 @@ export async function createPaymentReceipt(data: {
   date: string;
   notes?: string;
 }) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
-  if (!data.customerId) return { error: "Customer is required" };
-  if (!data.amount || data.amount <= 0) return { error: "Valid amount is required" };
-  if (!data.paymentMode) return { error: "Payment mode is required" };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["paymentReceipts", "create"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
 
-  const receiptNo = await generateReceiptNo(session.agencyId);
+  const parsed = PaymentReceiptSchema.safeParse(data ?? {});
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const input = parsed.data;
 
-  const receipt = await prisma.paymentReceipt.create({
-    data: {
-      agencyId: session.agencyId,
-      customerId: data.customerId,
-      amount: data.amount,
-      paymentMode: data.paymentMode,
-      utrNo: data.utrNo?.trim() || null,
-      receiptNo,
-      collectedById: session.userId,
-      date: new Date(data.date),
-      notes: data.notes?.trim() || null,
-    },
-    include: {
-      customer: { select: { name: true, phone: true } },
-      collectedBy: { select: { name: true } },
-    },
-  });
+  if (!(await assertOwned(auth.ctx, "customer", input.customerId))) {
+    return { error: "Customer not found" };
+  }
 
-  revalidatePath("/admin/payment-receipts");
-  return { receipt };
+  const year = new Date().getFullYear();
+  const agencyTag = session.agencyId.slice(-4).toUpperCase();
+  let seq = await nextReceiptSeq(session.agencyId, year);
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const receiptNo = attempt === 0
+      ? `RCP-${year}-${String(seq).padStart(4, "0")}`
+      : `RCP-${year}-${agencyTag}-${String(seq).padStart(4, "0")}`;
+    try {
+      const receipt = await prisma.paymentReceipt.create({
+        data: {
+          agencyId: session.agencyId,
+          customerId: input.customerId,
+          amount: input.amount,
+          paymentMode: input.paymentMode,
+          utrNo: input.utrNo,
+          receiptNo,
+          collectedById: session.userId,
+          date: input.date,
+          notes: input.notes,
+        },
+        include: {
+          customer: { select: { name: true, phone: true } },
+          collectedBy: { select: { name: true } },
+        },
+      });
+      revalidatePath("/admin/payment-receipts");
+      return { receipt };
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      if (attempt > 0) seq++; // tagged number taken (concurrent save) → next one
+    }
+  }
+  return { error: "Could not allocate a receipt number. Please try again." };
 }
 
 // ── Get all receipts ─────────────────────────────────────────────────────────
@@ -60,7 +96,7 @@ export async function getPaymentReceipts(filters?: {
   paymentMode?: string;
   limit?: number;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("paymentReceipts", "read");
   if (!session || !session.agencyId) return { receipts: [] };
 
   const where: Record<string, unknown> = { agencyId: session.agencyId };
@@ -80,7 +116,7 @@ export async function getPaymentReceipts(filters?: {
       collectedBy: { select: { name: true } },
     },
     orderBy: { createdAt: "desc" },
-    take: filters?.limit ?? 100,
+    take: Math.min(Math.max(Number(filters?.limit) || 100, 1), 1000),
   });
 
   return { receipts };
@@ -88,7 +124,7 @@ export async function getPaymentReceipts(filters?: {
 
 // ── Get daily cash reconciliation ────────────────────────────────────────────
 export async function getDailyCashReconciliation(date?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("paymentReceipts", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized", data: null };
   }
@@ -132,7 +168,7 @@ export async function getDailyCashReconciliation(date?: string) {
 
 // ── Delete a receipt ─────────────────────────────────────────────────────────
 export async function deletePaymentReceipt(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("paymentReceipts", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
 
   await prisma.paymentReceipt.delete({

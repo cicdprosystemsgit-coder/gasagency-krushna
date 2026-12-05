@@ -6,6 +6,7 @@ import {
   storeRefreshToken,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getClientIp, safeRedirectPath } from "@/lib/server/crypto-utils";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -31,11 +32,17 @@ export async function GET(req: NextRequest) {
   if (!payload) return fail();
 
   // 2. Validate against DB (not revoked, hash match) and rotate
-  const { valid, userId } = await validateAndRotateRefreshToken({
+  const { valid, userId, familyId, concurrentRotation } = await validateAndRotateRefreshToken({
     jti:     payload.jti,
     userId:  payload.sub,
     rawToken: rawRt,
   });
+  if (concurrentRotation) {
+    // M1: a parallel navigation/prefetch won the rotation and its response carries the new
+    // cookies. Send this one on to its destination without touching cookies; the browser
+    // will present the fresh pair there.
+    return NextResponse.redirect(new URL(safeRedirectPath(nextPath, req.url, "/"), req.url));
+  }
   if (!valid || !userId) return fail();
 
   // 3. Load fresh user data
@@ -55,7 +62,7 @@ export async function GET(req: NextRequest) {
   }
 
   // 4. Issue a new token pair
-  const ip        = req.headers.get("x-forwarded-for") ?? "unknown";
+  const ip        = getClientIp(req.headers);
   const userAgent = req.headers.get("user-agent")       ?? "unknown";
 
   const { accessToken, rawRefreshToken, refreshJti } = await createTokenPair({
@@ -71,15 +78,15 @@ export async function GET(req: NextRequest) {
 
   await storeRefreshToken({
     jti:       refreshJti,
+    familyId,
     userId:    user.id,
     rawToken:  rawRefreshToken,
     ipAddress: ip,
     userAgent,
   });
 
-  // 5. Redirect to original path with new cookies
-  const safe     = decodeURIComponent(nextPath);
-  const target   = safe.startsWith("/") ? safe : "/";
+  // 5. Redirect to original path with new cookies (reject open redirects via safeRedirectPath)
+  const target   = safeRedirectPath(nextPath, req.url, "/");
   const response = NextResponse.redirect(new URL(target, req.url));
 
   // Fresh AT — 6h sliding window restarts from now
@@ -102,10 +109,10 @@ export async function GET(req: NextRequest) {
     // No `domain` — same-origin cookie (single-domain SaaS)
   });
 
-  // Keep last_active_email in sync for 6 hours
+  // Keep last_active_email in sync for 6 hours (httpOnly — V44)
   if (user.email) {
     response.cookies.set("last_active_email", user.email, {
-      httpOnly: false,
+      httpOnly: true,
       secure:   IS_PROD,
       sameSite: "lax",
       maxAge:   6 * 60 * 60,

@@ -3,8 +3,18 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { PersonalTxnType } from "@/generated/prisma";
-import { recalculateAccountBalance } from "./personal-accounts";
+import { recalculateAccountBalance } from "@/lib/server/account-balance";
 import { revalidatePath } from "next/cache";
+import { assertOwned } from "@/lib/server/guard";
+import { firstError } from "@/lib/validation/common";
+import { AddTransactionSchema, EditTransactionSchema, TransferSchema } from "@/lib/validation/accounts";
+
+/** Only our own authorization message is shown; DB/internal errors stay in the logs. */
+function safeMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.startsWith("Unauthorized")) return error.message;
+  console.error("[personal-transactions]", error);
+  return fallback;
+}
 
 async function requireAdmin() {
   const session = await getSession();
@@ -34,41 +44,44 @@ export async function addTransaction(data: {
   try {
     const { agencyId, userId } = await requireAdmin();
 
+    const parsed = AddTransactionSchema.safeParse(data ?? {});
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    const input = parsed.data;
 
-
-    if (data.amount <= 0) return { error: "Amount must be greater than zero" };
-    if (!data.description.trim()) return { error: "Description is required" };
+    // The account MUST belong to the caller's agency — otherwise this wrote into
+    // (and recalculated the balance of) another agency's account.
+    if (!(await assertOwned({ agencyId }, "personalAccount", input.accountId))) {
+      return { error: "Account not found" };
+    }
 
     const transaction = await prisma.personalTransaction.create({
       data: {
         agencyId,
-        accountId: data.accountId,
-        date: new Date(data.date),
-        type: data.type,
-        amount: data.amount,
-        description: data.description.trim(),
-        partyName: data.partyName?.trim() || null,
-        partyPhone: data.partyPhone?.trim() || null,
-        paymentMode: data.paymentMode || null,
-        referenceNo: data.referenceNo?.trim() || null,
-        tags: data.tags || [],
-        receiptBase64: data.receiptBase64 || null,
-        notes: data.notes?.trim() || null,
-        linkedModule: data.linkedModule || null,
-        linkedRecordId: data.linkedRecordId || null,
-        udhaariId: data.udhaariId || null,
+        accountId: input.accountId,
+        date: input.date,
+        type: input.type as PersonalTxnType,
+        amount: input.amount,
+        description: input.description,
+        partyName: input.partyName,
+        partyPhone: input.partyPhone,
+        paymentMode: input.paymentMode,
+        referenceNo: input.referenceNo,
+        tags: input.tags,
+        notes: input.notes,
+        // linkedModule / linkedRecordId / udhaariId / receiptBase64 are not accepted from
+        // the client here (the UI never sends them; links go through linkToAgencyOperation).
         addedById: userId,
       },
     });
 
     // Update account balance
-    await recalculateAccountBalance(data.accountId);
+    await recalculateAccountBalance(input.accountId);
 
     revalidatePath("/admin/accounts");
-    revalidatePath(`/admin/accounts/${data.accountId}`);
+    revalidatePath(`/admin/accounts/${input.accountId}`);
     return { success: true, transaction };
-  } catch (error: any) {
-    return { error: error.message || "Failed to add transaction" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to add transaction") };
   }
 }
 
@@ -87,9 +100,17 @@ export async function addTransfer(
   try {
     const { agencyId, userId } = await requireAdmin();
 
+    const parsed = TransferSchema.safeParse({ ...(data ?? {}), fromAccountId, toAccountId, amount });
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    ({ fromAccountId, toAccountId, amount } = parsed.data);
+    data = {
+      date: parsed.data.date,
+      description: parsed.data.description ?? undefined,
+      paymentMode: parsed.data.paymentMode ?? undefined,
+      referenceNo: parsed.data.referenceNo ?? undefined,
+      notes: parsed.data.notes ?? undefined,
+    };
 
-
-    if (amount <= 0) return { error: "Amount must be greater than zero" };
     if (fromAccountId === toAccountId) return { error: "Source and destination accounts must be different" };
 
     const [fromAccount, toAccount] = await Promise.all([
@@ -159,8 +180,8 @@ export async function addTransfer(
     revalidatePath(`/admin/accounts/${fromAccountId}`);
     revalidatePath(`/admin/accounts/${toAccountId}`);
     return { success: true, transferOut: result.outTxn, transferIn: result.inTxn };
-  } catch (error: any) {
-    return { error: error.message || "Failed to execute transfer" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to execute transfer") };
   }
 }
 
@@ -186,7 +207,9 @@ export async function editTransaction(
     });
     if (!existingTxn) return { error: "Transaction not found" };
 
-
+    const parsed = EditTransactionSchema.safeParse(data ?? {});
+    if (!parsed.success) return { error: firstError(parsed.error) };
+    data = parsed.data;
 
     const originalAmount = existingTxn.amount;
     const isAmountChanged = data.amount !== undefined && data.amount !== originalAmount;
@@ -243,8 +266,8 @@ export async function editTransaction(
     revalidatePath("/admin/accounts");
     revalidatePath(`/admin/accounts/${existingTxn.accountId}`);
     return { success: true, transaction: updatedTxn };
-  } catch (error: any) {
-    return { error: error.message || "Failed to edit transaction" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to edit transaction") };
   }
 }
 
@@ -294,8 +317,8 @@ export async function deleteTransaction(id: string) {
     revalidatePath("/admin/accounts");
     revalidatePath(`/admin/accounts/${existingTxn.accountId}`);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to delete transaction" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to delete transaction") };
   }
 }
 
@@ -313,8 +336,8 @@ export async function getTransactions(
   try {
     const { agencyId } = await requireAdmin();
 
-    const page = params?.page || 1;
-    const limit = params?.limit || 20;
+    const page = Math.max(1, Math.floor(Number(params?.page) || 1));
+    const limit = Math.min(Math.max(1, Math.floor(Number(params?.limit) || 20)), 500);
     const skip = (page - 1) * limit;
 
     const where: any = {
@@ -363,8 +386,8 @@ export async function getTransactions(
         totalPages: Math.ceil(total / limit),
       },
     };
-  } catch (error: any) {
-    return { error: error.message || "Failed to fetch transactions" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to fetch transactions") };
   }
 }
 
@@ -389,8 +412,8 @@ export async function getAccountStatement(
     });
 
     return { transactions };
-  } catch (error: any) {
-    return { error: error.message || "Failed to fetch statement data" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to fetch statement data") };
   }
 }
 
@@ -411,7 +434,7 @@ export async function linkToAgencyOperation(
     });
 
     return { success: true, transaction: txn };
-  } catch (error: any) {
-    return { error: error.message || "Failed to link transaction" };
+  } catch (error) {
+    return { error: safeMessage(error, "Failed to link transaction") };
   }
 }

@@ -1,9 +1,19 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import {
+  getSession,
+  verifyRefreshToken,
+  revokeAllSessions,
+  rollSessionForNext6Hours,
+} from "@/lib/auth";
+import { cookies, headers } from "next/headers";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { writeAuditLog } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { checkUpload, MB } from "@/lib/server/uploads";
+import { decryptField, encryptIfConfigured } from "@/lib/encryption";
 import {
   uploadProfilePhotoToCloudinary,
   extractCloudinaryPublicId,
@@ -53,6 +63,14 @@ export interface UserProfileData {
     completedAt: string | null;
     createdAt: string;
   }>;
+  activeSessions: Array<{
+    id: string;
+    ipAddress: string | null;
+    userAgent: string | null;
+    lastUsedAt: string;
+    createdAt: string;
+    isCurrent: boolean;
+  }>;
 }
 
 export async function getUserProfileData(): Promise<{ profile?: UserProfileData; error?: string }> {
@@ -74,8 +92,30 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
 
   if (!user) return { error: "User not found" };
 
-  // Find active request (pending or active approved within 24h or recent rejected)
   const now = new Date();
+  const cookieStore = await cookies();
+  const rawRt = cookieStore.get("rt")?.value;
+  const currentRtPayload = rawRt ? await verifyRefreshToken(rawRt) : null;
+  const currentJti = currentRtPayload?.sub === session.userId ? currentRtPayload.jti : null;
+
+  const activeRefreshTokens = await prisma.refreshToken.findMany({
+    where: {
+      userId: session.userId,
+      isRevoked: false,
+      expiresAt: { gt: now },
+    },
+    orderBy: { lastUsedAt: "desc" },
+    take: 25,
+    select: {
+      id: true,
+      jti: true,
+      ipAddress: true,
+      userAgent: true,
+      lastUsedAt: true,
+      createdAt: true,
+    },
+  });
+
   const activeRequest = user.securityRequests.find(
     (r) =>
       r.status === "PENDING" ||
@@ -97,9 +137,9 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
       passwordChangedAt: user.passwordChangedAt ? user.passwordChangedAt.toISOString() : null,
       hasPin: Boolean(user.loginPin),
       twoFactorEnabled: user.twoFactorEnabled,
-      bankAccountNo: user.bankAccountNo,
+      bankAccountNo: decryptField(user.bankAccountNo),
       bankName: user.bankName,
-      ifscCode: user.ifscCode,
+      ifscCode: decryptField(user.ifscCode),
       agency: user.agency
         ? {
             id: user.agency.id,
@@ -131,16 +171,65 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
         completedAt: r.completedAt ? r.completedAt.toISOString() : null,
         createdAt: r.createdAt.toISOString(),
       })),
+      activeSessions: activeRefreshTokens.map((t) => ({
+        id: t.id,
+        ipAddress: t.ipAddress,
+        userAgent: t.userAgent,
+        lastUsedAt: t.lastUsedAt.toISOString(),
+        createdAt: t.createdAt.toISOString(),
+        isCurrent: Boolean(currentJti && t.jti === currentJti),
+      })),
     },
   };
 }
 
+export async function signOutOtherDevicesAction(): Promise<{
+  success?: boolean;
+  activeSessions?: UserProfileData["activeSessions"];
+  error?: string;
+}> {
+  const session = await getSession();
+  if (!session) return { error: "Unauthorized" };
+
+  try {
+    const reqHeaders = await headers();
+    const ipAddress = getClientIp(reqHeaders);
+    const userAgent = reqHeaders.get("user-agent") ?? "unknown";
+
+    await revokeAllSessions(session.userId);
+    const rolled = await rollSessionForNext6Hours(session.userId, {
+      ipAddress,
+      userAgent,
+      newFamily: true,
+    });
+
+    await writeAuditLog({
+      agencyId: session.agencyId,
+      userId: session.userId,
+      action: "REVOKE_SESSIONS",
+      entityType: "User",
+      entityId: session.userId,
+      after: { reason: "sign_out_other_devices", keptCurrentSession: Boolean(rolled) },
+      ipAddress,
+    });
+
+    const refreshed = await getUserProfileData();
+    revalidatePath("/");
+    return {
+      success: true,
+      activeSessions: refreshed.profile?.activeSessions ?? [],
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to sign out other devices" };
+  }
+}
+
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(80),
-  phone: z.string().optional().nullable(),
-  bankAccountNo: z.string().optional().nullable(),
-  bankName: z.string().optional().nullable(),
-  ifscCode: z.string().optional().nullable(),
+  phone: z.string().regex(/^\+?[0-9][0-9 -]{5,18}$/, "Enter a valid phone number").optional().nullable(),
+  bankAccountNo: z.string().regex(/^\d{9,18}$/, "Bank account must be 9–18 digits").optional().nullable(),
+  bankName: z.string().max(80, "Bank name is too long").optional().nullable(),
+  ifscCode: z.string().regex(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/, "Invalid IFSC code").optional().nullable(),
 });
 
 export async function updateUserProfile(formData: FormData): Promise<{ success?: boolean; error?: string }> {
@@ -166,9 +255,9 @@ export async function updateUserProfile(formData: FormData): Promise<{ success?:
       data: {
         name: parsed.data.name,
         phone: parsed.data.phone,
-        bankAccountNo: parsed.data.bankAccountNo,
+        bankAccountNo: encryptIfConfigured(parsed.data.bankAccountNo),
         bankName: parsed.data.bankName,
-        ifscCode: parsed.data.ifscCode,
+        ifscCode: encryptIfConfigured(parsed.data.ifscCode ? parsed.data.ifscCode.toUpperCase() : null),
       },
     });
 
@@ -198,15 +287,15 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<{ u
     return { error: "Image file size exceeds the 5MB limit." };
   }
 
-  // Valid MIME types
-  const allowedMime = ["image/jpeg", "image/png", "image/webp", "image/jpg"];
-  if (!allowedMime.includes(file.type)) {
-    return { error: "Only JPG, PNG, and WebP images are allowed." };
-  }
-
   try {
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    // Real type from the bytes (client MIME is not trusted); re-encoded, metadata stripped.
+    const checked = await checkUpload(Buffer.from(await file.arrayBuffer()), {
+      allow: ["image/jpeg", "image/png", "image/webp"],
+      maxBytes: 5 * MB,
+      maxPx: 800,
+    });
+    if (!checked.ok) return { error: "Only JPG, PNG, and WebP images are allowed." };
+    const buffer = checked.buffer;
 
     // Upload to Cloudinary
     const uploadResult = await uploadProfilePhotoToCloudinary(buffer, session.userId);
@@ -239,8 +328,7 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<{ u
     return { url: uploadResult.url };
   } catch (err: unknown) {
     console.error("[uploadProfileAvatarAction] Error:", err);
-    const msg = err instanceof Error ? err.message : "Failed to upload profile photo to Cloudinary";
-    return { error: msg };
+    return { error: "Failed to upload profile photo. Please try again." };
   }
 }
 

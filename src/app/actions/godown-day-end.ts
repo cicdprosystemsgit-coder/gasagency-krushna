@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import {
   getAgencyLiveStockSummary,
@@ -9,7 +10,8 @@ import {
   resolveProductId,
   sortCatalogProducts,
 } from "@/lib/stock-accounting";
-import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
+import { payloadBoundsError } from "@/lib/validation/common";
 import {
   computeLocationSubtotals,
   type GodownDayEndChecklist,
@@ -306,9 +308,8 @@ async function buildLiveInformationalState(agencyId: string, dateStr: string) {
 export async function getGodownDayEndContext(
   dateStr?: string
 ): Promise<{ data?: GodownDayEndContextData; error?: string }> {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("godownDayEnd", "read");
+  if (!session ||
     !["GODOWN_KEEPER", "MANAGER", "ADMIN"].includes(session.role) ||
     !session.agencyId
   ) {
@@ -360,9 +361,8 @@ export async function submitGodownDayEndReport(payload: {
   keeperNotes?: string;
   proofPhotoUrl?: string | null;
 }): Promise<{ report?: GodownDayEndReportDTO; error?: string }> {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("godownDayEnd", "create", { tab: ["godown", "day-end"] });
+  if (!session ||
     !["GODOWN_KEEPER", "MANAGER", "ADMIN"].includes(session.role) ||
     !session.agencyId
   ) {
@@ -377,6 +377,14 @@ export async function submitGodownDayEndReport(payload: {
   if (!Array.isArray(payload.entries) || payload.entries.length === 0) {
     return { error: "Please add at least one physical stock location entry before submitting." };
   }
+  const boundsError = payloadBoundsError(payload, { maxArray: 200, maxNumber: 100_000 });
+  if (boundsError) return { error: boundsError };
+  if (payload.keeperNotes != null && (typeof payload.keeperNotes !== "string" || payload.keeperNotes.length > 2000)) {
+    return { error: "Notes must be at most 2000 characters" };
+  }
+  if (payload.proofPhotoUrl && !/^https:\/\/res\.cloudinary\.com\//.test(String(payload.proofPhotoUrl))) {
+    return { error: "Proof photo must be an uploaded image." };
+  }
 
   const existing = await prisma.godownDayEndReport.findUnique({
     where: {
@@ -388,7 +396,9 @@ export async function submitGodownDayEndReport(payload: {
     select: { id: true, status: true },
   });
 
-  if (existing?.status === "APPROVED" && session.role === "GODOWN_KEEPER") {
+  // Approved reports are locked for everyone but the ADMIN (was keeper-only,
+  // so a manager could silently rewrite an approved day-end).
+  if (existing?.status === "APPROVED" && session.role !== "ADMIN") {
     return { error: "This Day End report has already been approved by Admin and is locked." };
   }
 
@@ -564,9 +574,8 @@ export async function reviewGodownDayEndReport(payload: {
   action: "MANAGER_VERIFY" | "ADMIN_APPROVE" | "CORRECTION_NEEDED";
   note?: string;
 }): Promise<{ report?: GodownDayEndReportDTO; error?: string }> {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("godownDayEnd", "update", { tab: ["godown", "day-end"] });
+  if (!session ||
     !["ADMIN", "MANAGER"].includes(session.role) ||
     !session.agencyId
   ) {
@@ -578,8 +587,17 @@ export async function reviewGodownDayEndReport(payload: {
   });
   if (!existing) return { error: "Day End report not found" };
 
+  if (!["MANAGER_VERIFY", "ADMIN_APPROVE", "CORRECTION_NEEDED"].includes(payload.action)) {
+    return { error: "Invalid review action" };
+  }
   if (payload.action === "ADMIN_APPROVE" && session.role !== "ADMIN") {
     return { error: "Only Admin can perform final approval" };
+  }
+  if (existing.status === "APPROVED" && session.role !== "ADMIN") {
+    return { error: "This Day End report is already approved and locked." };
+  }
+  if (payload.note != null && (typeof payload.note !== "string" || payload.note.length > 1000)) {
+    return { error: "Note must be at most 1000 characters" };
   }
 
   const cleanNote = payload.note?.trim() || null;
@@ -650,9 +668,8 @@ export async function reviewGodownDayEndReport(payload: {
 }
 
 export async function getGodownDayEndReports(limit = 30): Promise<GodownDayEndReportDTO[]> {
-  const session = await getSession();
-  if (
-    !session ||
+  const session = await getAuthorizedSession("godownDayEnd", "read");
+  if (!session ||
     !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) ||
     !session.agencyId
   ) {

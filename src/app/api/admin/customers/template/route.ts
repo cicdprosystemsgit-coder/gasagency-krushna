@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { withRouteAuth } from "@/lib/server/guard";
 import ExcelJS from "exceljs";
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const GET = withRouteAuth(
+  async () => {
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Customers Sample");
@@ -77,4 +74,6 @@ export async function GET() {
         'attachment; filename="customer_import_sample_template.xlsx"',
     },
   });
-}
+  },
+  { permission: ["customers", "create"] }
+);

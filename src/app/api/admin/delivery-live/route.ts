@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
@@ -12,18 +12,8 @@ export const dynamic = "force-dynamic";
  * 1. Deliveries completed on target date (with GPS tags)
  * 2. Live location heartbeats of delivery boys currently active
  */
-export async function GET(request: Request) {
-  const session = await getSession();
-
-  if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      {
-        status: 401,
-        headers: { "Cache-Control": "no-store" },
-      }
-    );
-  }
+export const GET = withRouteAuth(async (request, ctx) => {
+  const session = toSession(ctx);
 
   const url = new URL(request.url);
   const dateQs = url.searchParams.get("date");
@@ -129,4 +119,4 @@ export async function GET(request: Request) {
       },
     }
   );
-}
+}, { roles: ["ADMIN", "MANAGER"] });

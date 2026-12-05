@@ -2,8 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { getLocalDayBounds } from "@/lib/stock-accounting";
+import { formDataToObject, firstError } from "@/lib/validation/common";
+import { DeliveryFormSchema } from "@/lib/validation/deliveries";
+import { parseCoord } from "@/lib/validation/godown";
 
 async function resolveActiveTripLogIdTx(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
@@ -114,9 +118,9 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
   const deliveryLngRaw = formData.get("deliveryLng");
   const deliveryAccuracyRaw = formData.get("deliveryAccuracy");
 
-  const deliveryLat = deliveryLatRaw && !isNaN(Number(deliveryLatRaw)) ? Number(deliveryLatRaw) : null;
-  const deliveryLng = deliveryLngRaw && !isNaN(Number(deliveryLngRaw)) ? Number(deliveryLngRaw) : null;
-  const deliveryAccuracy = deliveryAccuracyRaw && !isNaN(Number(deliveryAccuracyRaw)) ? Number(deliveryAccuracyRaw) : null;
+  const deliveryLat = parseCoord(deliveryLatRaw, 90);
+  const deliveryLng = parseCoord(deliveryLngRaw, 180);
+  const deliveryAccuracy = parseCoord(deliveryAccuracyRaw, 1_000_000);
 
   // ── Delivery Proof Photo URLs (Phase 1 + Phase 2) ─────────────────────────
   const paymentReceiptUrl = (formData.get("paymentReceiptUrl") as string) || null;
@@ -195,8 +199,10 @@ function revalidateDeliveryPaths(paymentMode: string) {
 }
 
 export async function createDeliveryRecord(formData: FormData) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["deliveries", "update"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
 
   const customerId = formData.get("customerId") as string;
   const productId = formData.get("productId") as string;
@@ -204,6 +210,8 @@ export async function createDeliveryRecord(formData: FormData) {
 
   if (!customerId || !productId) return { error: "Customer and product required" };
   if (isNaN(deliveredQty) || deliveredQty < 0) return { error: "Delivered quantity cannot be negative" };
+  const bounds = DeliveryFormSchema.safeParse(formDataToObject(formData));
+  if (!bounds.success) return { error: firstError(bounds.error) };
 
   const [customer, product] = await Promise.all([
     prisma.customer.findFirst({
@@ -294,8 +302,10 @@ export async function createDeliveryRecord(formData: FormData) {
 }
 
 export async function createMultipleDeliveryRecords(formData: FormData) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["deliveries", "update"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
 
   let customerIds: string[] = [];
   try {
@@ -311,7 +321,10 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
   const deliveredQty = Number(formData.get("deliveredQty"));
 
   if (customerIds.length === 0 || !productId) return { error: "At least one customer and product required" };
+  if (customerIds.length > 200) return { error: "Too many customers selected at once" };
   if (isNaN(deliveredQty) || deliveredQty < 0) return { error: "Delivered quantity cannot be negative" };
+  const bounds = DeliveryFormSchema.safeParse(formDataToObject(formData));
+  if (!bounds.success) return { error: firstError(bounds.error) };
 
   const [validCustomers, product] = await Promise.all([
     prisma.customer.findMany({
@@ -409,7 +422,7 @@ export async function collectPendingEmptyCylinder(payload: {
   deliveryId: string;
   collectedQty: number;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("deliveries", "update");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   const qty = Math.floor(Number(payload.collectedQty) || 0);

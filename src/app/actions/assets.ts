@@ -2,13 +2,16 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { type VehicleAgencyAsset } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { firstError, money, optionalText } from "@/lib/validation/common";
 import { buildExcelWorkbookBase64, type ExcelSheetSpec } from "@/lib/excel-builder";
 import { computeProfitSummary } from "@/lib/profit-accounting";
 
 export async function getFinancialSummary(fromStr: string, toStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
   const agencyId = session.agencyId;
 
@@ -170,7 +173,7 @@ export async function getFinancialSummary(fromStr: string, toStr: string) {
 }
 
 export async function getRevenueAndCOGSBreakdown(months = 6) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -266,7 +269,7 @@ export async function getRevenueAndCOGSBreakdown(months = 6) {
 }
 
 export async function getExpenseBreakdown(fromStr: string, toStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { data: [] };
   const agencyId = session.agencyId;
 
@@ -294,7 +297,7 @@ export async function getExpenseBreakdown(fromStr: string, toStr: string) {
 }
 
 export async function getPhysicalAssets() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { assets: [] };
   const agencyId = session.agencyId;
 
@@ -339,7 +342,7 @@ export async function getPhysicalAssets() {
 }
 
 export async function getInventoryValuation() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { valuation: [], totalValue: 0 };
   const agencyId = session.agencyId;
 
@@ -379,7 +382,7 @@ export async function getInventoryValuation() {
 }
 
 export async function getPayrollSummary(month: number, year: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
   const agencyId = session.agencyId;
 
@@ -409,7 +412,7 @@ export async function getPayrollSummary(month: number, year: number) {
 }
 
 export async function getTopDebtors() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { debtors: [] };
   const agencyId = session.agencyId;
 
@@ -457,14 +460,32 @@ export async function getTopDebtors() {
   return { debtors: debtorsList };
 }
 
+/**
+ * Editable asset fields only. Passing the client object straight to Prisma
+ * (mass assignment) let a caller rewrite `agencyId` — moving the asset into
+ * another tenant — or any other column.
+ */
+const AssetUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  registrationDate: z.coerce.date().optional(),
+  lastRenewalDate: z.coerce.date().nullable().optional(),
+  nextRenewalDate: z.coerce.date().nullable().optional(),
+  price: money.optional(),
+  comment: optionalText(1000, "Comment").optional(),
+  isActive: z.boolean().optional(),
+}).strict();
+
 export async function updateAsset(id: string, data: Partial<VehicleAgencyAsset>) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "update");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
+
+  const parsed = AssetUpdateSchema.safeParse(data ?? {});
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
   try {
     const updated = await prisma.vehicleAgencyAsset.update({
       where: { id, agencyId: session.agencyId },
-      data,
+      data: parsed.data,
     });
     revalidatePath("/admin/assets");
     return { asset: updated };
@@ -476,7 +497,7 @@ export async function updateAsset(id: string, data: Partial<VehicleAgencyAsset>)
 
 // ── Dedicated Company Payment Summary (plan §Actions) ────────────────────────
 export async function getCompanyPaymentSummary(fromStr: string, toStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
   const agencyId = session.agencyId;
 
@@ -520,7 +541,7 @@ export async function generateAssetsReport(
   fromStr: string,
   toStr: string
 ): Promise<{ base64: string; filename: string } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -747,7 +768,7 @@ export async function getAssetsExcelSpec(
   fromStr: string,
   toStr: string
 ): Promise<{ filename: string; agencyName: string; sheets: ExcelSheetSpec[] } | { error: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("assets", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }

@@ -2,8 +2,17 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
-import { notifyRolesWithLink } from "@/app/actions/notifications";
+import {
+  businessDate,
+  firstError,
+  money,
+  nonNegativeFieldError,
+  parseBoundedJson,
+  payloadBoundsError,
+} from "@/lib/validation/common";
+import { notifyRolesWithLink } from "@/lib/server/notifications";
 import {
   accumulateOnlineMode,
   accumulateDeliveryToProductMap,
@@ -20,7 +29,7 @@ import {
 } from "@/lib/daily-closing-helpers";
 
 export async function getDeliveryBoysForDate(dateStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -335,7 +344,7 @@ export async function getDeliveryBoysForDate(dateStr: string) {
 }
 
 export async function getOfficeStaffForDate(dateStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -462,17 +471,69 @@ export async function getOfficeStaffForDate(dateStr: string) {
   return { officeStaff: result };
 }
 
+/** Online-payment breakdown rows: each amount must be a non-negative number. */
+function breakdownAmountError(list: unknown): string | null {
+  if (list == null) return null;
+  if (!Array.isArray(list)) return "Invalid online payment breakdown";
+  for (const row of list) {
+    if (!row || typeof row !== "object") return "Invalid online payment breakdown";
+    const err = nonNegativeFieldError(row as Record<string, unknown>, ["amount", "count"]);
+    if (err) return `Online breakdown ${err}`;
+  }
+  return null;
+}
+
+/** Money / count fields of an employee closing row that must be ≥ 0. */
+const EMP_NON_NEGATIVE = [
+  "expectedTotal", "onlineAmount", "udhariAmount", "actualCashGiven", "totalDelivered",
+  "pendingQty", "pendingAmount", "returnedQty", "cashCollected", "kmBasedExtra",
+];
+
+/**
+ * Validates a closing payload: business date, notes length, non-negative
+ * amounts, and every employee referenced belongs to this agency.
+ */
+async function employeeClosingsError(
+  agencyId: string,
+  date: unknown,
+  notes: unknown,
+  rows: Array<Record<string, unknown>>
+): Promise<string | null> {
+  const d = businessDate.safeParse(date);
+  if (!d.success) return firstError(d.error);
+  if (notes != null && (typeof notes !== "string" || notes.length > 1000)) return "Notes must be at most 1000 characters";
+  if (rows.length > 300) return "Too many employee closings";
+
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object") return "Invalid employee closing";
+    const err = nonNegativeFieldError(row, EMP_NON_NEGATIVE);
+    if (err) return err;
+    if (typeof row.deliveryBoyId !== "string" || !row.deliveryBoyId) return "Employee is required for each closing";
+    ids.add(row.deliveryBoyId);
+  }
+  if (ids.size > 0) {
+    const found = await prisma.user.count({ where: { id: { in: [...ids] }, agencyId } });
+    if (found !== ids.size) return "One or more employees were not found in your agency.";
+  }
+  return null;
+}
+
 export async function createDailyClosingWithEmployees(formDataJson: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  const payload = JSON.parse(formDataJson);
+  const bounded = parseBoundedJson(formDataJson);
+  if (!bounded.ok) return { error: bounded.error };
+  const payload = bounded.value as Record<string, any>;
   const { date, notes, employeeClosings, cashVerified } = payload;
 
   if (!date) return { error: "Date is required" };
   if (!employeeClosings || !Array.isArray(employeeClosings)) return { error: "Employee closings are required" };
+  const closingError = await employeeClosingsError(session.agencyId, date, notes, employeeClosings);
+  if (closingError) return { error: closingError };
 
   // Calculate master aggregates
   let totalDeliveries = 0;
@@ -654,12 +715,16 @@ export async function createDailyClosingWithEmployees(formDataJson: string) {
 }
 
 export async function updateDailyClosingEmployee(employeeClosingId: string, formDataJson: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  const payload = JSON.parse(formDataJson);
+  const bounded = parseBoundedJson(formDataJson);
+  if (!bounded.ok) return { error: bounded.error };
+  const payload = bounded.value as Record<string, any>;
+  const amountError = nonNegativeFieldError(payload, EMP_NON_NEGATIVE);
+  if (amountError) return { error: amountError };
   const {
     cylinderBreakdown,
     totalDelivered,
@@ -886,7 +951,7 @@ export async function updateDailyClosingEmployee(employeeClosingId: string, form
 }
 
 export async function verifyCash(closingId: string, cashOnHand: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -896,6 +961,9 @@ export async function verifyCash(closingId: string, cashOnHand: number) {
   });
 
   if (!closing) return { error: "Daily closing not found" };
+  const cashParsed = money.safeParse(cashOnHand);
+  if (!cashParsed.success) return { error: firstError(cashParsed.error) };
+  cashOnHand = cashParsed.data;
 
   const expectedCash = closing.grandExpected - closing.totalOnlinePayment - closing.totalUdhari;
   const shortageAmount = expectedCash > cashOnHand ? expectedCash - cashOnHand : 0;
@@ -917,7 +985,7 @@ export async function verifyCash(closingId: string, cashOnHand: number) {
 }
 
 export async function getDailyClosingDetails(closingId: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   const closing = await prisma.dailyClosing.findUnique({
@@ -939,9 +1007,12 @@ export async function getDailyClosingDetails(closingId: string) {
   return { closing };
 }
 
-export async function approveDailyClosing(id: string, role: string) {
-  const session = await getSession();
+// `_clientRole` is ignored: the approval level comes from the server session.
+// (Trusting it let a MANAGER pass "ADMIN" and perform the final approval.)
+export async function approveDailyClosing(id: string, _clientRole?: string) {
+  const session = await getAuthorizedSession("dailyClosings", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) return { success: false };
+  const role = session.role;
 
   const result = await prisma.$transaction(async (tx) => {
     const closing = await tx.dailyClosing.findUnique({
@@ -951,14 +1022,16 @@ export async function approveDailyClosing(id: string, role: string) {
     if (!closing) throw new Error("Closing not found");
 
     if (role === "ADMIN") {
-      // 1. Mark DailyClosing as APPROVED
-      await tx.dailyClosing.update({
-        where: { id },
+      // 1. Mark DailyClosing as APPROVED — conditional, so a double submit
+      //    cannot run the shortage → udhari payouts twice.
+      const claimed = await tx.dailyClosing.updateMany({
+        where: { id, agencyId: session.agencyId!, status: { not: "APPROVED" } },
         data: {
           status: "APPROVED",
           adminApprovedAt: new Date(),
         },
       });
+      if (claimed.count !== 1) return closing.date;
 
       // 2. Mark all employee closings as APPROVED and adminConfirmedAt
       for (const emp of closing.employeeClosings) {
@@ -1084,7 +1157,7 @@ export async function approveDailyClosing(id: string, role: string) {
 // ─── Delivery Boy Closing Flow Actions ──────────────────────────────────────────
 
 export async function getDeliveryBoyClosingForDate(dateStr?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "read");
   if (!session || session.role !== "DELIVERY_BOY" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -1251,10 +1324,26 @@ export async function submitDeliveryBoyClosing(payload: {
   returnedQty?: number;
   notes?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "create");
   if (!session || session.role !== "DELIVERY_BOY" || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const boundsError =
+    payloadBoundsError(payload) ??
+    nonNegativeFieldError(payload as Record<string, unknown>, [
+      "actualCashGiven", "onlineAmount", "udhariAmount", "pendingAmount", "returnedQty",
+    ]);
+  if (boundsError) return { error: boundsError };
+  const dateCheck = businessDate.safeParse(payload?.date);
+  if (!dateCheck.success) return { error: firstError(dateCheck.error) };
+  if (payload.notes != null && (typeof payload.notes !== "string" || payload.notes.length > 1000)) {
+    return { error: "Notes must be at most 1000 characters" };
+  }
+  if (payload.returnedQty !== undefined && payload.returnedQty !== null && !Number.isInteger(Number(payload.returnedQty))) {
+    return { error: "Returned quantity must be a whole number" };
+  }
+  const breakdownError = breakdownAmountError(payload.onlineBreakdown);
+  if (breakdownError) return { error: breakdownError };
 
   const {
     date,
@@ -1492,9 +1581,17 @@ export async function managerVerifyEmployeeClosing(payload: {
   addShortageToUdhari?: boolean;
   notes?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
+  }
+  const boundsError =
+    payloadBoundsError(payload) ??
+    nonNegativeFieldError(payload as Record<string, unknown>, ["verifiedCash", "onlineAmount", "udhariAmount"]) ??
+    breakdownAmountError(payload?.onlineBreakdown);
+  if (boundsError) return { error: boundsError };
+  if (payload.notes != null && (typeof payload.notes !== "string" || payload.notes.length > 1000)) {
+    return { error: "Notes must be at most 1000 characters" };
   }
 
   const {
@@ -1617,21 +1714,34 @@ export async function managerVerifyEmployeeClosing(payload: {
 
 // Old/Simple compatibility export
 export async function createDailyClosing(formData: FormData) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("dailyClosings", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) return { error: "Unauthorized" };
 
+  const fields = Object.fromEntries(
+    ["totalDeliveries", "totalCollection", "pendingDeliveries", "returnedCylinders", "cashOnHand"]
+      .map((k) => [k, formData.get(k)])
+  );
+  const fieldError = nonNegativeFieldError(fields, Object.keys(fields));
+  if (fieldError) return { error: fieldError };
+  const dateParsed = businessDate.safeParse(formData.get("date") ?? "");
+  if (!dateParsed.success) return { error: firstError(dateParsed.error) };
+  const notes = (formData.get("notes") as string) || null;
+  if (notes && notes.length > 1000) return { error: "Notes must be at most 1000 characters" };
+
   const totalDeliveries = Number(formData.get("totalDeliveries"));
-  if (!totalDeliveries && totalDeliveries !== 0) return { error: "Total deliveries required" };
+  if (formData.get("totalDeliveries") == null || formData.get("totalDeliveries") === "") {
+    return { error: "Total deliveries required" };
+  }
 
   const closing = await prisma.dailyClosing.create({
     data: {
-      date: new Date(formData.get("date") as string),
+      date: dateParsed.data,
       totalDeliveries,
       totalCollection: Number(formData.get("totalCollection")) || 0,
       pendingDeliveries: Number(formData.get("pendingDeliveries")) || 0,
       returnedCylinders: Number(formData.get("returnedCylinders")) || 0,
       cashOnHand: Number(formData.get("cashOnHand")) || 0,
-      notes: (formData.get("notes") as string) || null,
+      notes,
       agencyId: session.agencyId,
       status: "PENDING",
     },

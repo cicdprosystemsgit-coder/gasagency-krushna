@@ -2,14 +2,34 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
-import { notifyRolesWithLink } from "@/app/actions/notifications";
+import { notifyRolesWithLink } from "@/lib/server/notifications";
 import { getRoleDashboardPrefix } from "@/lib/notification-link";
+import { assertOwned } from "@/lib/server/guard";
+import { firstError } from "@/lib/validation/common";
+import {
+  punchCoordsSchema,
+  monthYearSchema,
+  markAttendanceSchema,
+  bulkMarkAttendanceSchema,
+  regularizationRequestSchema,
+  reviewRegularizationSchema,
+  shiftSchema,
+  dateRangeSchema,
+  attendanceDate,
+} from "@/lib/validation/attendance";
+import { id as idSchema } from "@/lib/validation/common";
+
+const ADMIN_ROLES = ["ADMIN", "MANAGER"];
 
 // ── Punch In ─────────────────────────────────────────────────────────────────
-export async function punchIn(lat?: number, lng?: number) {
-  const session = await getSession();
+export async function punchIn(rawLat?: number, rawLng?: number) {
+  const session = await getAuthorizedSession("attendance", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
+  const coords = punchCoordsSchema.safeParse({ lat: rawLat ?? undefined, lng: rawLng ?? undefined });
+  if (!coords.success) return { error: "Invalid location" };
+  const { lat, lng } = coords.data;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -50,9 +70,12 @@ export async function punchIn(lat?: number, lng?: number) {
 }
 
 // ── Punch Out ────────────────────────────────────────────────────────────────
-export async function punchOut(lat?: number, lng?: number) {
-  const session = await getSession();
+export async function punchOut(rawLat?: number, rawLng?: number) {
+  const session = await getAuthorizedSession("attendance", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
+  const coords = punchCoordsSchema.safeParse({ lat: rawLat ?? undefined, lng: rawLng ?? undefined });
+  if (!coords.success) return { error: "Invalid location" };
+  const { lat, lng } = coords.data;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -79,7 +102,7 @@ export async function punchOut(lat?: number, lng?: number) {
 
 // ── Get today's attendance for current user ──────────────────────────────────
 export async function getMyTodayAttendance() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !session.agencyId) return { attendance: null };
 
   const today = new Date();
@@ -98,8 +121,10 @@ export async function getMyTodayAttendance() {
 
 // ── Get monthly history for current user ─────────────────────────────────────
 export async function getMyAttendanceHistory(month: number, year: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized", data: [] };
+  const my = monthYearSchema.safeParse({ month, year });
+  if (!my.success) return { error: firstError(my.error), data: [] };
 
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0, 23, 59, 59);
@@ -118,10 +143,12 @@ export async function getMyAttendanceHistory(month: number, year: number) {
 
 // ── Admin: Get attendance summary for a month ────────────────────────────────
 export async function getAttendanceSummary(month: number, year: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized", data: [] };
   }
+  const my = monthYearSchema.safeParse({ month, year });
+  if (!my.success) return { error: firstError(my.error), data: [] };
 
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0, 23, 59, 59);
@@ -142,12 +169,16 @@ export async function markAttendance(data: {
   status: string;
   notes?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const parsed = markAttendanceSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  data = { ...data, ...parsed.data, date: data.date, notes: parsed.data.notes ?? undefined };
+  if (!(await assertOwned(session, "user", data.employeeId))) return { error: "Employee not found" };
 
-  const date = new Date(data.date);
+  const date = new Date(parsed.data.date);
   date.setHours(0, 0, 0, 0);
 
   const attendance = await prisma.attendance.upsert({
@@ -187,15 +218,21 @@ export async function markAttendance(data: {
 
 // ── Admin: Bulk Mark Attendance ──────────────────────────────────────────────
 export async function bulkMarkAttendance(employeeIds: string[], dateStr: string, status: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const parsed = bulkMarkAttendanceSchema.safeParse({ employeeIds, date: dateStr, status });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  employeeIds = [...new Set(parsed.data.employeeIds)];
+  status = parsed.data.status;
 
-  const date = new Date(dateStr);
+  const date = new Date(parsed.data.date);
   date.setHours(0, 0, 0, 0);
 
   const agencyId = session.agencyId;
+  const owned = await prisma.user.count({ where: { id: { in: employeeIds }, agencyId } });
+  if (owned !== employeeIds.length) return { error: "One or more employees were not found" };
 
   const results = await prisma.$transaction(
     employeeIds.map((employeeId) =>
@@ -237,12 +274,14 @@ export async function bulkMarkAttendance(employeeIds: string[], dateStr: string,
 
 // ── Get all employees' attendance for today (admin view) ─────────────────────
 export async function getTodayAttendanceSummary(dateStr?: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized", data: [] };
   }
 
-  const today = dateStr ? new Date(dateStr) : new Date();
+  const parsedDate = dateStr ? attendanceDate.safeParse(dateStr) : null;
+  if (parsedDate && !parsedDate.success) return { error: "Invalid date", data: [] };
+  const today = parsedDate ? new Date(parsedDate.data) : new Date();
   today.setHours(0, 0, 0, 0);
 
   const employees = await prisma.user.findMany({
@@ -290,10 +329,12 @@ export async function submitRegularizationRequest(data: {
   requestedPunchIn?: string;
   requestedPunchOut?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
+  const parsed = regularizationRequestSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
 
-  const reqDate = new Date(data.date);
+  const reqDate = new Date(parsed.data.date);
   reqDate.setHours(0, 0, 0, 0);
 
   const request = await prisma.attendanceRegularization.create({
@@ -301,9 +342,9 @@ export async function submitRegularizationRequest(data: {
       agencyId: session.agencyId,
       employeeId: session.userId,
       date: reqDate,
-      reason: data.reason,
-      requestedPunchIn: data.requestedPunchIn ? new Date(data.requestedPunchIn) : null,
-      requestedPunchOut: data.requestedPunchOut ? new Date(data.requestedPunchOut) : null,
+      reason: parsed.data.reason,
+      requestedPunchIn: parsed.data.requestedPunchIn ?? null,
+      requestedPunchOut: parsed.data.requestedPunchOut ?? null,
       status: "PENDING",
     },
   });
@@ -314,7 +355,7 @@ export async function submitRegularizationRequest(data: {
     roles: ["ADMIN", "MANAGER"],
     type: "ATTENDANCE_REGULARIZATION",
     title: "New Regularization Request",
-    body: `${session.name || "An employee"} requested regularization for ${data.date}.`,
+    body: `${session.name || "An employee"} requested regularization for ${reqDate.toISOString().slice(0, 10)}.`,
     subPath: "/attendance?tab=regularization",
     excludeUserId: session.userId,
   });
@@ -323,7 +364,7 @@ export async function submitRegularizationRequest(data: {
 }
 
 export async function getRegularizationRequests() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized", data: [] };
   }
@@ -344,10 +385,14 @@ export async function reviewRegularizationRequest(
   status: "APPROVED" | "REJECTED",
   reviewNote?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const parsed = reviewRegularizationSchema.safeParse({ id, status, reviewNote });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  status = parsed.data.status;
+  reviewNote = parsed.data.reviewNote ?? undefined;
 
   const request = await prisma.attendanceRegularization.findUnique({
     where: { id, agencyId: session.agencyId },
@@ -355,8 +400,18 @@ export async function reviewRegularizationRequest(
   });
 
   if (!request) return { error: "Request not found" };
+  if (request.status !== "PENDING") return { error: "This request has already been reviewed" };
+  if (request.employeeId === session.userId) return { error: "You cannot review your own request" };
 
-  const result = await prisma.$transaction(async (tx) => {
+  let result;
+  try {
+  result = await prisma.$transaction(async (tx) => {
+    // Claim the PENDING row atomically so two reviewers cannot both decide it.
+    const claimed = await tx.attendanceRegularization.updateMany({
+      where: { id, agencyId: request.agencyId, status: "PENDING" },
+      data: { status },
+    });
+    if (claimed.count !== 1) throw new Error("ALREADY_REVIEWED");
     const updated = await tx.attendanceRegularization.update({
       where: { id },
       data: {
@@ -419,6 +474,10 @@ export async function reviewRegularizationRequest(
 
     return updated;
   });
+  } catch (e) {
+    if (e instanceof Error && e.message === "ALREADY_REVIEWED") return { error: "This request has already been reviewed" };
+    throw e;
+  }
 
   revalidatePath("/admin/attendance");
   return { request: result };
@@ -432,10 +491,13 @@ export async function createShift(data: {
   gracePeriod?: number;
   isDefault?: boolean;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
+  const parsed = shiftSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  data = parsed.data;
 
   if (data.isDefault) {
     await prisma.workShift.updateMany({
@@ -472,7 +534,7 @@ export async function createShift(data: {
 }
 
 export async function getShifts() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized", data: [] };
 
   const shifts = await prisma.workShift.findMany({
@@ -484,14 +546,14 @@ export async function getShifts() {
 }
 
 export async function deleteShift(id: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("attendance", "delete");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  await prisma.workShift.delete({
-    where: { id, agencyId: session.agencyId },
-  });
+  if (!idSchema.safeParse(id).success) return { error: "Invalid shift" };
+  const removed = await prisma.workShift.deleteMany({ where: { id, agencyId: session.agencyId } });
+  if (removed.count === 0) return { error: "Shift not found" };
 
   revalidatePath("/admin/attendance");
   return { success: true };
@@ -499,8 +561,9 @@ export async function deleteShift(id: string) {
 
 // ── Admin Dashboard & Stats Snapshots ────────────────────────────────────────
 export async function getAdminDashboardAttendanceSnapshot() {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  const session = await getAuthorizedSession("attendance", "read");
+  // Agency-wide figures (incl. names of absent staff): admins/managers only.
+  if (!session || !session.agencyId || !ADMIN_ROLES.includes(session.role)) return { error: "Unauthorized" };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -543,8 +606,10 @@ export async function getAdminDashboardAttendanceSnapshot() {
 }
 
 export async function getAttendanceStreaks(month: number, year: number) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized", data: [] };
+  const session = await getAuthorizedSession("attendance", "read");
+  if (!session || !session.agencyId || !ADMIN_ROLES.includes(session.role)) return { error: "Unauthorized", data: [] };
+  const my = monthYearSchema.safeParse({ month, year });
+  if (!my.success) return { error: firstError(my.error), data: [] };
 
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0, 23, 59, 59);
@@ -578,12 +643,17 @@ export async function getAttendanceStreaks(month: number, year: number) {
 
 // ── Late Arrival & Early Departure Report Action ─────────────────────────────
 export async function getLateEarlyReport(startDateStr: string, endDateStr: string, employeeIds?: string[]) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized", data: [] };
+  const session = await getAuthorizedSession("attendance", "read");
+  if (!session || !session.agencyId || !ADMIN_ROLES.includes(session.role)) return { error: "Unauthorized", data: [] };
+  const range = dateRangeSchema.safeParse({ start: startDateStr, end: endDateStr });
+  if (!range.success) return { error: firstError(range.error), data: [] };
+  if (employeeIds !== undefined && (!Array.isArray(employeeIds) || employeeIds.length > 500 || !employeeIds.every((e) => idSchema.safeParse(e).success))) {
+    return { error: "Invalid employee filter", data: [] };
+  }
 
-  const start = new Date(startDateStr);
+  const start = new Date(range.data.start);
   start.setHours(0, 0, 0, 0);
-  const end = new Date(endDateStr);
+  const end = new Date(range.data.end);
   end.setHours(23, 59, 59, 999);
 
   const defaultShift =
@@ -661,8 +731,10 @@ export async function getLateEarlyReport(startDateStr: string, endDateStr: strin
 
 // ── Overtime Report Action ───────────────────────────────────────────────────
 export async function getOvertimeReport(month: number, year: number) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized", data: [] };
+  const session = await getAuthorizedSession("attendance", "read");
+  if (!session || !session.agencyId || !ADMIN_ROLES.includes(session.role)) return { error: "Unauthorized", data: [] };
+  const my = monthYearSchema.safeParse({ month, year });
+  if (!my.success) return { error: firstError(my.error), data: [] };
 
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0, 23, 59, 59);

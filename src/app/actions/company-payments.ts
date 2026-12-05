@@ -2,9 +2,22 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession, assertOwned } from "@/lib/server/guard";
 import { type CompanyPayment } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
-import { syncCompanyPaymentToPersonalAccount, removeCompanyPaymentSync } from "./agency-account-sync";
+import { syncCompanyPaymentToPersonalAccount, removeCompanyPaymentSync } from "@/lib/server/agency-account-sync";
+import { formDataToObject, firstError } from "@/lib/validation/common";
+import { CompanyPaymentSchema } from "@/lib/validation/transactions";
+
+/** Validates the form and checks the linked product belongs to the agency. */
+async function parseCompanyPayment(formData: FormData, agencyId: string) {
+  const parsed = CompanyPaymentSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  if (parsed.data.productId && !(await assertOwned({ agencyId }, "product", parsed.data.productId))) {
+    return { error: "Product not found" };
+  }
+  return parsed.data;
+}
 
 export async function getCompanyPayments(filters?: {
   from?: string;
@@ -12,7 +25,7 @@ export async function getCompanyPayments(filters?: {
   productId?: string;
   oilCompany?: string;
 }) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("companyPayments", "read");
   if (!session || !session.agencyId) return { error: "Unauthorized", payments: [] };
 
   const where: any = { agencyId: session.agencyId };
@@ -44,33 +57,24 @@ export async function getCompanyPayments(filters?: {
 }
 
 export async function createCompanyPayment(formData: FormData): Promise<{ payment?: CompanyPayment; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("companyPayments", "create");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  const dateStr = formData.get("date") as string;
-  const amountVal = Number(formData.get("amount"));
-  const paymentMode = (formData.get("paymentMode") as string) || "NEFT";
-  const referenceNo = (formData.get("referenceNo") as string)?.trim() || null;
-  const invoiceNo = (formData.get("invoiceNo") as string)?.trim() || null;
-  const productId = (formData.get("productId") as string) || null;
-  const qtyCylinders = formData.get("qtyCylinders") ? Number(formData.get("qtyCylinders")) : null;
-  const oilCompany = (formData.get("oilCompany") as string)?.trim() || null;
-  const description = (formData.get("description") as string)?.trim() || null;
-
-  if (!dateStr) return { error: "Date is required" };
-  if (isNaN(amountVal) || amountVal <= 0) return { error: "Valid amount is required" };
+  const input = await parseCompanyPayment(formData, session.agencyId);
+  if ("error" in input) return { error: input.error };
+  const { date, amount, paymentMode, referenceNo, invoiceNo, productId, qtyCylinders, oilCompany, description } = input;
 
   try {
     const payment = await prisma.companyPayment.create({
       data: {
-        date: new Date(dateStr),
-        amount: amountVal,
+        date,
+        amount,
         paymentMode,
         referenceNo,
         invoiceNo,
-        productId: productId === "NONE" || !productId ? null : productId,
+        productId,
         qtyCylinders,
         oilCompany,
         description,
@@ -92,34 +96,25 @@ export async function createCompanyPayment(formData: FormData): Promise<{ paymen
 }
 
 export async function updateCompanyPayment(id: string, formData: FormData): Promise<{ payment?: CompanyPayment; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("companyPayments", "update");
   if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
     return { error: "Unauthorized" };
   }
 
-  const dateStr = formData.get("date") as string;
-  const amountVal = Number(formData.get("amount"));
-  const paymentMode = (formData.get("paymentMode") as string) || "NEFT";
-  const referenceNo = (formData.get("referenceNo") as string)?.trim() || null;
-  const invoiceNo = (formData.get("invoiceNo") as string)?.trim() || null;
-  const productId = (formData.get("productId") as string) || null;
-  const qtyCylinders = formData.get("qtyCylinders") ? Number(formData.get("qtyCylinders")) : null;
-  const oilCompany = (formData.get("oilCompany") as string)?.trim() || null;
-  const description = (formData.get("description") as string)?.trim() || null;
-
-  if (!dateStr) return { error: "Date is required" };
-  if (isNaN(amountVal) || amountVal <= 0) return { error: "Valid amount is required" };
+  const input = await parseCompanyPayment(formData, session.agencyId);
+  if ("error" in input) return { error: input.error };
+  const { date, amount, paymentMode, referenceNo, invoiceNo, productId, qtyCylinders, oilCompany, description } = input;
 
   try {
     const payment = await prisma.companyPayment.update({
       where: { id, agencyId: session.agencyId },
       data: {
-        date: new Date(dateStr),
-        amount: amountVal,
+        date,
+        amount,
         paymentMode,
         referenceNo,
         invoiceNo,
-        productId: productId === "NONE" || !productId ? null : productId,
+        productId,
         qtyCylinders,
         oilCompany,
         description,
@@ -139,7 +134,7 @@ export async function updateCompanyPayment(id: string, formData: FormData): Prom
 }
 
 export async function deleteCompanyPayment(id: string): Promise<{ success: boolean; error?: string }> {
-  const session = await getSession();
+  const session = await getAuthorizedSession("companyPayments", "delete");
   if (!session || session.role !== "ADMIN" || !session.agencyId) {
     return { success: false, error: "Unauthorized" };
   }

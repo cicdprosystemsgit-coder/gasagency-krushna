@@ -6,6 +6,8 @@ import {
   storeRefreshToken,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { getClientIp } from "@/lib/server/crypto-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +21,15 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const ip = getClientIp(req.headers);
+    if (!(await checkRateLimit(`mobile-refresh:${ip}`, 30, 15 * 60_000))) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+
+    const body = await req.json().catch(() => ({}));
     const rawToken: string | undefined = body?.refreshToken;
 
-    if (!rawToken) {
+    if (!rawToken || typeof rawToken !== "string") {
       return NextResponse.json({ error: "No refresh token" }, { status: 401 });
     }
 
@@ -33,11 +40,17 @@ export async function POST(req: NextRequest) {
     }
 
     // Validate against DB (checks not revoked, hash match) + rotate (old token is revoked)
-    const { valid, userId } = await validateAndRotateRefreshToken({
+    const { valid, userId, familyId, concurrentRotation } = await validateAndRotateRefreshToken({
       jti: payload.jti,
       userId: payload.sub,
       rawToken,
     });
+
+    if (concurrentRotation) {
+      // M1: the app fired two refreshes with the same token; the other one already holds
+      // the new pair. Not a replay — don't end the session.
+      return NextResponse.json({ error: "Concurrent refresh", retry: true }, { status: 409 });
+    }
 
     if (!valid || !userId) {
       return NextResponse.json(
@@ -58,7 +71,7 @@ export async function POST(req: NextRequest) {
         isActive: true,
         customRole: true,
         customRoleId: true,
-        agency: { select: { slug: true } },
+        agency: { select: { slug: true, status: true } },
       },
     });
 
@@ -66,7 +79,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Account inactive" }, { status: 401 });
     }
 
-    const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+    if (user.role !== "SYSTEM_ADMIN" && user.agency && user.agency.status !== "ACTIVE") {
+      return NextResponse.json({ error: "Agency account is not active" }, { status: 403 });
+    }
+
     const userAgent = req.headers.get("user-agent") ?? "unknown";
 
     // Issue new token pair
@@ -83,6 +99,7 @@ export async function POST(req: NextRequest) {
 
     await storeRefreshToken({
       jti: refreshJti,
+      familyId,
       userId: user.id,
       rawToken: rawRefreshToken,
       ipAddress: ip,
@@ -99,4 +116,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
-

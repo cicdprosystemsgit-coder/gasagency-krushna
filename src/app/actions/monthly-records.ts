@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
+import { decryptField } from "@/lib/encryption";
 import { revalidatePath } from "next/cache";
 import {
   getAgencyLiveStockSummary,
@@ -191,7 +193,7 @@ export async function getMonthlyMasterSheet(
   month: number
 ): Promise<MonthlyMasterSheetData | { error: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("monthlyRecords", "read");
     if (!session || !session.agencyId) {
       return { error: "Unauthorized" };
     }
@@ -930,7 +932,7 @@ export async function getMonthlyMasterSheet(
       return {
         accountId: acc.id,
         bankName: acc.bankName || acc.name,
-        accountNo: acc.accountNo,
+        accountNo: decryptField(acc.accountNo),
         openingBalance: Math.round(open),
         creditAmount: Math.round(cr),
         debitAmount: Math.round(dr),
@@ -1151,7 +1153,7 @@ export async function saveMonthlyMasterSheet(payload: {
   lock?: boolean;
 }): Promise<{ success?: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("monthlyRecords", "create");
     if (!session || !["ADMIN", "MANAGER"].includes(session.role) || !session.agencyId) {
       return { error: "Unauthorized" };
     }
@@ -1301,7 +1303,7 @@ export async function getMonthlyDaySheet(
   day: number
 ): Promise<DailyGodownSheetData | { error: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("monthlyRecords", "read");
     if (!session || !session.agencyId) {
       return { error: "Unauthorized" };
     }

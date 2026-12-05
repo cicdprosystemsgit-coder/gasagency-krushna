@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
+import { checkUpload, MB } from "@/lib/server/uploads";
 import { revalidatePath } from "next/cache";
 
 export type ActionState = {
@@ -14,18 +16,21 @@ export async function updateAgencyBranding(
   formData: FormData
 ): Promise<ActionState> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("branding", "update");
     if (!session || !session.agencyId || session.role !== "ADMIN") {
       return { error: "Unauthorized: Only administrators can update branding settings." };
     }
 
-    const name = formData.get("name") as string;
-    const themeColor = formData.get("themeColor") as string;
-    const logoFile = formData.get("logo") as File | null;
+    const name = String(formData.get("name") ?? "");
+    const themeColor = String(formData.get("themeColor") ?? "");
+    const logoFile = formData.get("logo");
     const clearLogo = formData.get("clearLogo") === "true";
 
     if (!name || name.trim().length === 0) {
       return { error: "Agency name is required." };
+    }
+    if (name.trim().length > 120) {
+      return { error: "Agency name must be 120 characters or less." };
     }
 
     if (!themeColor || !/^#[0-9A-F]{6}$/i.test(themeColor)) {
@@ -36,16 +41,22 @@ export async function updateAgencyBranding(
 
     if (clearLogo) {
       logoBase64 = null;
-    } else if (logoFile && logoFile.size > 0) {
+    } else if (logoFile instanceof File && logoFile.size > 0) {
       // Limit to 1MB
-      if (logoFile.size > 1 * 1024 * 1024) {
+      if (logoFile.size > 1 * MB) {
         return { error: "Logo file size must be less than 1MB." };
       }
 
-      // Convert file to base64
-      const buffer = Buffer.from(await logoFile.arrayBuffer());
-      const base64Data = buffer.toString("base64");
-      logoBase64 = `data:${logoFile.type};base64,${base64Data}`;
+      // The data-URL MIME comes from the detected type of the re-encoded image,
+      // never from the client (which could claim text/html or image/svg+xml).
+      const checked = await checkUpload(Buffer.from(await logoFile.arrayBuffer()), {
+        allow: ["image/jpeg", "image/png", "image/webp", "image/gif"],
+        maxBytes: 1 * MB,
+        imageFormat: "png", // keeps logo transparency
+        maxPx: 512,
+      });
+      if (!checked.ok) return { error: "Logo must be a PNG, JPG, WebP or GIF image." };
+      logoBase64 = `data:${checked.mime};base64,${checked.buffer.toString("base64")}`;
     }
 
     await prisma.agency.update({
@@ -59,8 +70,8 @@ export async function updateAgencyBranding(
 
     revalidatePath("/", "layout");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("[updateAgencyBranding] Error updating branding:", error);
-    return { error: error.message || "Failed to update branding settings." };
+    return { error: "Failed to update branding settings." };
   }
 }

@@ -2,9 +2,10 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 
 export async function getRegulatorRecords() {
-  const session = await getSession();
+  const session = await getAuthorizedSession("regulators", "read");
   if (!session || !session.agencyId) return [];
 
   const records = await prisma.regulatorRecord.findMany({

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import { getLocalDayBounds, sortCatalogProducts } from "@/lib/stock-accounting";
 import { reconcileStaffDay } from "@/lib/cylinder-reconciliation";
@@ -140,7 +141,7 @@ export interface DailySheetData {
 
 export async function getDailySheetData(dateStr: string): Promise<DailySheetData | { error: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("dailySheet", "read");
     if (!session || !session.agencyId) {
       return { error: "Unauthorized" };
     }
@@ -685,18 +686,32 @@ export async function saveDailySheet(payload: {
   lock?: boolean;
 }): Promise<{ success?: boolean; error?: string }> {
   try {
-    const session = await getSession();
+    const session = await getAuthorizedSession("dailySheet", "create");
     if (!session || !["ADMIN", "MANAGER", "GODOWN_KEEPER"].includes(session.role) || !session.agencyId) {
       return { error: "Unauthorized" };
     }
 
     const agencyId = session.agencyId;
-    const targetDate = new Date(payload.date);
+    const targetDate = new Date(payload?.date);
+    if (Number.isNaN(targetDate.getTime()) || targetDate.getTime() > Date.now() + 86_400_000) {
+      return { error: "Enter a valid date" };
+    }
+    if (payload.notes != null && (typeof payload.notes !== "string" || payload.notes.length > 2000)) {
+      return { error: "Notes must be at most 2000 characters" };
+    }
     const dayStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
 
     const existing = await prisma.dailyStockRegister.findFirst({
       where: { agencyId, date: dayStart },
     });
+
+    // Workflow: only ADMIN / MANAGER can lock (VERIFIED) a day or change a
+    // verified one — a re-save used to silently unlock it back to CLOSED.
+    const canVerify = session.role === "ADMIN" || session.role === "MANAGER";
+    if (payload.lock && !canVerify) return { error: "Only the admin or manager can lock the daily sheet." };
+    if (existing?.status === "VERIFIED" && !canVerify) {
+      return { error: "This day's sheet is already verified and locked." };
+    }
 
     const newStatus = payload.lock ? "VERIFIED" : "CLOSED";
 

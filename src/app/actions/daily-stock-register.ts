@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
 import {
   getAgencyStockWithRegisterBreakdown,
@@ -9,6 +10,7 @@ import {
   sortCatalogProducts,
 } from "@/lib/stock-accounting";
 import { reconcileStaffDay } from "@/lib/cylinder-reconciliation";
+import { businessDate, firstError, payloadBoundsError } from "@/lib/validation/common";
 
 export interface StockRegisterFilterDate {
   date: string;
@@ -125,7 +127,7 @@ function legacyCategoryKeyForName(pName: string): string {
 }
 
 export async function getDailyStockRegisterData(dateStr: string) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("stock", "read");
   if (!session || !session.agencyId) {
     return { error: "Unauthorized" };
   }
@@ -504,6 +506,29 @@ export async function getDailyStockRegisterData(dateStr: string) {
   };
 }
 
+/** Every number inside cashNotes / physicalStock / stockLimits must be ≥ 0. */
+function stockAuditNumbersError(payload: {
+  cashNotes?: unknown;
+  physicalStock?: unknown;
+  stockLimits?: unknown;
+}): string | null {
+  const check = (v: unknown, path: string): string | null => {
+    if (typeof v === "number") return v < 0 ? `${path}: cannot be negative` : null;
+    if (v && typeof v === "object") {
+      for (const [k, child] of Object.entries(v)) {
+        const e = check(child, `${path}.${k}`);
+        if (e) return e;
+      }
+    }
+    return null;
+  };
+  return (
+    check(payload.cashNotes, "cashNotes") ??
+    check(payload.physicalStock, "physicalStock") ??
+    check(payload.stockLimits, "stockLimits")
+  );
+}
+
 export async function saveDailyStockAudit(payload: {
   date: string;
   cashNotes?: Record<string, number>;
@@ -512,13 +537,38 @@ export async function saveDailyStockAudit(payload: {
   notes?: string;
   status?: string;
 }) {
-  const session = await getSession();
-  if (!session || !session.agencyId) {
-    return { error: "Unauthorized" };
-  }
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ permission: ["stock", "create"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
 
   const agencyId = session.agencyId;
+
+  // ── Input bounds: counts/amounts finite & non-negative, sane sizes ────────
+  const boundsError = payloadBoundsError(payload, { maxArray: 200 }) ?? stockAuditNumbersError(payload);
+  if (boundsError) return { error: boundsError };
+  const dateCheck = businessDate.safeParse(payload.date);
+  if (!dateCheck.success) return { error: firstError(dateCheck.error) };
+  if (payload.notes != null && (typeof payload.notes !== "string" || payload.notes.length > 2000)) {
+    return { error: "Notes must be at most 2000 characters" };
+  }
+  const requested = payload.status ?? "OPEN";
+  if (!["OPEN", "CLOSED", "VERIFIED"].includes(requested)) return { error: "Invalid status" };
+
+  // ── Workflow: only ADMIN / MANAGER verify, edit a verified day, or set limits
+  const canVerify = session.role === "ADMIN" || session.role === "MANAGER";
+  const status = requested === "VERIFIED" && !canVerify ? "CLOSED" : requested;
+  const stockLimits = canVerify ? payload.stockLimits : undefined;
+
   const { dayStart } = getLocalDayBounds(payload.date);
+  const current = await prisma.dailyStockRegister.findUnique({
+    where: { agencyId_date: { agencyId, date: dayStart } },
+    select: { status: true },
+  });
+  if (current?.status === "VERIFIED" && !canVerify) {
+    return { error: "This day's stock register is already verified and locked." };
+  }
+  payload = { ...payload, status, stockLimits };
 
   try {
     const record = await prisma.dailyStockRegister.upsert({
@@ -557,7 +607,7 @@ export async function saveDailyStockAudit(payload: {
     return { success: true, record };
   } catch (err: any) {
     console.error("saveDailyStockAudit error:", err);
-    return { error: err?.message || "Failed to save stock audit record" };
+    return { error: "Failed to save stock audit record" };
   }
 }
 
@@ -565,7 +615,7 @@ export async function updateAgencyStockLimits(
   limits: Record<string, { minStock: number; maxStock: number }>,
   dateStr?: string
 ) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("stock", "update");
   if (!session || !session.agencyId) {
     return { error: "Unauthorized" };
   }

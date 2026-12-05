@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { withRouteAuth, toSession } from "@/lib/server/guard";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +10,17 @@ export const dynamic = "force-dynamic";
 
 const EXPORT_DIR = path.join(os.tmpdir(), "gasagency-exports");
 const TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+const ALLOWED_EXPORT_MIMES = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  "text/csv",
+  "application/zip",
+  "image/png",
+  "image/jpeg",
+  "application/octet-stream",
+]);
 
 interface ExportMeta {
   filename: string;
@@ -59,18 +71,16 @@ async function cleanupExpiredExports() {
   }
 }
 
-export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
+  const session = toSession(ctx);
   try {
     const body = await req.json();
     const base64 = typeof body.base64 === "string" ? body.base64 : "";
     const filename = sanitizeFilename(typeof body.filename === "string" ? body.filename : "export.pdf");
+    // Only allow known export formats — never let a client choose text/html,
+    // image/svg+xml etc. (would be stored XSS served from our origin).
     const mime =
-      typeof body.mime === "string" && body.mime
+      typeof body.mime === "string" && ALLOWED_EXPORT_MIMES.has(body.mime)
         ? body.mime
         : "application/octet-stream";
 
@@ -106,12 +116,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ token, url, filename, size: buffer.length });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to prepare export file" },
+      { error: (console.error("[exports/file]", err), "Failed to prepare export file") },
       { status: 500 }
     );
   }
-}
+}, { allowSystemAdmin: true });
 
+// GET stays outside withRouteAuth on purpose: the link is authorized by its HMAC
+// signature (the browser's download may not carry the session), with the owning
+// session accepted as a fallback.
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token") ?? "";
   const sig = req.nextUrl.searchParams.get("sig") ?? "";
@@ -148,7 +161,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(buffer, {
       status: 200,
       headers: {
-        "Content-Type": meta.mime,
+        "Content-Type": ALLOWED_EXPORT_MIMES.has(meta.mime) ? meta.mime : "application/octet-stream",
         "Content-Disposition": `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`,
         "Content-Length": String(buffer.length),
         "Cache-Control": "no-store, private",

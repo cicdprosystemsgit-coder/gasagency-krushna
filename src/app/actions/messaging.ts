@@ -2,7 +2,18 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { firstError, id as idSchema, phone as phoneSchema, text, qty, MAX_QTY } from "@/lib/validation/common";
+import { monthYearSchema } from "@/lib/validation/attendance";
+
+const sendSchema = z.object({
+  recipientPhone: phoneSchema,
+  // WhatsApp text messages are capped at 4096 characters.
+  message: text(4096, "Message").pipe(z.string().min(1, "Message is required")),
+  type: z.string().regex(/^[A-Z_]{1,40}$/, "Invalid message type"),
+});
 
 // ── WhatsApp message via Meta Cloud API ────────────────────────────────────
 async function sendWhatsAppMessage(
@@ -47,8 +58,13 @@ export async function sendWhatsApp(data: {
   message: string;
   type: string;
 }) {
-  const session = await getSession();
-  if (!session || !session.agencyId) return { error: "Unauthorized" };
+  // Server-side authorization (fresh DB role/agency + RBAC overrides).
+  const auth = await authorize({ roles: ["ADMIN", "MANAGER"] });
+  if (!auth.ok) return { error: auth.error };
+  const session = toSession(auth.ctx);
+  const parsed = sendSchema.safeParse(data);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  data = parsed.data;
 
   const agency = await prisma.agency.findUnique({
     where: { id: session.agencyId },
@@ -92,8 +108,11 @@ export async function sendWhatsApp(data: {
 
 // ── Send salary slip notification ──────────────────────────────────────────
 export async function sendSalarySlipWhatsApp(employeeId: string, month: number, year: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "create");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { error: "Unauthorized" };
+  if (!idSchema.safeParse(employeeId).success) return { error: "Invalid employee" };
+  const my = monthYearSchema.safeParse({ month, year });
+  if (!my.success) return { error: firstError(my.error) };
 
   const employee = await prisma.user.findFirst({
     where: { id: employeeId, agencyId: session.agencyId },
@@ -114,8 +133,12 @@ export async function sendSalarySlipWhatsApp(employeeId: string, month: number, 
 
 // ── Send delivery OTP/confirmation to customer ─────────────────────────────
 export async function sendDeliveryConfirmation(customerId: string, cylindersDelivered: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
+  if (!idSchema.safeParse(customerId).success) return { error: "Invalid customer" };
+  const count = qty.safeParse(cylindersDelivered);
+  if (!count.success) return { error: firstError(count.error) };
+  cylindersDelivered = count.data;
 
   const customer = await prisma.customer.findFirst({
     where: { id: customerId, agencyId: session.agencyId },
@@ -135,8 +158,14 @@ export async function sendDeliveryConfirmation(customerId: string, cylindersDeli
 
 // ── Send low stock alert to godown keeper ─────────────────────────────────
 export async function sendLowStockAlert(productName: string, closingStock: number) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "create");
   if (!session || !session.agencyId) return { error: "Unauthorized" };
+  const product = text(120, "Product name").pipe(z.string().min(1)).safeParse(productName);
+  if (!product.success) return { error: "Invalid product name" };
+  productName = product.data;
+  if (typeof closingStock !== "number" || !Number.isFinite(closingStock) || Math.abs(closingStock) > MAX_QTY) {
+    return { error: "Invalid stock value" };
+  }
 
   const godownKeepers = await prisma.user.findMany({
     where: { agencyId: session.agencyId, role: "GODOWN_KEEPER", isActive: true },
@@ -158,13 +187,13 @@ export async function sendLowStockAlert(productName: string, closingStock: numbe
 
 // ── Get message logs ───────────────────────────────────────────────────────
 export async function getMessageLogs(limit = 50) {
-  const session = await getSession();
+  const session = await getAuthorizedSession("customers", "read");
   if (!session || session.role !== "ADMIN" || !session.agencyId) return { logs: [] };
 
   const logs = await prisma.messageLog.findMany({
     where: { agencyId: session.agencyId },
     orderBy: { sentAt: "desc" },
-    take: limit,
+    take: Math.min(Math.max(Number.isInteger(limit) ? limit : 50, 1), 200),
   });
 
   return { logs };

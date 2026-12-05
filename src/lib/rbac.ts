@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { Role } from "@/generated/prisma";
 import { PAGE_TAB_REGISTRY, tabActionKey } from "@/lib/rbac-tabs";
 
-// Default application-wide static permission matrix fallback
+// Default application-wide static permission matrix fallback.
+// SERVER-ENFORCED: server actions check their [resource, action] against this
+// matrix (after Access Management overrides) via @/lib/server/guard. Phase 1
+// audit aligned MANAGER / GODOWN_KEEPER / DELIVERY_BOY entries with the roles
+// the actions already allowed in code.
 export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   SYSTEM_ADMIN: {
     agency: ["create", "read", "update", "delete"],
@@ -74,20 +78,21 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     products: ["read"],
     inventory: ["create", "read", "update"],
     godown: ["create", "read", "update"],
-    godownDayEnd: ["read", "update"],
+    godownDayEnd: ["create", "read", "update"],
     vehicles: ["create", "read", "update"],
     deliveries: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
     deliveryPlan: ["create", "read", "update"],
+    deliveryCount: ["read", "update"], // review delivery-boy count requests
     deliveryLedger: ["read"],
-    transactions: ["create", "read", "update"],
-    commercialSales: ["create", "read", "update"],
+    transactions: ["create", "read", "update", "delete"],
+    commercialSales: ["create", "read", "update", "delete"],
     creditLedger: ["create", "read", "update"],
     regulators: ["create", "read", "update"],
     accounts: ["read"],
-    salaries: ["read"],
+    salaries: ["create", "read", "update", "delete"],
     mySalary: ["read"],
-    expenses: ["create", "read"],
+    expenses: ["create", "read", "update"],
     myExpenses: ["create", "read"],
     expenseCategories: ["create", "read", "update"],
     companyPayments: ["create", "read", "update"],
@@ -117,10 +122,11 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
   },
   GODOWN_KEEPER: {
     inventory: ["read", "update"],
-    godown: ["create", "read", "update"],
+    godown: ["create", "read", "update", "delete"],
     godownDayEnd: ["create", "read", "update"],
     cylinderClosings: ["create", "read", "update"],
     deliveryRequests: ["create", "read", "update"],
+    deliveryCount: ["read", "update"], // review delivery-boy count requests
     vehicles: ["create", "read", "update"],
     deliveries: ["create", "read", "update"],
     deliveryPlan: ["read"],
@@ -188,6 +194,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<string, string[]>> = {
     deliveryRequests: ["create", "read"],
     deliveryCount: ["create", "read"],
     deliveryPlan: ["read"],
+    dailyClosings: ["create", "read"], // own daily closing (delivery-boy/daily-closing)
     deliveryLedger: ["create", "read", "update"],
     monthlyReport: ["read"],
     leaves: ["create", "read"],
@@ -225,6 +232,69 @@ const getCachedUserPermissions = cache(async (agencyId: string, userId: string) 
   });
 });
 
+export interface PermissionOverrideRow {
+  resource: string;
+  action: string;
+  isAllowed: boolean;
+}
+
+export interface RolePermissionOverrideRow extends PermissionOverrideRow {
+  role: string;
+}
+
+/**
+ * Pure RBAC decision function.
+ * Precedence: User Override -> Custom Role -> Base Role -> Tab Default -> DEFAULT_PERMISSIONS.
+ */
+export function evaluatePermission(params: {
+  user: {
+    isActive: boolean;
+    role: Role;
+    agencyId: string | null;
+    customRoleId: string | null;
+  } | null;
+  resource: string;
+  action: string;
+  rolePermissions: readonly RolePermissionOverrideRow[];
+  userPermissions: readonly PermissionOverrideRow[];
+}): boolean {
+  const { user, resource, action, rolePermissions, userPermissions } = params;
+  if (!user || !user.isActive) return false;
+  if (user.role === Role.SYSTEM_ADMIN || user.role === Role.ADMIN) return true;
+  if (!user.agencyId) return false;
+
+  // 1. Check per-user override first
+  const userOverride = userPermissions.find(
+    (up) => up.resource === resource && up.action === action
+  );
+  if (userOverride !== undefined) return userOverride.isAllowed;
+
+  // 2. Check database for custom role override
+  if (user.customRoleId) {
+    const customOverride = rolePermissions.find(
+      (rp) => rp.role === user.customRoleId && rp.resource === resource && rp.action === action
+    );
+    if (customOverride !== undefined) return customOverride.isAllowed;
+  }
+
+  // 3. Check database for base role override
+  const baseOverride = rolePermissions.find(
+    (rp) => rp.role === user.role && rp.resource === resource && rp.action === action
+  );
+  if (baseOverride !== undefined) return baseOverride.isAllowed;
+
+  // 4. Backward-compatible tab default: tabs are allowed by default unless explicitly denied
+  if (action.startsWith("tab:")) return true;
+
+  // 5. Fall back to static CRUD matrix
+  const roleDefaultRules = DEFAULT_PERMISSIONS[user.role];
+  if (!roleDefaultRules) return false;
+  const allowedActions = roleDefaultRules[resource];
+  if (!allowedActions) return false;
+
+  return allowedActions.includes(action);
+}
+
 /**
  * Checks if a user has permission to perform an action on a resource (or tab:<tabKey>).
  * Precedence: User Override -> Custom Role -> System Role -> Default Rule.
@@ -236,67 +306,16 @@ export async function checkPermission(
 ): Promise<boolean> {
   try {
     const user = await getCachedUser(userId);
-
-    if (!user || !user.isActive) {
-      return false;
-    }
-
-    if (user.role === Role.SYSTEM_ADMIN || user.role === Role.ADMIN) {
-      return true;
-    }
-
-    if (!user.agencyId) {
-      return false;
-    }
+    if (!user || !user.isActive) return false;
+    if (user.role === Role.SYSTEM_ADMIN || user.role === Role.ADMIN) return true;
+    if (!user.agencyId) return false;
 
     const [rolePermissions, userPermissions] = await Promise.all([
       getCachedRolePermissions(user.agencyId, user.role, user.customRoleId),
       getCachedUserPermissions(user.agencyId, user.id),
     ]);
 
-    // 1. Check per-user override first
-    const userOverride = userPermissions.find(
-      (up) => up.resource === resource && up.action === action
-    );
-    if (userOverride !== undefined) {
-      return userOverride.isAllowed;
-    }
-
-    // 2. Check database for custom role override
-    if (user.customRoleId) {
-      const customOverride = rolePermissions.find(
-        (rp) => rp.role === user.customRoleId && rp.resource === resource && rp.action === action
-      );
-      if (customOverride !== undefined) {
-        return customOverride.isAllowed;
-      }
-    }
-
-    // 3. Check database for base role override
-    const baseOverride = rolePermissions.find(
-      (rp) => rp.role === user.role && rp.resource === resource && rp.action === action
-    );
-    if (baseOverride !== undefined) {
-      return baseOverride.isAllowed;
-    }
-
-    // 4. Backward-compatible tab default: tabs are allowed by default unless explicitly denied
-    if (action.startsWith("tab:")) {
-      return true;
-    }
-
-    // 5. Fall back to static CRUD matrix
-    const roleDefaultRules = DEFAULT_PERMISSIONS[user.role];
-    if (!roleDefaultRules) {
-      return false;
-    }
-
-    const allowedActions = roleDefaultRules[resource];
-    if (!allowedActions) {
-      return false;
-    }
-
-    return allowedActions.includes(action);
+    return evaluatePermission({ user, resource, action, rolePermissions, userPermissions });
   } catch (error) {
     console.error(`[checkPermission] Error for user ${userId} on ${resource}:${action}:`, error);
     return false;
