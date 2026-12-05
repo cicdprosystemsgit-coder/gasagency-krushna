@@ -2,6 +2,7 @@ import { PrismaClient } from "../src/generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import "dotenv/config";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
@@ -9,6 +10,9 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter } as unknown as ConstructorParameters<typeof PrismaClient>[0]);
 
 async function main() {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED !== "1") {
+    throw new Error("Refusing to run prisma/seed.ts in production without ALLOW_SEED=1 (V37)");
+  }
   console.log("Cleaning database...");
   await prisma.cashfreeTransaction.deleteMany();
   await prisma.leaveBalance.deleteMany();
@@ -157,7 +161,9 @@ async function main() {
   const agencyId = activeAgency.id;
 
   // 2. Users (5 users under active agency, plus 1 system admin)
-  const saPwd = await bcrypt.hash("superadmin123", 12);
+  const genSeedPassword = () => process.env.SEED_PASSWORD || crypto.randomBytes(12).toString("base64url");
+  const saPlainPwd = genSeedPassword();
+  const saPwd = await bcrypt.hash(saPlainPwd, 12);
   const systemAdmin = await prisma.user.create({
     data: {
       name: "Platform Admin",
@@ -169,12 +175,17 @@ async function main() {
   });
 
   const usersData = [
-    { name: "Admin User",    email: "admin@gasagency.com",    pwd: "admin123",    role: "ADMIN"         as const, phone: "9876543210" },
-    { name: "Suresh Manager",email: "manager@gasagency.com",  pwd: "manager123",  role: "MANAGER"       as const, phone: "9876543211" },
-    { name: "Ramesh Godown", email: "godown@gasagency.com",   pwd: "godown123",   role: "GODOWN_KEEPER" as const, phone: "9876543212" },
-    { name: "Priya Staff",   email: "staff@gasagency.com",    pwd: "staff123",    role: "STAFF"         as const, phone: "9876543213" },
-    { name: "Raju Delivery", email: "delivery@gasagency.com", pwd: "delivery123", role: "DELIVERY_BOY"  as const, phone: "9876543214" },
+    { name: "Admin User",    email: "admin@gasagency.com",    pwd: genSeedPassword(), role: "ADMIN"         as const, phone: "9876543210" },
+    { name: "Suresh Manager",email: "manager@gasagency.com",  pwd: genSeedPassword(), role: "MANAGER"       as const, phone: "9876543211" },
+    { name: "Ramesh Godown", email: "godown@gasagency.com",   pwd: genSeedPassword(), role: "GODOWN_KEEPER" as const, phone: "9876543212" },
+    { name: "Priya Staff",   email: "staff@gasagency.com",    pwd: genSeedPassword(), role: "STAFF"         as const, phone: "9876543213" },
+    { name: "Raju Delivery", email: "delivery@gasagency.com", pwd: genSeedPassword(), role: "DELIVERY_BOY"  as const, phone: "9876543214" },
   ];
+  console.log("[seed] Generated credentials (one-time):");
+  console.log(`  SYSTEM_ADMIN: superadmin@gasplatform.com / ${saPlainPwd}`);
+  for (const u of usersData) {
+    console.log(`  ${u.role}: ${u.email} / ${u.pwd}`);
+  }
 
   const createdUsers = [];
   for (const u of usersData) {
