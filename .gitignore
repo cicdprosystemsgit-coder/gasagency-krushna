@@ -52,3 +52,9 @@ release-key.jks
 
 # Keystore base64 export - NEVER commit
 keystore-base64.txt
+
+# Security: runtime logs / data backups / scratch files must never be committed
+/logs/
+*.log
+scratch-*.html
+*.keystore
