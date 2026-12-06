@@ -71,5 +71,24 @@ if [ "$DAYS_LEFT" -lt "$MIN_TLS_DAYS" ]; then
   exit 1
 fi
 
+# ── 3. Internal DB TLS certificate (scripts/generate-db-certs.sh) ────────────
+APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+DB_CERT="${APP_DIR}/postgres/tls/server.crt"
+if [ -f "$DB_CERT" ] && ! openssl x509 -checkend $(( MIN_TLS_DAYS * 86400 )) -noout -in "$DB_CERT" >/dev/null 2>&1; then
+  send_alert "DB TLS EXPIRING" "postgres/tls/server.crt expires $(openssl x509 -noout -enddate -in "$DB_CERT" | sed 's/^notAfter=//'): run scripts/generate-db-certs.sh --renew"
+  exit 1
+fi
+
+# ── 4. Encryption at rest: the Docker data root must sit on the LUKS volume ──
+# Set REQUIRE_LUKS=1 once scripts/setup-luks-volume.sh has run (plan Phase E).
+if [ "${REQUIRE_LUKS:-0}" = "1" ]; then
+  DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+  SRC="$(findmnt -n -o SOURCE --target "$DOCKER_ROOT" 2>/dev/null || true)"
+  if [ -z "$SRC" ] || ! lsblk -n -o TYPE "$SRC" 2>/dev/null | grep -q crypt; then
+    send_alert "DB DISK NOT ENCRYPTED" "${DOCKER_ROOT} is on ${SRC:-unknown}, not a LUKS (crypt) device"
+    exit 1
+  fi
+fi
+
 echo "[monitor] OK — ${DOMAIN} healthy (TLS expires in ${DAYS_LEFT} days)"
 

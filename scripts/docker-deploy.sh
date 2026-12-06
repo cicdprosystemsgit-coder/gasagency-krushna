@@ -18,6 +18,8 @@ git pull origin "$BRANCH"
 # ─── 2. Build new Docker image ────────────────────────────────────────────────
 echo "🐳 Building Docker image (this may take 3-5 minutes)..."
 docker compose -f "$COMPOSE_FILE" build --no-cache app
+docker compose -f "$COMPOSE_FILE" build postgres     # postgres + pgBackRest (Dockerfile.postgres)
+bash scripts/generate-db-certs.sh                    # DB TLS: Postgres refuses plaintext TCP
 
 # ─── 3. Start Postgres first (if not running) ────────────────────────────────
 echo "🗄️  Ensuring database is running..."
@@ -27,8 +29,10 @@ sleep 5
 
 # ─── 4. Run Prisma migrations as gas_migrator (MIGRATE_DATABASE_URL) ─────────
 echo "🔄 Running database migrations..."
-docker compose -f "$COMPOSE_FILE" run --rm --env-file .env.production app \
-  sh -c 'if [ -n "${MIGRATE_DATABASE_URL:-}" ]; then export DATABASE_URL="$MIGRATE_DATABASE_URL"; elif [ "${ALLOW_OWNER_MIGRATIONS:-}" = "1" ]; then echo "[!] ALLOW_OWNER_MIGRATIONS=1: migrating with DATABASE_URL (one-time bootstrap before prisma/sql/db-roles.sql only)"; else echo "[x] MIGRATE_DATABASE_URL is not set. Migrations must run as gas_migrator, not the app user (M5). Run prisma/sql/db-roles.sql and set MIGRATE_DATABASE_URL in .env.production, or set ALLOW_OWNER_MIGRATIONS=1 for a one-time bootstrap." >&2; exit 1; fi; npx prisma migrate deploy'
+# `migrate` service: internal DB network, lockfile-pinned Prisma CLI, refuses to run
+# without MIGRATE_DATABASE_URL (M5).
+docker compose -f "$COMPOSE_FILE" --profile ops build migrate
+docker compose -f "$COMPOSE_FILE" --profile ops run --rm migrate
 
 # ─── 5. Restart app container ────────────────────────────────────────────────
 echo "♻️  Restarting application container..."
@@ -38,7 +42,12 @@ docker compose -f "$COMPOSE_FILE" up -d --force-recreate app
 echo "🌐 Restarting Nginx..."
 docker compose -f "$COMPOSE_FILE" restart nginx
 
-# ─── 7. Cleanup old images ────────────────────────────────────────────────────
+# ─── 7. Seal audit hash chain & verify DB security posture ──────────────────
+echo "🛡️  Building backup image and verifying DB security posture..."
+docker compose -f "$COMPOSE_FILE" --profile ops build db-backup
+docker compose -f "$COMPOSE_FILE" --profile ops run --rm --no-deps --entrypoint /usr/local/bin/db-security-check.sh db-backup
+
+# ─── 8. Cleanup old images ────────────────────────────────────────────────────
 echo "🧹 Cleaning up dangling images..."
 docker image prune -f
 

@@ -45,6 +45,12 @@ resources
 scripts/*
 !scripts/backup-db.sh
 !scripts/check-backup-freshness.sh
+!scripts/db-security-check.sh
+# Data-layer ops tools for the migrator image (Dockerfile stage `migrator`)
+!scripts/encrypt-backfill-v2.ts
+!scripts/key-ops.ts
+!scripts/enforce-encryption-constraints.sql
+!scripts/lib
 nginx
 postgres
 Dockerfile*

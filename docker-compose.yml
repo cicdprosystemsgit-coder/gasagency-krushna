@@ -3,7 +3,11 @@ version: "3.9"
 services:
   # ─── PostgreSQL — internal only, not reachable from Nginx ──────────────────
   postgres:
-    image: ${POSTGRES_IMAGE:-postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d}
+    # Pinned postgres:16-alpine + pgBackRest (Dockerfile.postgres, encrypted PITR backups)
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    image: gasagency-postgres:16
     container_name: gasagency_db
     restart: unless-stopped
     env_file: .env.production
@@ -11,10 +15,19 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # pgBackRest (archive_command inherits these); the repository is the pgbackrest_repo volume
+      PGBACKREST_STANZA: gasagency
+      PGBACKREST_PG1_PATH: /var/lib/postgresql/data
+      PGBACKREST_REPO1_PATH: /var/lib/pgbackrest
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
-    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro   # scram + hostssl only, internal network only
+      - ./postgres/tls:/etc/postgresql/tls:ro                   # scripts/generate-db-certs.sh (key: uid 70, 0600)
+      - pgbackrest_repo:/var/lib/pgbackrest                     # encrypted pgBackRest repository (Phase F)
+    # archive_mode needs a restart to change, so it is set here from PG_ARCHIVE_MODE
+    # (off until scripts/pgbackrest.sh init has created the stanza).
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=${PG_ARCHIVE_MODE:-off}
     networks:
       - gasagency_internal          # fully isolated — no public or nginx access
     security_opt:
@@ -48,13 +61,29 @@ services:
       # Uses PGBOUNCER_DATABASE_URL (gas_app) when set; falls back cleanly
       DATABASE_URL: ${PGBOUNCER_DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       POOL_MODE: transaction          # best for Prisma (stateless requests)
+      # SCRAM-SHA-256 between the app and PgBouncer (the image defaults to md5). The password
+      # must not contain ':' (the image's URL parser splits on it).
+      AUTH_TYPE: scram-sha-256
       MAX_CLIENT_CONN: 200            # max simultaneous app→PgBouncer connections
       DEFAULT_POOL_SIZE: 20           # server connections PgBouncer→Postgres
       MIN_POOL_SIZE: 5
       SERVER_IDLE_TIMEOUT: 600
       CLIENT_IDLE_TIMEOUT: 0
-      LOG_CONNECTIONS: 0
+      LOG_CONNECTIONS: 1              # ISO 27001 A.8.15: who connected, from where
       LOG_DISCONNECTIONS: 0
+      IDLE_TRANSACTION_TIMEOUT: 120   # drop clients that hold a transaction open and walk away
+      # TLS on both legs (docs/DB_ENCRYPTION_PLAN.md Phase B): clients must use TLS; the
+      # server connection verifies postgres's certificate against the private CA.
+      CLIENT_TLS_SSLMODE: require
+      CLIENT_TLS_KEY_FILE: /etc/pgbouncer/tls/server.key
+      CLIENT_TLS_CERT_FILE: /etc/pgbouncer/tls/server.crt
+      CLIENT_TLS_CA_FILE: /etc/pgbouncer/tls/ca.crt
+      CLIENT_TLS_PROTOCOLS: tlsv1.3
+      SERVER_TLS_SSLMODE: verify-full
+      SERVER_TLS_CA_FILE: /etc/pgbouncer/tls/ca.crt
+      SERVER_TLS_PROTOCOLS: tlsv1.3
+    volumes:
+      - ./postgres/tls:/etc/pgbouncer/tls:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +116,7 @@ services:
       # Points to PgBouncer — prefers least-privilege DATABASE_URL (gas_app role) from .env.production
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:5432/${POSTGRES_DB}?schema=public&connection_limit=1&pool_timeout=20}
       DB_POOL_MAX: "10"
+      DB_TLS_CA_FILE: /run/db-tls/ca.crt    # verify PgBouncer's certificate (src/lib/prisma.ts)
       LOG_DIR: /app/logs
       BACKUP_STATUS_DIR: /var/lib/gasagency-backup
     # NO ports: — app is internal only, Nginx is the only entry point
@@ -98,6 +128,7 @@ services:
     volumes:
       - app_logs:/app/logs            # persistent rotating log files
       - db_backup_status:/var/lib/gasagency-backup:ro
+      - ./postgres/tls/ca.crt:/run/db-tls/ca.crt:ro
     read_only: true
     cap_drop:
       - ALL
@@ -154,6 +185,43 @@ services:
         max-size: "100m"
         max-file: "3"
 
+  # ─── DB migrations as gas_migrator (`--profile ops run --rm migrate`) ───────
+  # Joins the internal network to reach postgres:5432 directly (the app container can't:
+  # it is only on gasagency_net). Built from the Dockerfile's `migrator` stage, so the
+  # Prisma CLI version comes from package-lock.json.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+    profiles:
+      - ops
+    env_file: .env.production
+    command:
+      - sh
+      - -c
+      - >-
+        if [ -n "$${MIGRATE_DATABASE_URL:-}" ]; then export DATABASE_URL="$$MIGRATE_DATABASE_URL";
+        elif [ "$${ALLOW_OWNER_MIGRATIONS:-}" = "1" ]; then echo "[!] ALLOW_OWNER_MIGRATIONS=1: migrating with DATABASE_URL (one-time bootstrap before prisma/sql/db-roles.sql only)";
+        else echo "[x] MIGRATE_DATABASE_URL is not set. Migrations must run as gas_migrator (M5). Run prisma/sql/db-roles.sql and set it in .env.production, or set ALLOW_OWNER_MIGRATIONS=1 once for bootstrap." >&2; exit 1; fi;
+        exec node_modules/.bin/prisma migrate deploy
+    environment:
+      DB_TLS_CA_FILE: /run/db-tls/ca.crt   # ops scripts (key-ops, backfill) via node-postgres
+    # Prisma's migration engine reads TLS settings from the URL only:
+    # MIGRATE_DATABASE_URL=...?sslmode=require&sslrootcert=/run/db-tls/ca.crt&sslaccept=strict
+    volumes:
+      - ./postgres/tls/ca.crt:/run/db-tls/ca.crt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - gasagency_internal
+      - gasagency_net                 # bootstrap path via pgbouncer:5432
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   # ─── Automated Encrypted DB Backup (run via `--profile ops run --rm db-backup`) ─
   db-backup:
     build:
@@ -165,8 +233,13 @@ services:
     env_file: .env.production
     environment:
       BACKUP_STATUS_DIR: /var/lib/gasagency-backup
+      # libpq (pg_dump, psql): TLS with full certificate + hostname verification
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /run/db-tls/ca.crt
     volumes:
       - db_backup_status:/var/lib/gasagency-backup
+      - ./postgres/tls/ca.crt:/run/db-tls/ca.crt:ro
+      - pgbackrest_repo:/var/lib/pgbackrest:ro   # offsite copy of the encrypted repo (scripts/pgbackrest.sh offsite)
     depends_on:
       postgres:
         condition: service_healthy
@@ -187,6 +260,7 @@ volumes:
   nginx_logs:
   app_logs:                           # Next.js rotating log files
   db_backup_status:                   # Freshness marker (>26h alert)
+  pgbackrest_repo:                    # pgBackRest repository, AES-256 encrypted by pgBackRest
 
 # ─── Networks ─────────────────────────────────────────────────────────────────
 networks:

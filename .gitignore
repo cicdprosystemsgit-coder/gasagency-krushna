@@ -58,3 +58,6 @@ keystore-base64.txt
 *.log
 scratch-*.html
 *.keystore
+
+# DB TLS certificates and keys (scripts/generate-db-certs.sh) — never commit
+/postgres/tls/
