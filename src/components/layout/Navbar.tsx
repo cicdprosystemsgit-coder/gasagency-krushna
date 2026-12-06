@@ -28,7 +28,7 @@ export function Navbar({ userName, role, renewalAlerts = 0, sidebarCollapsed, on
   return (
     <header
       className={cn(
-        "fixed top-0 right-0 z-30 transition-all duration-200 left-0 max-w-full overflow-hidden app-header",
+        "fixed top-0 right-0 z-40 transition-all duration-200 left-0 max-w-full overflow-visible app-header",
         sidebarCollapsed ? "md:left-[52px]" : "md:left-[220px]"
       )}
       style={{

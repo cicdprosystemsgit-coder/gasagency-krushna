@@ -243,7 +243,7 @@ export function LanguageSwitcher() {
 
       {/* Google Translate API script — loads once per page, calls googleTranslateElementInit */}
       <Script
-        src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
+        src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
         strategy="afterInteractive"
       />
 
@@ -263,7 +263,7 @@ export function LanguageSwitcher() {
       {/* Dropdown panel */}
       {isOpen && (
         <div
-          className="absolute right-0 mt-1.5 w-[280px] rounded-lg border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shadow-xl py-2.5 z-[9999] animate-fade-in"
+          className="absolute right-0 top-full mt-1.5 w-[280px] max-w-[calc(100vw-1.5rem)] rounded-lg border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shadow-xl py-2.5 z-[9999] animate-fade-in"
           style={{ boxShadow: "0 8px 32px -4px rgba(0,0,0,0.12), 0 2px 8px -2px rgba(0,0,0,0.06)" }}
         >
           {/* Section 1 — Native + Google hybrid (EN/HI/MR) */}
