@@ -216,6 +216,22 @@ Checks run: `tsc --noEmit` ✅, `security:check` ✅ (300 actions guarded), `tes
 
 **Full run after the fixes:** `tsc` ✅, `security:check` ✅ (300), `test:validation` ✅ 140/140, `test:rbac` ✅ 22/22, `test:db` ✅ 26/26, `next build` ✅. Smoke test on `next start` ✅ (portal reachable, admin protected, CSP reporting, open-redirect payload → `/session-expired`, `GET /api/auth/auto-login` → 405).
 
+### 6.2b Database controls mapped to ISO/IEC 27001:2022 (2026-12-06)
+
+The database controls are mapped clause by clause in [DB_SECURITY_ISO27001.md](DB_SECURITY_ISO27001.md). Run `SELECT * FROM audit.security_posture()` to check them; it also runs hourly and on every deploy. This round added:
+
+- a SHA-256 hash chain over the audit trail, with an anchor kept outside the database
+- Customer and Agency in the audit trail, with secrets excluded
+- `pg_hba.conf` (SCRAM only, internal network only), and PgBouncer switched to SCRAM
+- DDL and error logging, plus session timeouts for each role
+- a locked-down migrator role
+- encryption of the WhatsApp API key
+
+It also fixed two deploy defects:
+
+- `listen_addresses` was missing from the custom `postgresql.conf`, so PgBouncer could not reach Postgres.
+- The migration step ran in the app container, which cannot reach `postgres:5432` and has no pinned Prisma CLI. A new `migrate` job replaces it.
+
 ### 6.3 Ops tasks that can't be checked from the repo (owner / server)
 1. ~~Apply migration `20261205120000_phase6_sessions_signup_portal` locally~~ (done locally on 2026-12-06, together with `20261205140000_portal_token_db_default`). **Production:** `prisma migrate deploy` runs it during deploy. It aborts with a list if any agency has duplicate `customerCode` values; deduplicate those first.
 2. Run `docker build -f Dockerfile.backup .` once (M3 check) and set the backup env vars (`BACKUP_DATABASE_URL`, `BACKUP_S3_BUCKET`, `AGE_RECIPIENT_PUBLIC_KEY`, `BACKUP_ALERT_WEBHOOK_URL`) before the first deploy that installs the crons.

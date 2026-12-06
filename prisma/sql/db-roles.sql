@@ -25,14 +25,37 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gas_readonly') THEN CREATE ROLE gas_readonly LOGIN; END IF;
 END $$;
 
-ALTER ROLE gas_migrator PASSWORD :'migrator_pw';
-ALTER ROLE gas_app      PASSWORD :'app_pw'      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE gas_readonly PASSWORD :'readonly_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- Passwords are hashed with SCRAM-SHA-256 (password_encryption in postgres/postgresql.conf).
+-- Use 32+ random characters without ':' or '@' (PgBouncer's URL parser splits on ':').
+ALTER ROLE gas_migrator PASSWORD :'migrator_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION CONNECTION LIMIT 5;
+ALTER ROLE gas_app      PASSWORD :'app_pw'      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION CONNECTION LIMIT 60;
+ALTER ROLE gas_readonly PASSWORD :'readonly_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION CONNECTION LIMIT 5;
 
--- Nobody but the migrator creates objects.
+-- Session limits (ISO 27001 A.8.6). Role settings apply to every server connection,
+-- including the ones PgBouncer opens. search_path is pinned so an object planted in another
+-- schema can never shadow an application table or function.
+ALTER ROLE gas_app      SET search_path = public;
+ALTER ROLE gas_app      SET statement_timeout = '120s';
+ALTER ROLE gas_app      SET lock_timeout = '30s';
+ALTER ROLE gas_app      SET idle_in_transaction_session_timeout = '60s';
+ALTER ROLE gas_readonly SET search_path = public;
+ALTER ROLE gas_readonly SET statement_timeout = 0;                     -- pg_dump of large tables
+ALTER ROLE gas_readonly SET lock_timeout = '30s';
+ALTER ROLE gas_readonly SET idle_in_transaction_session_timeout = 0;   -- pg_dump holds one snapshot
+ALTER ROLE gas_migrator SET search_path = public;
+ALTER ROLE gas_migrator SET lock_timeout = '60s';                      -- a migration must not queue behind the app forever
+
+-- The posture check (audit.security_posture) can read logging settings.
+GRANT pg_read_all_settings TO gas_readonly;
+-- ...and see every session's TLS state (pg_stat_ssl, DB-12) and WAL archiving (pg_stat_archiver, DB-23).
+GRANT pg_read_all_stats TO gas_readonly;
+
+-- Nobody but the migrator creates objects; no TEMP tables for PUBLIC (DB-04).
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON DATABASE :db FROM PUBLIC;
+REVOKE TEMPORARY ON DATABASE :db FROM PUBLIC;
 GRANT CONNECT ON DATABASE :db TO gas_migrator, gas_app, gas_readonly;
+GRANT TEMPORARY ON DATABASE :db TO gas_migrator, gas_readonly;
 GRANT ALL ON SCHEMA public, audit TO gas_migrator;
 
 -- The migrator owns every table, sequence and function (needed for ALTER in migrations).
@@ -56,20 +79,30 @@ BEGIN
 END $$;
 ALTER SCHEMA audit OWNER TO gas_migrator;
 
--- App: DML on application tables, nothing on the audit table.
+-- App: DML on application tables, nothing on audit.*, _prisma_migrations, and append-only AuditLog (DB-19).
 GRANT USAGE ON SCHEMA public TO gas_app, gas_readonly;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gas_app;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO gas_app;
 REVOKE ALL ON SCHEMA audit FROM gas_app;
 REVOKE ALL ON ALL TABLES IN SCHEMA audit FROM gas_app;
 REVOKE ALL ON _prisma_migrations FROM gas_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public."AuditLog" FROM gas_app;
+GRANT SELECT, INSERT ON TABLE public."AuditLog" TO gas_app;
 
 -- Read-only: everything, including the audit trail.
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO gas_readonly;
 GRANT USAGE ON SCHEMA audit TO gas_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA audit TO gas_readonly;
 
+-- Audit chain (ISO 27001 A.8.15): the read-only role seals and verifies it (hourly cron).
+-- seal_chain only fills the hash columns of unsealed rows; it cannot change audit content.
+GRANT EXECUTE ON FUNCTION audit.seal_chain(integer), audit.verify_chain() TO gas_readonly;
+GRANT EXECUTE ON FUNCTION audit.security_posture() TO gas_readonly;
+REVOKE EXECUTE ON FUNCTION audit.seal_chain(integer), audit.verify_chain() FROM PUBLIC, gas_app;
+
 -- Tables created by future migrations get the same grants automatically.
+ALTER DEFAULT PRIVILEGES FOR ROLE gas_migrator IN SCHEMA audit
+  GRANT SELECT ON TABLES TO gas_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE gas_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO gas_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE gas_migrator IN SCHEMA public
