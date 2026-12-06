@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { DashboardClient } from "./DashboardClient";
-import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AccountsDashboardPage() {
   const session = await getSessionWithFeatures();
@@ -70,7 +69,7 @@ export default async function AccountsDashboardPage() {
       />
 
       <DashboardClient
-        accounts={accounts.map(decryptAccountPii)}
+        accounts={accounts}
         transactions={transactions}
         udhaariList={udhaariList}
         salaryDrawings={salaryDrawings}

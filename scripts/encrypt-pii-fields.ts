@@ -1,6 +1,7 @@
 /**
  * One-off: encrypt legacy plain-text User PII/bank fields (bankAccountNo, ifscCode,
- * aadhaarNo, panNo) and PersonalAccount fields (accountNo, ifscCode) with ENCRYPTION_KEY
+ * aadhaarNo, panNo), PersonalAccount fields (accountNo, ifscCode) and Agency.whatsappApiKey
+ * with ENCRYPTION_KEY
  * (AES-256-GCM, src/lib/encryption.ts). Idempotent — already encrypted values are skipped.
  *
  *   npx tsx scripts/encrypt-pii-fields.ts          # dry run (counts only)
@@ -8,7 +9,11 @@
  */
 import "dotenv/config";
 import pg from "pg";
-import { encryptField, isEncryptionConfigured } from "../src/lib/encryption";
+import { encrypt, encryptField, isEncryptionConfigured } from "../src/lib/encryption";
+
+// Exact ciphertext shape of encrypt(): iv(12B):tag(16B):data, hex. The WhatsApp key is
+// "PHONE_ID:TOKEN" in plaintext, so the 3-part heuristic below is not safe for it.
+const CIPHERTEXT_RE = /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]*$/;
 
 const apply = process.argv.includes("--apply");
 
@@ -46,6 +51,11 @@ async function main() {
        WHERE "accountNo" IS NOT NULL OR "ifscCode" IS NOT NULL`
     );
 
+    const { rows: agencies } = await client.query<{ id: string; whatsappApiKey: string }>(
+      `SELECT id, "whatsappApiKey" FROM "Agency" WHERE "whatsappApiKey" IS NOT NULL AND "whatsappApiKey" <> ''`
+    );
+    const agencyUpdates = agencies.filter((a) => !CIPHERTEXT_RE.test(a.whatsappApiKey));
+
     const userUpdates = users.filter(
       (u) => isPlain(u.bankAccountNo) || isPlain(u.ifscCode) || isPlain(u.aadhaarNo) || isPlain(u.panNo)
     );
@@ -53,7 +63,8 @@ async function main() {
 
     console.log(
       `User rows needing encryption: ${userUpdates.length}/${users.length}; ` +
-      `PersonalAccount rows needing encryption: ${accountUpdates.length}/${accounts.length}.`
+      `PersonalAccount rows needing encryption: ${accountUpdates.length}/${accounts.length}; ` +
+      `Agency WhatsApp keys needing encryption: ${agencyUpdates.length}/${agencies.length}.`
     );
 
     if (!apply) {
@@ -80,8 +91,11 @@ async function main() {
         [encryptField(a.accountNo), encryptField(a.ifscCode), a.id]
       );
     }
+    for (const a of agencyUpdates) {
+      await client.query(`UPDATE "Agency" SET "whatsappApiKey" = $1 WHERE id = $2`, [encrypt(a.whatsappApiKey), a.id]);
+    }
     await client.query("COMMIT");
-    console.log(`Encrypted ${userUpdates.length} User row(s) and ${accountUpdates.length} PersonalAccount row(s).`);
+    console.log(`Encrypted ${userUpdates.length} User, ${accountUpdates.length} PersonalAccount and ${agencyUpdates.length} Agency row(s).`);
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;

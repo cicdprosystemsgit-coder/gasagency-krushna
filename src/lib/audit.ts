@@ -49,6 +49,7 @@ export const AUDIT_ACTIONS = {
   // Staff
   CREATE_STAFF:        "CREATE_STAFF",
   UPDATE_STAFF:        "UPDATE_STAFF",
+  PII_REVEAL:          "PII_REVEAL",          // Level 4 data shown unmasked (docs/DB_ENCRYPTION_PLAN.md)
   DELETE_STAFF:        "DELETE_STAFF",
   TOGGLE_STAFF:        "TOGGLE_STAFF",
   // Salary

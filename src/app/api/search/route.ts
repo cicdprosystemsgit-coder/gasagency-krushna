@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { customerEncryptedSearch, userPhoneSearch } from "@/lib/server/crypto/search";
 import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/rbac";
@@ -41,6 +42,12 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
     href: string;
   }[] = [];
 
+  // phone/address are encrypted (Level 3): matched through their blind indexes
+  const [customerConds, userConds] = await Promise.all([
+    customerEncryptedSearch(agencyId!, q),
+    userPhoneSearch(q),
+  ]);
+
   await Promise.all([
     // Customers
     types.includes("customers") &&
@@ -50,9 +57,8 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
           isActive: true,
           OR: [
             { name: { contains: q, mode: "insensitive" } },
-            { phone: { contains: q } },
             { customerCode: { contains: q, mode: "insensitive" } },
-            { address: { contains: q, mode: "insensitive" } },
+            ...customerConds,
           ],
         },
         select: { id: true, name: true, phone: true, type: true, customerCode: true },
@@ -78,7 +84,7 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
           OR: [
             { name: { contains: q, mode: "insensitive" } },
             { email: { contains: q, mode: "insensitive" } },
-            { phone: { contains: q } },
+            ...userConds,
           ],
         },
         select: { id: true, name: true, email: true, role: true },

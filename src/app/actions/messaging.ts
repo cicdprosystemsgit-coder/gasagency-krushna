@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { openSecret } from "@/lib/server/crypto/field-crypto";
 import { getSession } from "@/lib/auth";
 import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
@@ -75,8 +76,10 @@ export async function sendWhatsApp(data: {
     return { error: "WhatsApp API not configured for this agency. Please set it in Agency Settings." };
   }
 
+  // Level 5 secret: double-encrypted at rest, opened only here, for this one send.
   // Expected format: "PHONE_NUMBER_ID:ACCESS_TOKEN"
-  const [phoneNumberId, ...tokenParts] = agency.whatsappApiKey.split(":");
+  const whatsappKey = (await openSecret(agency.whatsappApiKey, "whatsappApiKey")) ?? "";
+  const [phoneNumberId, ...tokenParts] = whatsappKey.split(":");
   const apiToken = tokenParts.join(":");
 
   if (!phoneNumberId || !apiToken) {

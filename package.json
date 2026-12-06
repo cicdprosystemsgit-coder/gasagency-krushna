@@ -18,13 +18,15 @@
     "db:integrity": "node scripts/db-integrity-report.mjs",
     "test:validation": "tsx --test tests/validation.test.ts",
     "test:rbac": "tsx --tsconfig tests/tsconfig.json --test tests/rbac-guard.test.ts",
-    "test:db": "tsx --test tests/db-constraints.test.ts && tsx --tsconfig tests/tsconfig.json --test tests/security-runtime.test.ts"
+    "test:db": "tsx --test tests/db-constraints.test.ts && tsx --tsconfig tests/tsconfig.json --test tests/security-runtime.test.ts && npm run -s test:crypto",
+    "test:crypto": "tsx --tsconfig tests/tsconfig.json --test tests/field-encryption.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
+    "@aws-sdk/client-kms": "^3.1185.0",
     "@aws-sdk/client-s3": "^3.1101.0",
     "@aws-sdk/s3-request-presigner": "^3.1149.0",
     "@capacitor/android": "^8.6.2",

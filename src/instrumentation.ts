@@ -13,6 +13,21 @@ export async function register() {
       );
     }
 
+    // Encryption keys (docs/DB_ENCRYPTION_PLAN.md): without them no PII can be written or
+    // read and no one can log in, so refuse to start rather than fail on every request.
+    const { missingRootKeyConfig } = await import("@/lib/server/crypto/root-keys");
+    const { readSecret } = await import("@/lib/server/secrets");
+    const missingKeys = [
+      ...missingRootKeyConfig(),
+      ...["PIN_PEPPER", "REFRESH_TOKEN_HMAC_KEY"].filter((k) => !readSecret(k)),
+    ];
+    if (missingKeys.length > 0) {
+      throw new Error(
+        `SECURITY CONFIG ERROR: encryption keys missing in production: ${missingKeys.join(", ")} ` +
+          "(see docs/KEY_MANAGEMENT_RUNBOOK.md)."
+      );
+    }
+
     // M6: public-form protection. These do not stop the whole app from starting (staff
     // must still be able to work), but the features fail closed: Turnstile verification
     // rejects in production without its secret, and signup OTP mail cannot be sent.

@@ -76,7 +76,9 @@ export const PersonalAccountSchema = z.object({
   ),
   ifscCode: z.preprocess(
     (v) => (v === "" || v == null ? null : String(v).trim().toUpperCase()),
-    z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC code").nullable()
+    // Or the masked value (Level 4) sent back unchanged by the edit form; the data layer
+    // drops it and keeps the stored IFSC.
+    z.string().regex(/^(?:[A-Z]{4}0[A-Z0-9]{6}|X{4,}[A-Z0-9]{0,4})$/, "Invalid IFSC code").nullable()
   ),
   openingBalance: money,
   isAgencyAccount: z.boolean().optional(),

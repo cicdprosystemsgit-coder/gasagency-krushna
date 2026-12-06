@@ -3,7 +3,6 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/server/guard";
-import { decryptField } from "@/lib/encryption";
 import { revalidatePath } from "next/cache";
 import {
   getAgencyLiveStockSummary,
@@ -932,7 +931,7 @@ export async function getMonthlyMasterSheet(
       return {
         accountId: acc.id,
         bankName: acc.bankName || acc.name,
-        accountNo: decryptField(acc.accountNo),
+        accountNo: acc.accountNo, // decrypted + masked (Level 4) by the data layer
         openingBalance: Math.round(open),
         creditAmount: Math.round(cr),
         debitAmount: Math.round(dr),

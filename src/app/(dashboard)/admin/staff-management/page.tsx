@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Users } from "lucide-react";
 import { StaffManagementClient } from "./StaffManagementClient";
-import { decryptUserPii } from "@/lib/encryption";
 
 export default async function StaffManagementPage() {
   const session = await getSessionWithFeatures();
@@ -37,7 +36,7 @@ export default async function StaffManagementPage() {
         subtitle="Manage all staff accounts, roles and access permissions"
         icon={<Users className="w-5 h-5" />}
       />
-      <StaffManagementClient initialStaff={staff.map(decryptUserPii)} />
+      <StaffManagementClient initialStaff={staff} />
     </div>
   );
 }

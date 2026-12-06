@@ -84,7 +84,14 @@ export function decryptField(value: string | null | undefined): string | null {
  */
 export function encryptIfConfigured(value: string | null | undefined): string | null {
   if (!value) return null;
-  return isEncryptionConfigured() ? encryptField(value) : value;
+  if (isEncryptionConfigured()) return encryptField(value);
+  // Fail closed (docs/DB_ENCRYPTION_PLAN.md Phase A): never store sensitive data as plaintext
+  // in production. New code should not call this at all — the data layer encrypts
+  // (src/lib/server/crypto/prisma-encryption.ts).
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("ENCRYPTION_KEY is not configured: refusing to store sensitive data unencrypted");
+  }
+  return value;
 }
 
 export function decryptUserPii<

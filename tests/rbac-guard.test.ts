@@ -392,3 +392,46 @@ describe("Phase 8 monitoring & incident response", () => {
   });
 });
 
+describe("ISO 27001 & Enterprise DB security controls", () => {
+  it("bundles db-security-check.sh in pinned Dockerfile.backup and wires deploy scripts", async () => {
+    const fs = await import("node:fs");
+    const bkpDockerfile = fs.readFileSync("Dockerfile.backup", "utf8");
+    const deploySh = fs.readFileSync("deploy.sh", "utf8");
+    const dockerDeploySh = fs.readFileSync("scripts/docker-deploy.sh", "utf8");
+    assert.match(bkpDockerfile, /@sha256:/);
+    assert.match(bkpDockerfile, /db-security-check\.sh/);
+    assert.match(deploySh, /--profile ops run --rm migrate/);
+    assert.match(deploySh, /db-security-check\.sh/);
+    assert.match(dockerDeploySh, /db-security-check\.sh/);
+  });
+
+  it("enforces SCRAM-only pg_hba, row_security, AuditLog immutability, and DB-18..DB-20 posture", async () => {
+    const fs = await import("node:fs");
+    const pgConf = fs.readFileSync("postgres/postgresql.conf", "utf8");
+    const pgHba = fs.readFileSync("postgres/pg_hba.conf", "utf8");
+    const dbRoles = fs.readFileSync("prisma/sql/db-roles.sql", "utf8");
+    const mig = fs.readFileSync(
+      "prisma/migrations/20261206120000_iso27001_db_enterprise_hardening/migration.sql",
+      "utf8"
+    );
+    const dbTest = fs.readFileSync("tests/db-constraints.test.ts", "utf8");
+
+    assert.match(pgConf, /password_encryption = scram-sha-256/);
+    assert.match(pgConf, /row_security = on/);
+    assert.match(pgConf, /log_temp_files = 10240/);
+    assert.equal(/\b(trust|md5)\b/.test(pgHba.replace(/#.*/g, "")), false);
+    assert.match(dbRoles, /REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public\."AuditLog" FROM gas_app/);
+    assert.match(dbRoles, /REVOKE TEMPORARY ON DATABASE :db FROM PUBLIC/);
+    assert.match(mig, /verificationCodeHash/);
+    assert.match(mig, /DB-18/);
+    assert.match(mig, /DB-19/);
+    assert.match(mig, /DB-20/);
+    assert.match(dbTest, /rows\.length,\s*23/);
+    // A later migration that replaces security_posture() must keep DB-18..DB-20 (the merge
+    // migration restores them after the encryption round renumbered its own to DB-21..23).
+    const merged = fs.readFileSync("prisma/migrations/20261206140000_merge_posture_checks/migration.sql", "utf8");
+    for (const id of ["DB-18", "DB-19", "DB-20", "DB-21", "DB-22", "DB-23"]) assert.match(merged, new RegExp(`'${id}'`));
+    assert.match(merged, /verificationCodeHash/);
+  });
+});
+

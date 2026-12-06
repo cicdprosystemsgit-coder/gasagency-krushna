@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { customerEncryptedSearch } from "@/lib/server/crypto/search";
 import { getSession } from "@/lib/auth";
 import { authorize, toSession, getAuthorizedSession } from "@/lib/server/guard";
 import { revalidatePath } from "next/cache";
@@ -754,9 +755,9 @@ export async function getCustomersPaginated({
       where.OR = [
         { name: { contains: q, mode: "insensitive" } },
         { customerCode: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q, mode: "insensitive" } },
-        { address: { contains: q, mode: "insensitive" } },
         { areaRoute: { contains: q, mode: "insensitive" } },
+        // phone and address are encrypted (Level 3): searched through their blind indexes
+        ...(await customerEncryptedSearch(session.agencyId, q)),
       ];
     }
 

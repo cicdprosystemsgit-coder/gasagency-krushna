@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { hashPin } from "@/lib/server/secret-hash";
 import { getSession, revokeAllSessions, rollSessionForNext6Hours } from "@/lib/auth";
 import { generateTOTPSecret, verifyTOTP, generateBackupCodes, hashBackupCode, sealTOTPSecret } from "@/lib/totp";
 import { revalidatePath } from "next/cache";
@@ -53,7 +54,7 @@ export async function confirm2FASetup(token: string) {
   if (!user?.twoFactorSecret) return { error: "Run initiate setup first" };
   if (user.twoFactorEnabled) return { error: "2FA already active" };
 
-  const valid = verifyTOTP(user.twoFactorSecret, token);
+  const valid = await verifyTOTP(user.twoFactorSecret, token);
   if (!valid) return { error: "Invalid code — check your authenticator app" };
   await resetRateLimit(limitKey);
 
@@ -93,7 +94,7 @@ export async function disable2FA(token: string) {
   });
 
   if (!user?.twoFactorEnabled) return { error: "2FA is not enabled" };
-  if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, token.trim())) {
+  if (!user.twoFactorSecret || !await verifyTOTP(user.twoFactorSecret, token.trim())) {
     await recordLoginFailure(
       { id: session.userId, agencyId: user.agencyId, name: user.name, email: user.email },
       { method: "2fa" },
@@ -165,7 +166,7 @@ export async function setUserLoginPin(pin: string, currentPassword: string) {
     return { error: "Security PIN must be between 4 and 6 numbers only." };
   }
 
-  const hashed = await bcrypt.hash(cleanPin, 10);
+  const hashed = await hashPin(cleanPin);
   await prisma.user.update({
     where: { id: session.userId },
     data: { loginPin: hashed },

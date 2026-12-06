@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Wallet } from "lucide-react";
 import { AccountsClient } from "./AccountsClient";
-import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AccountsPage() {
   const session = await getSessionWithFeatures();
@@ -24,7 +23,7 @@ export default async function AccountsPage() {
         icon={<Wallet className="w-5 h-5" />}
       />
       <AccountsClient
-        initialAccounts={accounts.map(decryptAccountPii)}
+        initialAccounts={accounts}
         userId={session.userId}
       />
     </div>

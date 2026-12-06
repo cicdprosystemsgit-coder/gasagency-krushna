@@ -9,6 +9,7 @@ import { createStaffUser, updateStaffUser, deleteStaffUser, toggleStaffStatus, c
 import { getEmployeeDocuments, uploadDocument, getDocumentForDownload } from "@/app/actions/documents";
 import { StaffForm, EMPTY_FORM, type FormState, type PendingDoc } from "./StaffForm";
 import { adminResetUser2FA } from "@/app/actions/twofa";
+import { revealPii } from "@/app/actions/pii";
 
 interface Staff {
   id: string; name: string; email: string; phone: string | null; role: string;
@@ -83,6 +84,20 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
   const [addStep, setAddStep] = useState(1); // track current step for add modal
 
   const [viewTarget, setViewTarget] = useState<Staff | null>(null);
+  // Level 4 PII arrives masked; an audited reveal fetches the full values (docs/DB_ENCRYPTION_PLAN.md).
+  const [revealed, setRevealed] = useState<{ id: string; values: Record<string, string | null> } | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  async function handleReveal(id: string) {
+    const reason = window.prompt("Reason for viewing the full Aadhaar / PAN / bank details (recorded in the audit log):");
+    if (!reason) return;
+    setRevealing(true);
+    const res = await revealPii({ entity: "User", id, reason });
+    setRevealing(false);
+    if ("error" in res && res.error) { alert(res.error); return; }
+    if ("values" in res && res.values) setRevealed({ id, values: res.values });
+  }
+  const pii = (s: Staff, field: "bankAccountNo" | "ifscCode" | "aadhaarNo" | "panNo") =>
+    (revealed?.id === s.id ? revealed.values[field] : s[field]) ?? "—";
   const [viewDocs,   setViewDocs]   = useState<EmployeeDoc[]>([]);
   const [viewDocsLoading, setViewDocsLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Staff | null>(null);
@@ -562,10 +577,10 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
               ["Mobile",       viewTarget.phone ?? "—"],
               ["Salary Setup", viewTarget.salaryProfile?.monthlySalary ? `₹${viewTarget.salaryProfile.monthlySalary.toLocaleString()} (eff. ${formatDate(viewTarget.salaryProfile.effectiveFrom)})` : "Not Configured"],
               ["Bank Name",    viewTarget.bankName ?? "—"],
-              ["Account No.",  viewTarget.bankAccountNo ?? "—"],
-              ["IFSC",         viewTarget.ifscCode ?? "—"],
-              ["Aadhaar No.",  viewTarget.aadhaarNo ?? "—"],
-              ["PAN No.",      viewTarget.panNo ?? "—"],
+              ["Account No.",  pii(viewTarget, "bankAccountNo")],
+              ["IFSC",         pii(viewTarget, "ifscCode")],
+              ["Aadhaar No.",  pii(viewTarget, "aadhaarNo")],
+              ["PAN No.",      pii(viewTarget, "panNo")],
               ["Joined",       formatDate(viewTarget.createdAt)],
               ["Status",       viewTarget.isActive ? "Active" : "Inactive"],
             ] as [string,string][]).map(([label, val]) => (
@@ -575,6 +590,14 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
                 <span className="font-medium" style={{ color:"#18181B" }}>{val}</span>
               </div>
             ))}
+
+            {revealed?.id !== viewTarget.id && (viewTarget.aadhaarNo || viewTarget.panNo || viewTarget.bankAccountNo) && (
+              <button type="button" onClick={() => handleReveal(viewTarget.id)} disabled={revealing}
+                className="w-full flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 rounded-lg"
+                style={{ background:"#EFF6FF", color:"#2563EB", border:"1px solid #BFDBFE" }}>
+                <Eye className="w-3.5 h-3.5" /> {revealing ? "Revealing…" : "Reveal full ID & bank details (audited)"}
+              </button>
+            )}
 
             {/* Documents section */}
             <div>

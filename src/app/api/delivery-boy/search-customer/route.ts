@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { customerEncryptedSearch } from "@/lib/server/crypto/search";
 import { checkPermission } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { withRouteAuth, toSession } from "@/lib/server/guard";
@@ -23,7 +24,8 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
 
     const cleanQ = q.replace(/[\s\-_]/g, "");
 
-    // Quick indexed search
+    // Quick indexed search (phone/address are encrypted: blind-index search)
+    const encrypted = await customerEncryptedSearch(session.agencyId!, cleanQ.length >= 4 && /^d+$/.test(cleanQ) ? cleanQ : q);
     const customers = await prisma.customer.findMany({
       where: {
         agencyId: session.agencyId,
@@ -32,9 +34,8 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
         OR: [
           { customerCode: { contains: q, mode: "insensitive" } },
           { customerCode: { contains: cleanQ, mode: "insensitive" } },
-          { phone: { contains: cleanQ } },
           { name: { contains: q, mode: "insensitive" } },
-          { address: { contains: q, mode: "insensitive" } },
+          ...encrypted,
         ],
       },
       select: {

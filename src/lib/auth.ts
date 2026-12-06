@@ -1,8 +1,8 @@
+import { hashRefreshToken, verifyRefreshTokenHash } from "@/lib/server/secret-hash";
 import { SignJWT, jwtVerify, importPKCS8, importSPKI } from "jose";
 import { cookies } from "next/headers";
 import { randomUUID } from "crypto";
 import { cache } from "react";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { type Role } from "@/generated/prisma";
@@ -427,7 +427,7 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
 export async function storeRefreshToken(params: {
   jti: string; familyId?: string; userId: string; rawToken: string; ipAddress: string; userAgent: string;
 }) {
-  const tokenHash = await bcrypt.hash(params.rawToken, 10);
+  const tokenHash = hashRefreshToken(params.rawToken);
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   const now = new Date();
   await prisma.refreshToken.create({
@@ -517,7 +517,7 @@ export async function validateAndRotateRefreshToken(params: {
   if (!record || record.userId !== params.userId) {
     return { valid: false };
   }
-  const match = await bcrypt.compare(params.rawToken, record.tokenHash);
+  const match = await verifyRefreshTokenHash(params.rawToken, record.tokenHash);
   if (!match) return { valid: false };
 
   // M1: parallel requests (prefetches, two tabs, /api/session rolling while a refresh is in

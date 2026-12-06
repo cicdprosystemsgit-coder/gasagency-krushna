@@ -13,7 +13,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { checkUpload, MB } from "@/lib/server/uploads";
-import { decryptField, encryptIfConfigured } from "@/lib/encryption";
+import { withPiiReveal } from "@/lib/server/crypto/pii-scope";
 import {
   uploadProfilePhotoToCloudinary,
   extractCloudinaryPublicId,
@@ -77,7 +77,8 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
   const session = await getSession();
   if (!session) return { error: "Unauthorized" };
 
-  const user = await prisma.user.findUnique({
+  // Own profile: a user sees their own Level 4 data (bank details) unmasked.
+  const user = await withPiiReveal(() => prisma.user.findUnique({
     where: { id: session.userId },
     include: {
       agency: {
@@ -88,7 +89,7 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
         take: 10,
       },
     },
-  });
+  }));
 
   if (!user) return { error: "User not found" };
 
@@ -137,9 +138,9 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
       passwordChangedAt: user.passwordChangedAt ? user.passwordChangedAt.toISOString() : null,
       hasPin: Boolean(user.loginPin),
       twoFactorEnabled: user.twoFactorEnabled,
-      bankAccountNo: decryptField(user.bankAccountNo),
+      bankAccountNo: user.bankAccountNo,
       bankName: user.bankName,
-      ifscCode: decryptField(user.ifscCode),
+      ifscCode: user.ifscCode,
       agency: user.agency
         ? {
             id: user.agency.id,
@@ -255,9 +256,9 @@ export async function updateUserProfile(formData: FormData): Promise<{ success?:
       data: {
         name: parsed.data.name,
         phone: parsed.data.phone,
-        bankAccountNo: encryptIfConfigured(parsed.data.bankAccountNo),
+        bankAccountNo: parsed.data.bankAccountNo || null, // encrypted by the data layer (Level 4)
         bankName: parsed.data.bankName,
-        ifscCode: encryptIfConfigured(parsed.data.ifscCode ? parsed.data.ifscCode.toUpperCase() : null),
+        ifscCode: parsed.data.ifscCode ? parsed.data.ifscCode.toUpperCase() : null,
       },
     });
 

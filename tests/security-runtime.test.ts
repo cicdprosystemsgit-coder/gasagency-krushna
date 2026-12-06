@@ -4,7 +4,8 @@
  *
  *   npm run test:db   (runs with --conditions=react-server so "server-only" imports load)
  */
-import "dotenv/config";
+// Test key setup first: never production keys (and the local .env may say NODE_ENV=production).
+import { TEST_STARTED_AT } from "./setup-crypto-env";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
@@ -23,6 +24,10 @@ after(async () => {
   await prisma.rateLimitBucket.deleteMany({ where: { key: { startsWith: tag } } });
   await prisma.auditLog.deleteMany({ where: { userId: `${tag}_user` } });
   await prisma.user.deleteMany({ where: { id: `${tag}_user` } });
+  // Keys created lazily by this run (the portal test's customer rolls back, its keys do not).
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TenantKey" DISABLE TRIGGER tenant_key_guard`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "TenantKey" WHERE "createdAt" >= $1`, TEST_STARTED_AT);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TenantKey" ENABLE TRIGGER tenant_key_guard`);
   await prisma.$disconnect();
 });
 

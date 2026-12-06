@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { isMaskedValue } from "@/lib/server/crypto/field-crypto";
+import { hashPin } from "@/lib/server/secret-hash";
 import { getSession, revokeAllSessions, revokeAllUserTokens } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/server/guard";
 import bcrypt from "bcryptjs";
@@ -10,7 +12,6 @@ import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { MAX_AMOUNT } from "@/lib/validation/common";
-import { encryptIfConfigured, decryptUserPii } from "@/lib/encryption";
 
 // ── Select shape shared between create/update responses ──────────────────────
 const USER_SELECT = {
@@ -142,7 +143,7 @@ export async function createStaffUser(formData: FormData) {
   if (exists) return { error: "Email already registered" };
 
   const hashed = await bcrypt.hash(password, 12);
-  const hashedPin = loginPin ? await bcrypt.hash(loginPin, 10) : null;
+  const hashedPin = loginPin ? await hashPin(loginPin) : null;
 
   const user = await prisma.user.create({
     data: {
@@ -151,11 +152,11 @@ export async function createStaffUser(formData: FormData) {
       customRole: customRoleId ? customRoleCheck.name : customRole,
       customRoleId,
       agencyId: session.agencyId,
-      bankAccountNo: encryptIfConfigured(bankAccountNo),
+      bankAccountNo: bankAccountNo || null,
       bankName,
-      ifscCode: encryptIfConfigured(ifscCode ? ifscCode.toUpperCase() : null),
-      aadhaarNo: encryptIfConfigured(aadhaarNo),
-      panNo: encryptIfConfigured(panNo ? panNo.toUpperCase() : null),
+      ifscCode: ifscCode ? ifscCode.toUpperCase() : null,
+      aadhaarNo: aadhaarNo || null,
+      panNo: panNo ? panNo.toUpperCase() : null,
       photoBase64,
       salaryProfile: monthlySalaryVal !== null && effectiveFrom ? {
         create: {
@@ -168,7 +169,7 @@ export async function createStaffUser(formData: FormData) {
     },
     select: USER_SELECT,
   });
-  return { user: decryptUserPii(user) };
+  return { user: user };
 }
 
 export async function updateStaffUser(formData: FormData) {
@@ -211,10 +212,12 @@ export async function updateStaffUser(formData: FormData) {
   if (newLoginPin && !/^\d{4,6}$/.test(newLoginPin)) {
     return { error: "Security PIN must be 4 to 6 numbers only" };
   }
-  if (bankAccountNo && !/^\d{9,18}$/.test(bankAccountNo)) return { error: "Bank account must be 9–18 digits" };
-  if (ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode.toUpperCase())) return { error: "Invalid IFSC code" };
-  if (aadhaarNo && !/^\d{12}$/.test(aadhaarNo))           return { error: "Aadhaar must be exactly 12 digits" };
-  if (panNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNo.toUpperCase())) return { error: "Invalid PAN format" };
+  // Level 4 fields reach the edit form masked ("XXXXXXXX1234"). A value sent back unchanged
+  // skips validation here and is dropped by the data layer, so the stored value is kept.
+  if (bankAccountNo && !isMaskedValue(bankAccountNo) && !/^\d{9,18}$/.test(bankAccountNo)) return { error: "Bank account must be 9–18 digits" };
+  if (ifscCode && !isMaskedValue(ifscCode) && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode.toUpperCase())) return { error: "Invalid IFSC code" };
+  if (aadhaarNo && !isMaskedValue(aadhaarNo) && !/^\d{12}$/.test(aadhaarNo))           return { error: "Aadhaar must be exactly 12 digits" };
+  if (panNo && !isMaskedValue(panNo.toUpperCase()) && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNo.toUpperCase())) return { error: "Invalid PAN format" };
 
   if (monthlySalaryVal !== null && monthlySalaryVal <= 0) return { error: "Salary must be a positive number" };
   if (monthlySalaryVal !== null && !effectiveFrom) return { error: "Salary effective date is required when salary is set" };
@@ -235,11 +238,11 @@ export async function updateStaffUser(formData: FormData) {
     name, email, phone, role,
     customRole: customRoleId ? customRoleCheck.name : customRole,
     customRoleId,
-    bankAccountNo: encryptIfConfigured(bankAccountNo),
+    bankAccountNo: bankAccountNo || null,
     bankName,
-    ifscCode: encryptIfConfigured(ifscCode ? ifscCode.toUpperCase() : null),
-    aadhaarNo: encryptIfConfigured(aadhaarNo),
-    panNo: encryptIfConfigured(panNo ? panNo.toUpperCase() : null),
+    ifscCode: ifscCode ? ifscCode.toUpperCase() : null,
+    aadhaarNo: aadhaarNo || null,
+    panNo: panNo ? panNo.toUpperCase() : null,
     photoBase64,
   };
   if (newPassword) {
@@ -247,7 +250,7 @@ export async function updateStaffUser(formData: FormData) {
     data.passwordChangedAt = new Date(); // invalidates old sessions
   }
   if (newLoginPin) {
-    data.loginPin = await bcrypt.hash(newLoginPin, 10);
+    data.loginPin = await hashPin(newLoginPin);
   }
 
   // Track whether salary should be cleared (cannot use nested deleteMany on one-to-one)
@@ -297,7 +300,7 @@ export async function updateStaffUser(formData: FormData) {
     after: { name, email, role, passwordChanged: !!newPassword },
   });
 
-  return { user: decryptUserPii(user) };
+  return { user: user };
 }
 
 export async function deleteStaffUser(id: string) {

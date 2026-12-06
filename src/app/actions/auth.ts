@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { userPhoneSearch } from "@/lib/server/crypto/search";
+import { hashPin, verifyPin } from "@/lib/server/secret-hash";
 import {
   createTokenPair,
   setAuthCookies,
@@ -200,9 +202,8 @@ export async function loginWithPinAction(
 
   const user = await prisma.user.findFirst({
     where: {
-      OR: isPhone
-        ? [{ phone: phone10 }, { phone: `+91${phone10}` }, { phone: `91${phone10}` }]
-        : [{ email: cleanId }],
+      // phone is encrypted (Level 3): matched through the platform-wide blind index
+      OR: isPhone ? await userPhoneSearch(phone10) : [{ email: cleanId }],
     },
     select: {
       id: true, email: true, name: true, role: true,
@@ -230,7 +231,7 @@ export async function loginWithPinAction(
 
   if (isLocked(user)) return { error: LOCKED_MESSAGE };
 
-  const valid = await bcrypt.compare(pin, user.loginPin);
+  const { valid, needsRehash } = await verifyPin(pin, user.loginPin);
   if (!valid) {
     await recordLoginFailure(user, { method: "pin", ip });
     return { error: "Invalid mobile number/email or PIN." };
@@ -238,6 +239,10 @@ export async function loginWithPinAction(
 
   await resetRateLimit(limitKey);
   await resetRateLimit(accountKey);
+  if (needsRehash) {
+    // Upgrade a legacy plain-bcrypt PIN hash to the peppered format (Level 6).
+    await prisma.user.update({ where: { id: user.id }, data: { loginPin: await hashPin(pin) } }).catch(() => {});
+  }
 
   if (user.twoFactorEnabled) {
     const cookieStore = await cookies();
@@ -340,7 +345,7 @@ export async function verify2FALogin(
       data: { twoFactorBackupCodes: user.twoFactorBackupCodes.filter((h: string) => h !== matchedHash) },
     });
   } else {
-    if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, token)) {
+    if (!user.twoFactorSecret || !await verifyTOTP(user.twoFactorSecret, token)) {
       await recordLoginFailure(user, { method: "2fa", ip });
       return {
         error: "Invalid 6-digit code. Please verify that your device clock is set to automatic and enter the current code from your authenticator app.",

@@ -11,6 +11,7 @@ const GLOBAL_MODELS = new Set([
   "AuditLog",        // immutable platform log — agencyId is optional and must not gate reads
   "JobLog",          // background job log — optional agencyId, system-wide
   "RefreshToken",    // userId-scoped, no agencyId column
+  "RateLimitBucket", // shared Postgres rate limiter key-value store, no agencyId column
   "RenewalReminder", // linked via assetId only, no agencyId column
   // Child models without an agencyId column — scoped through their parent.
   // Always load them via a tenant-scoped parent (or nested include).

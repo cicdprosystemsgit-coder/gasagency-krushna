@@ -70,8 +70,8 @@ enum TripStatus {
 }
 
 enum GodownMoveType {
-  RECEIVED        // Product arrived at godown from company
-  DISPATCHED      // Product sent from godown to office
+  RECEIVED // Product arrived at godown from company
+  DISPATCHED // Product sent from godown to office
 }
 
 enum StockCondition {
@@ -80,32 +80,32 @@ enum StockCondition {
 }
 
 enum SalaryEntryType {
-  SALARY          // Regular monthly salary payment
-  DRAWING         // Owner drawing
-  ADVANCE         // Advance given (udhari)
+  SALARY // Regular monthly salary payment
+  DRAWING // Owner drawing
+  ADVANCE // Advance given (udhari)
   ADVANCE_RECOVERY // Advance recovered from salary
-  BONUS           // Bonus payment
-  DEDUCTION       // Deduction from salary
+  BONUS // Bonus payment
+  DEDUCTION // Deduction from salary
 }
 
 enum AdvanceStatus {
-  PENDING         // Advance outstanding
-  PARTIAL         // Partially recovered
-  RECOVERED       // Fully recovered
+  PENDING // Advance outstanding
+  PARTIAL // Partially recovered
+  RECOVERED // Fully recovered
 }
 
 enum SalaryRequestStatus {
-  PENDING         // Awaiting manager approval (employee-initiated)
+  PENDING // Awaiting manager approval (employee-initiated)
   MANAGER_APPROVED // Manager approved, awaiting admin approval
-  APPROVED        // Approved and processed
-  REJECTED        // Rejected by admin or manager
+  APPROVED // Approved and processed
+  REJECTED // Rejected by admin or manager
 }
 
 enum EmployeeExpenseStatus {
-  PENDING           // Awaiting manager review
-  MANAGER_APPROVED  // Manager approved, awaiting admin
-  APPROVED          // Admin approved — fully processed
-  REJECTED          // Rejected (by manager or admin)
+  PENDING // Awaiting manager review
+  MANAGER_APPROVED // Manager approved, awaiting admin
+  APPROVED // Admin approved — fully processed
+  REJECTED // Rejected (by manager or admin)
 }
 
 enum LeaveType {
@@ -126,16 +126,16 @@ enum LeaveStatus {
 }
 
 enum DeliveryRequestStatus {
-  PENDING      // Submitted by delivery boy, awaiting approval
-  APPROVED     // Approved by admin/manager — visible to godown keeper
-  REJECTED     // Rejected by admin/manager
-  FULFILLED    // Godown keeper loaded vehicle
+  PENDING // Submitted by delivery boy, awaiting approval
+  APPROVED // Approved by admin/manager — visible to godown keeper
+  REJECTED // Rejected by admin/manager
+  FULFILLED // Godown keeper loaded vehicle
 }
 
 model Agency {
   id              String       @id @default(cuid())
   name            String
-  slug            String?      @unique  // subdomain identifier e.g. "sharma" → sharma.localhost:3000
+  slug            String?      @unique // subdomain identifier e.g. "sharma" → sharma.localhost:3000
   ownerName       String
   email           String       @unique
   phone           String
@@ -153,44 +153,44 @@ model Agency {
   updatedAt       DateTime     @updatedAt
 
   // ── Phase 1: Agency upgrades ────────────────────────────────
-  logoBase64       String?   @db.Text          // Base64-encoded agency logo
-  themeColor       String    @default("#2563eb") // Primary brand color
-  subscriptionPlan String    @default("basic") // basic | professional | enterprise
-  trialEndsAt      DateTime?                   // Trial expiry date (null = no trial)
-  maxUsers         Int       @default(10)       // Max concurrent users allowed
-  timezone         String    @default("Asia/Kolkata") // Agency local timezone
-  whatsappApiKey   String?                     // Meta WhatsApp Business API key
+  logoBase64            String?   @db.Text // Base64-encoded agency logo
+  themeColor            String    @default("#2563eb") // Primary brand color
+  subscriptionPlan      String    @default("basic") // basic | professional | enterprise
+  trialEndsAt           DateTime? // Trial expiry date (null = no trial)
+  maxUsers              Int       @default(10) // Max concurrent users allowed
+  timezone              String    @default("Asia/Kolkata") // Agency local timezone
+  whatsappApiKey        String? // Meta WhatsApp Business API key
   verificationCodeHash  String?
   verificationExpiresAt DateTime?
   verificationAttempts  Int       @default(0)
 
-  users              User[]
-  products           Product[]
+  users                  User[]
+  products               Product[]
   productUpdateHistories ProductUpdateHistory[]
-  customers          Customer[]
-  godownRecords      GodownRecord[]
-  godownInventory    GodownInventory[]
-  stockRecords       StockRecord[]
-  dailySummaries     DailySummary[]
-  sectionSummaries   SectionSummary[]
-  deliveryRecords    DeliveryRecord[]
-  commercialSales    CommercialSale[]
-  officeTransactions OfficeTransaction[]
-  creditEntries      CreditLedgerEntry[]
-  salaryDrawings     SalaryDrawing[]
-  salaryProfiles     EmployeeSalaryProfile[]
-  salaryAdvances     SalaryAdvance[]
-  salaryBonuses      SalaryBonus[]
-  salaryRequests     SalaryPaymentRequest[]
-  leaveRequests      LeaveRequest[]
-  expenses           Expense[]
-  vehicles           VehicleAgencyAsset[]
-  gstInvoices        GstInvoice[]
-  dailyClosings      DailyClosing[]
-  employeeClosings   DailyClosingEmployee[]
-  deliveryVehicles   DeliveryVehicle[]
-  vehicleTripLogs    VehicleTripLog[]
-  regulatorRecords   RegulatorRecord[]
+  customers              Customer[]
+  godownRecords          GodownRecord[]
+  godownInventory        GodownInventory[]
+  stockRecords           StockRecord[]
+  dailySummaries         DailySummary[]
+  sectionSummaries       SectionSummary[]
+  deliveryRecords        DeliveryRecord[]
+  commercialSales        CommercialSale[]
+  officeTransactions     OfficeTransaction[]
+  creditEntries          CreditLedgerEntry[]
+  salaryDrawings         SalaryDrawing[]
+  salaryProfiles         EmployeeSalaryProfile[]
+  salaryAdvances         SalaryAdvance[]
+  salaryBonuses          SalaryBonus[]
+  salaryRequests         SalaryPaymentRequest[]
+  leaveRequests          LeaveRequest[]
+  expenses               Expense[]
+  vehicles               VehicleAgencyAsset[]
+  gstInvoices            GstInvoice[]
+  dailyClosings          DailyClosing[]
+  employeeClosings       DailyClosingEmployee[]
+  deliveryVehicles       DeliveryVehicle[]
+  vehicleTripLogs        VehicleTripLog[]
+  regulatorRecords       RegulatorRecord[]
 
   // Phase 1 relations
   subscription       AgencySubscription?
@@ -201,150 +201,151 @@ model Agency {
   deliveryRoutes     DeliveryRoute[]
 
   // Phase 2 relations
-  expenseCategories  ExpenseCategory[]
-  attendanceRecords  Attendance[]
-  paymentReceipts    PaymentReceipt[]
-  documents          Document[]
+  expenseCategories         ExpenseCategory[]
+  attendanceRecords         Attendance[]
+  paymentReceipts           PaymentReceipt[]
+  documents                 Document[]
   attendanceRegularizations AttendanceRegularization[]
   workShifts                WorkShift[]
 
   // Phase 3 relations
-  branches           Branch[]
-  apiKeys            ApiKey[]
-  webhooks           Webhook[]
+  branches Branch[]
+  apiKeys  ApiKey[]
+  webhooks Webhook[]
 
   // Phase 4 relations
-  rolePermissions    RolePermission[]
-  leaveBalances      LeaveBalance[]
+  rolePermissions RolePermission[]
+  leaveBalances   LeaveBalance[]
 
   // SaaS billing
   cashfreeTransactions CashfreeTransaction[]
 
   // Feature gating — keys of features enabled for this agency (empty = all features)
-  enabledFeatures    String[]          @default([])
-  companyPayments    CompanyPayment[]
-  customRoles        CustomRole[]
+  enabledFeatures String[]         @default([])
+  companyPayments CompanyPayment[]
+  customRoles     CustomRole[]
 
   // Personal Finance & Accounts relations
-  personalAccounts        PersonalAccount[]
-  personalTransactions    PersonalTransaction[]
-  personalUdhaaris        PersonalUdhaari[]
-  cheques                 ChequeRegister[]
-  oilCompanyLedgers       OilCompanyLedger[]
+  personalAccounts         PersonalAccount[]
+  personalTransactions     PersonalTransaction[]
+  personalUdhaaris         PersonalUdhaari[]
+  cheques                  ChequeRegister[]
+  oilCompanyLedgers        OilCompanyLedger[]
   dailyCashReconciliations DailyCashReconciliation[]
-  fdLoans                 FdLoanRecord[]
-  vendorLedgers           VendorLedger[]
+  fdLoans                  FdLoanRecord[]
+  vendorLedgers            VendorLedger[]
 
-  employeeExpenses        EmployeeExpense[]
+  employeeExpenses EmployeeExpense[]
 
   // Phase 2 — S3 backup relations
-  deliveryPhotoBackups    DeliveryPhotoBackup[]
+  deliveryPhotoBackups DeliveryPhotoBackup[]
 
   // Delivery Count Requests
-  deliveryCountRequests   DeliveryCountRequest[]
+  deliveryCountRequests DeliveryCountRequest[]
 
   // Daily Stock Register
-  dailyStockRegisters     DailyStockRegister[]
+  dailyStockRegisters DailyStockRegister[]
 
   // Security Credential Change Requests
-  securityRequests        SecurityChangeRequest[]
+  securityRequests SecurityChangeRequest[]
 
   // Cylinder Closings (Delivery Boy -> Godown Keeper -> Admin/Manager)
-  cylinderClosings        CylinderClosing[]
+  cylinderClosings CylinderClosing[]
 
   // Godown Keeper Day-End Physical Stock Reports (informational audit only)
-  godownDayEndReports     GodownDayEndReport[]
+  godownDayEndReports GodownDayEndReport[]
 
   // Cashier Payment & Cash Verification Reports
   cashierVerificationReports CashierVerificationReport[]
 
   // Per-User RBAC & Tab Overrides
-  userPermissions         UserPermission[]
+  userPermissions UserPermission[]
 }
 
 model User {
-  id             String   @id @default(cuid())
-  name           String
-  email          String   @unique
-  phone          String?
-  password       String
-  role           Role
-  customRole     String?  // Name of the custom role (e.g. "Senior Accountant")
-  customRoleId   String?  // Reference to CustomRole
-  isActive       Boolean  @default(true)
-  agencyId       String?
-  agency         Agency?  @relation(fields: [agencyId], references: [id])
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  phoneIdx     String[] @default([]) /// Blind index of phone (Level 3)
+  password     String
+  role         Role
+  customRole   String? // Name of the custom role (e.g. "Senior Accountant")
+  customRoleId String? // Reference to CustomRole
+  isActive     Boolean  @default(true)
+  agencyId     String?
+  agency       Agency?  @relation(fields: [agencyId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   // Extended employee profile fields
-  bankAccountNo  String?  // Bank account number
-  bankName       String?  // Bank name (e.g., SBI, HDFC)
-  ifscCode       String?  // IFSC code
-  aadhaarNo      String?  // 12-digit Aadhaar number (AES-256-GCM encrypted)
-  panNo          String?  // 10-char PAN card number (AES-256-GCM encrypted)
-  photoBase64    String?  @db.Text  // Base64-encoded profile photo (thumbnail fallback)
-  avatarUrl      String?  // Cloudinary profile photo URL
+  bankAccountNo String? // Bank account number
+  bankName      String? // Bank name (e.g., SBI, HDFC)
+  ifscCode      String? // IFSC code
+  aadhaarNo     String? // 12-digit Aadhaar number (AES-256-GCM encrypted)
+  panNo         String? // 10-char PAN card number (AES-256-GCM encrypted)
+  photoBase64   String? @db.Text // Base64-encoded profile photo (thumbnail fallback)
+  avatarUrl     String? // Cloudinary profile photo URL
 
   // Security & session tracking
-  passwordChangedAt   DateTime?  // Invalidates tokens issued before this time
-  tokensValidAfter    DateTime?  // Any credential change / "sign out everywhere": tokens issued before are rejected
-  lastLoginAt         DateTime?  // Last successful login timestamp
-  lastLoginIp         String?    // IP address of last login
+  passwordChangedAt DateTime? // Invalidates tokens issued before this time
+  tokensValidAfter  DateTime? // Any credential change / "sign out everywhere": tokens issued before are rejected
+  lastLoginAt       DateTime? // Last successful login timestamp
+  lastLoginIp       String? // IP address of last login
 
   // ── Phase 1: User security upgrades ────────────────────────
-  loginPin             String?                 // Hashed 4-6 digit numeric login PIN (bcrypt)
-  failedLoginAttempts  Int       @default(0)   // Resets to 0 on successful login
-  lockedUntil          DateTime?               // Account locked until this timestamp
-  twoFactorSecret      String?                 // TOTP base32 secret (Phase 3 2FA)
+  loginPin             String? // Hashed 4-6 digit numeric login PIN (bcrypt)
+  failedLoginAttempts  Int       @default(0) // Resets to 0 on successful login
+  lockedUntil          DateTime? // Account locked until this timestamp
+  twoFactorSecret      String? // TOTP base32 secret (Phase 3 2FA)
   twoFactorEnabled     Boolean   @default(false) // Whether TOTP 2FA is active
-  twoFactorBackupCodes String[]  @default([])  // SHA-256 hashed one-time backup codes
+  twoFactorBackupCodes String[]  @default([]) // SHA-256 hashed one-time backup codes
 
-  dailySummaries     DailySummary[]     @relation("SubmittedBy")
-  managedSummaries   DailySummary[]     @relation("ApprovedByManager")
-  adminSummaries     DailySummary[]     @relation("ApprovedByAdmin")
-  godownRecords      GodownRecord[]
-  officeTransactions OfficeTransaction[]
-  salaryDrawings     SalaryDrawing[]
-  salaryProfile      EmployeeSalaryProfile?
-  salaryAdvances     SalaryAdvance[]
-  salaryBonuses      SalaryBonus[]
-  expenses           Expense[]
-  deliveries         DeliveryRecord[]
-  creditEntries      CreditLedgerEntry[]
-  employeeClosings   DailyClosingEmployee[] @relation("EmployeeClosings")
+  dailySummaries           DailySummary[]         @relation("SubmittedBy")
+  managedSummaries         DailySummary[]         @relation("ApprovedByManager")
+  adminSummaries           DailySummary[]         @relation("ApprovedByAdmin")
+  godownRecords            GodownRecord[]
+  officeTransactions       OfficeTransaction[]
+  salaryDrawings           SalaryDrawing[]
+  salaryProfile            EmployeeSalaryProfile?
+  salaryAdvances           SalaryAdvance[]
+  salaryBonuses            SalaryBonus[]
+  expenses                 Expense[]
+  deliveries               DeliveryRecord[]
+  creditEntries            CreditLedgerEntry[]
+  employeeClosings         DailyClosingEmployee[] @relation("EmployeeClosings")
   commercialSales          CommercialSale[]       @relation("CommercialSaleAddedBy")
   commercialSaleDeliveries CommercialSale[]       @relation("CommercialSaleDeliveredBy")
-  assignedVehicle    DeliveryVehicle?   @relation("AssignedDeliveryBoy")
-  vehicleTripLogs    VehicleTripLog[]
-  godownInventory    GodownInventory[]
-  refreshTokens      RefreshToken[]
+  assignedVehicle          DeliveryVehicle?       @relation("AssignedDeliveryBoy")
+  vehicleTripLogs          VehicleTripLog[]
+  godownInventory          GodownInventory[]
+  refreshTokens            RefreshToken[]
 
   // Salary approval workflow
-  salaryRequestsAsEmployee  SalaryPaymentRequest[] @relation("SalaryRequestEmployee")
-  salaryRequestsMade        SalaryPaymentRequest[] @relation("SalaryRequestedBy")
-  salaryRequestsReviewed    SalaryPaymentRequest[] @relation("SalaryReviewedBy")
+  salaryRequestsAsEmployee      SalaryPaymentRequest[] @relation("SalaryRequestEmployee")
+  salaryRequestsMade            SalaryPaymentRequest[] @relation("SalaryRequestedBy")
+  salaryRequestsReviewed        SalaryPaymentRequest[] @relation("SalaryReviewedBy")
   salaryRequestsManagerReviewed SalaryPaymentRequest[] @relation("SalaryManagerReviewer")
 
   // Leave management
-  leaveRequests             LeaveRequest[]         @relation("EmployeeLeaves")
-  reviewedLeaves            LeaveRequest[]         @relation("ReviewedLeaves")
+  leaveRequests  LeaveRequest[] @relation("EmployeeLeaves")
+  reviewedLeaves LeaveRequest[] @relation("ReviewedLeaves")
 
   // Phase 1 relations
-  notifications             Notification[]
-  deliveryTargets           DeliveryTarget[]
-  resolvedComplaints        CustomerComplaint[]    @relation("ComplaintResolver")
-  assignedRoutes            DeliveryRoute[]
+  notifications      Notification[]
+  deliveryTargets    DeliveryTarget[]
+  resolvedComplaints CustomerComplaint[] @relation("ComplaintResolver")
+  assignedRoutes     DeliveryRoute[]
 
   // Phase 2 relations
-  attendance                Attendance[]
-  collectedReceipts         PaymentReceipt[]
-  uploadedDocuments         Document[]
-  regularizationRequests    AttendanceRegularization[] @relation("RegularizationEmployee")
-  reviewedRegularizations   AttendanceRegularization[] @relation("RegularizationReviewer")
+  attendance              Attendance[]
+  collectedReceipts       PaymentReceipt[]
+  uploadedDocuments       Document[]
+  regularizationRequests  AttendanceRegularization[] @relation("RegularizationEmployee")
+  reviewedRegularizations AttendanceRegularization[] @relation("RegularizationReviewer")
 
-  leaveBalances             LeaveBalance[]
-  companyPayments           CompanyPayment[]
+  leaveBalances   LeaveBalance[]
+  companyPayments CompanyPayment[]
 
   // Personal Finance & Accounts relations
   personalAccounts         PersonalAccount[]
@@ -362,19 +363,19 @@ model User {
   adminEmployeeExpenses     EmployeeExpense[] @relation("ExpenseAdmin")
 
   // Phase 2 — S3 backup
-  deliveryPhotoBackups     DeliveryPhotoBackup[] @relation("DeliveryPhotoBackupUser")
+  deliveryPhotoBackups DeliveryPhotoBackup[] @relation("DeliveryPhotoBackupUser")
 
   // Delivery Count Requests
-  requestedDeliveryCounts  DeliveryCountRequest[] @relation("DCR_RequestedBy")
-  reviewedDeliveryCounts   DeliveryCountRequest[] @relation("DCR_ReviewedBy")
-  fulfilledDeliveryCounts  DeliveryCountRequest[] @relation("DCR_FulfilledBy")
+  requestedDeliveryCounts DeliveryCountRequest[] @relation("DCR_RequestedBy")
+  reviewedDeliveryCounts  DeliveryCountRequest[] @relation("DCR_ReviewedBy")
+  fulfilledDeliveryCounts DeliveryCountRequest[] @relation("DCR_FulfilledBy")
 
   // Security Credential Change Requests
   securityRequests         SecurityChangeRequest[] @relation("UserSecurityRequests")
   reviewedSecurityRequests SecurityChangeRequest[] @relation("AdminReviewedSecurityRequests")
 
   // FCM Push Notifications
-  fcmTokens                UserFcmToken[]
+  fcmTokens UserFcmToken[]
 
   // Cylinder Closings
   deliveryBoyCylinderClosings CylinderClosing[] @relation("CC_DeliveryBoy")
@@ -382,7 +383,7 @@ model User {
   confirmedCylinderClosings   CylinderClosing[] @relation("CC_ConfirmedBy")
 
   // Godown Day-End Reports
-  submittedGodownDayEnds      GodownDayEndReport[] @relation("GDE_SubmittedBy")
+  submittedGodownDayEnds       GodownDayEndReport[] @relation("GDE_SubmittedBy")
   managerVerifiedGodownDayEnds GodownDayEndReport[] @relation("GDE_ManagerVerifiedBy")
   adminConfirmedGodownDayEnds  GodownDayEndReport[] @relation("GDE_AdminConfirmedBy")
 
@@ -394,66 +395,66 @@ model User {
   adminApprovedCashierReports     CashierVerificationReport[] @relation("CVR_AdminApprovedBy")
 
   // Per-User RBAC & Tab Overrides
-  userPermissions                 UserPermission[]
+  userPermissions UserPermission[]
 }
 
 model Product {
-  id         String  @id @default(cuid())
+  id         String    @id @default(cuid())
   name       String
-  unitCost   Float   @default(0)
-  saleRate   Float   @default(0)
-  margin     Float   @default(0)
-  isActive   Boolean @default(true)
-  isDeleted  Boolean @default(false)
+  unitCost   Float     @default(0)
+  saleRate   Float     @default(0)
+  margin     Float     @default(0)
+  isActive   Boolean   @default(true)
+  isDeleted  Boolean   @default(false)
   deletedAt  DateTime?
-  sortOrder  Int     @default(0)
-  isCylinder Boolean @default(true)
+  sortOrder  Int       @default(0)
+  isCylinder Boolean   @default(true)
   agencyId   String
-  agency     Agency  @relation(fields: [agencyId], references: [id])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  agency     Agency    @relation(fields: [agencyId], references: [id])
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   // ── Phase 1: GST Quick Win ──────────────────────────────────
-  hsnCode    String?  // HSN code for GST (e.g. "2711" for LPG cylinders)
-  gstRate    Float    @default(5) // GST % applicable (default 5% for LPG)
+  hsnCode String? // HSN code for GST (e.g. "2711" for LPG cylinders)
+  gstRate Float   @default(5) // GST % applicable (default 5% for LPG)
 
   // ── Stock limits set by agency owner ─────────────────────────
-  minStock   Int?     @default(0) // Minimum stock limit / reorder threshold set by agency owner
-  maxStock   Int?     @default(0) // Maximum stock limit / capacity cap set by agency owner
+  minStock Int? @default(0) // Minimum stock limit / reorder threshold set by agency owner
+  maxStock Int? @default(0) // Maximum stock limit / capacity cap set by agency owner
 
-  stockRecords       StockRecord[]
-  deliveryRecords    DeliveryRecord[]
-  commercialSales    CommercialSale[]
-  officeTransactions OfficeTransaction[]
-  godownInventory    GodownInventory[]
-  companyPayments    CompanyPayment[]
-  updateHistory      ProductUpdateHistory[]
+  stockRecords         StockRecord[]
+  deliveryRecords      DeliveryRecord[]
+  commercialSales      CommercialSale[]
+  officeTransactions   OfficeTransaction[]
+  godownInventory      GodownInventory[]
+  companyPayments      CompanyPayment[]
+  updateHistory        ProductUpdateHistory[]
   cylinderClosingItems CylinderClosingItem[]
 }
 
 /// Records every product field change with old → new values and a full pricing snapshot
 model ProductUpdateHistory {
-  id                String   @id @default(cuid())
-  productId         String
-  product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  agencyId          String
-  agency            Agency   @relation(fields: [agencyId], references: [id])
-  changedBy         String
-  changedByName     String?
-  changedAt         DateTime @default(now())
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id])
+  changedBy     String
+  changedByName String?
+  changedAt     DateTime @default(now())
 
   // ── What changed (JSON array of field-level diffs) ──────────
-  changes           Json
+  changes Json
 
   // ── Full pricing snapshot at time of change ─────────────────
-  snapshotUnitCost  Float
-  snapshotSaleRate  Float
-  snapshotMargin    Float
-  snapshotGstRate   Float
-  snapshotHsnCode   String?
-  snapshotName      String
+  snapshotUnitCost Float
+  snapshotSaleRate Float
+  snapshotMargin   Float
+  snapshotGstRate  Float
+  snapshotHsnCode  String?
+  snapshotName     String
 
-  changeNote        String?
+  changeNote String?
 
   @@index([productId, changedAt])
   @@index([agencyId, changedAt])
@@ -461,13 +462,13 @@ model ProductUpdateHistory {
 
 /// Tracks product movements in the godown — received from company or dispatched to agency office
 model GodownInventory {
-  id             String          @id @default(cuid())
+  id             String         @id @default(cuid())
   date           DateTime
   moveType       GodownMoveType
-  stockType      StockCondition  @default(FILLED)
+  stockType      StockCondition @default(FILLED)
   productId      String
   productName    String?
-  product        Product         @relation(fields: [productId], references: [id])
+  product        Product        @relation(fields: [productId], references: [id])
   qty            Int
   batchNo        String?
   invoiceNo      String?
@@ -475,14 +476,14 @@ model GodownInventory {
   notes          String?
   godownRecordId String?
   recordedById   String
-  recordedBy     User            @relation(fields: [recordedById], references: [id])
+  recordedBy     User           @relation(fields: [recordedById], references: [id])
   agencyId       String
-  agency         Agency          @relation(fields: [agencyId], references: [id])
+  agency         Agency         @relation(fields: [agencyId], references: [id])
   recordLat      Float?
   recordLng      Float?
   recordAccuracy Float?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   @@index([agencyId, productId, stockType])
   @@index([godownRecordId])
@@ -492,8 +493,12 @@ model Customer {
   id            String       @id @default(cuid())
   name          String
   phone         String
+  /// Blind index (Level 3, docs/DB_ENCRYPTION_PLAN.md): HMACs of the phone number's trailing 4–12 digits
+  phoneIdx      String[]     @default([])
   address       String?
-  areaRoute     String?      // e.g. "41-Shirpur Harshal", "72-ABG 22", "18-Dahiwad 13"
+  /// Blind index: HMACs of the address's words, for whole-word search
+  addressIdx    String[]     @default([])
+  areaRoute     String? // e.g. "41-Shirpur Harshal", "72-ABG 22", "18-Dahiwad 13"
   type          CustomerType @default(DOMESTIC)
   customerCode  String?
   portalToken   String       @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) // M8: 128-bit CSPRNG hex, generated by Postgres
@@ -512,8 +517,8 @@ model Customer {
   deliveries         DeliveryRecord[]
   creditEntries      CreditLedgerEntry[]
   commercialSales    CommercialSale[]
-  complaints         CustomerComplaint[]   // Phase 1
-  paymentReceipts    PaymentReceipt[]      // Phase 2
+  complaints         CustomerComplaint[] // Phase 1
+  paymentReceipts    PaymentReceipt[] // Phase 2
   officeTransactions OfficeTransaction[]
   regulators         RegulatorRecord[]
 
@@ -521,7 +526,8 @@ model Customer {
   @@index([agencyId])
   @@index([agencyId, type])
   @@index([agencyId, customerCode])
-  @@index([agencyId, phone])
+  @@index([phoneIdx], type: Gin)
+  @@index([addressIdx], type: Gin)
   @@index([agencyId, name])
   @@index([agencyId, areaRoute])
   @@index([agencyId, isDeleted])
@@ -533,7 +539,7 @@ model GodownRecord {
   entryDate               DateTime
   filledCylindersReceived Int
   emptyCylindersReturned  Int
-  items                   Json?          // Array of objects: { productId: string, productName: string, filledReceived: number, emptyReturned: number }
+  items                   Json? // Array of objects: { productId: string, productName: string, filledReceived: number, emptyReturned: number }
   notes                   String?
   ervNo                   String?
   ervDate                 DateTime?
@@ -573,19 +579,19 @@ model StockRecord {
 }
 
 model DailyStockRegister {
-  id              String   @id @default(cuid())
-  date            DateTime
-  agencyId        String
-  agency          Agency   @relation(fields: [agencyId], references: [id])
-  cashNotes       Json?    // Array/Object of cash notes denominations: { n2000, n500, n200, n100, n50, n20, n10, coins, total }
-  physicalStock   Json?    // Manual count of full & empty cylinders entered for physical audit
-  stockLimits     Json?    // Limits set by agency owner: { [categoryKey]: { minStock: number, maxStock: number } }
-  godownExpenses  Json?    // Optional daily godown expenses (Hamali load, tempo, etc.)
-  notes           String?
-  status          String   @default("OPEN") // OPEN | CLOSED | VERIFIED
-  submittedById   String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String   @id @default(cuid())
+  date           DateTime
+  agencyId       String
+  agency         Agency   @relation(fields: [agencyId], references: [id])
+  cashNotes      Json? // Array/Object of cash notes denominations: { n2000, n500, n200, n100, n50, n20, n10, coins, total }
+  physicalStock  Json? // Manual count of full & empty cylinders entered for physical audit
+  stockLimits    Json? // Limits set by agency owner: { [categoryKey]: { minStock: number, maxStock: number } }
+  godownExpenses Json? // Optional daily godown expenses (Hamali load, tempo, etc.)
+  notes          String?
+  status         String   @default("OPEN") // OPEN | CLOSED | VERIFIED
+  submittedById  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@unique([agencyId, date])
   @@index([agencyId, date])
@@ -625,41 +631,41 @@ model SectionSummary {
 }
 
 model DeliveryRecord {
-  id            String   @id @default(cuid())
-  date          DateTime
-  customerId    String
-  customer      Customer @relation(fields: [customerId], references: [id])
-  productId     String
-  productName   String?
-  product       Product  @relation(fields: [productId], references: [id])
-  deliveredQty  Int      @default(0)
-  returnedQty   Int      @default(0)
-  pendingQty    Int      @default(0)
-  cashCollected Float    @default(0)
-  paymentMode   String   @default("CASH")  // CASH | CREDIT | PARTIAL | PhonePe | GPay | Paytm | Paybook | Others
-  partialCollectionMode String?            // Mode used for cash/online portion of PARTIAL payment
-  creditAmount  Float    @default(0)       // Udhari amount — used for CREDIT/Commercial PARTIAL, or Online amt for Domestic PARTIAL
-  extraCharges  Float    @default(0)
-  pendingAmount Float    @default(0)       // Pending/unpaid customer balance tracked separately when delivery/payment is pending
-  status        String   @default("DELIVERED")
-  notes         String?
-  deliveredById String
-  deliveredBy   User     @relation(fields: [deliveredById], references: [id])
-  agencyId      String
-  agency        Agency   @relation(fields: [agencyId], references: [id])
-  deliveryLat   Float?
-  deliveryLng   Float?
-  deliveryAccuracy Float?
-  tripLogId     String?  // Linked VehicleTripLog ID for multi-trip attribution
-  creditLedgerEntry CreditLedgerEntry?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                    String             @id @default(cuid())
+  date                  DateTime
+  customerId            String
+  customer              Customer           @relation(fields: [customerId], references: [id])
+  productId             String
+  productName           String?
+  product               Product            @relation(fields: [productId], references: [id])
+  deliveredQty          Int                @default(0)
+  returnedQty           Int                @default(0)
+  pendingQty            Int                @default(0)
+  cashCollected         Float              @default(0)
+  paymentMode           String             @default("CASH") // CASH | CREDIT | PARTIAL | PhonePe | GPay | Paytm | Paybook | Others
+  partialCollectionMode String? // Mode used for cash/online portion of PARTIAL payment
+  creditAmount          Float              @default(0) // Udhari amount — used for CREDIT/Commercial PARTIAL, or Online amt for Domestic PARTIAL
+  extraCharges          Float              @default(0)
+  pendingAmount         Float              @default(0) // Pending/unpaid customer balance tracked separately when delivery/payment is pending
+  status                String             @default("DELIVERED")
+  notes                 String?
+  deliveredById         String
+  deliveredBy           User               @relation(fields: [deliveredById], references: [id])
+  agencyId              String
+  agency                Agency             @relation(fields: [agencyId], references: [id])
+  deliveryLat           Float?
+  deliveryLng           Float?
+  deliveryAccuracy      Float?
+  tripLogId             String? // Linked VehicleTripLog ID for multi-trip attribution
+  creditLedgerEntry     CreditLedgerEntry?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   // ── Delivery Proof Photos (Phase 1 + Phase 2) ─────────────────────────────
-  paymentReceiptUrl   String?   // Cloudinary URL — payment receipt photo
-  customerCardUrl     String?   // Cloudinary URL — customer gas card entry
-  additionalImageUrl  String?   // Cloudinary URL — optional extra proof photo
-  photosCapturedAt    DateTime? // When photos were taken (set on first upload)
+  paymentReceiptUrl  String? // Cloudinary URL — payment receipt photo
+  customerCardUrl    String? // Cloudinary URL — customer gas card entry
+  additionalImageUrl String? // Cloudinary URL — optional extra proof photo
+  photosCapturedAt   DateTime? // When photos were taken (set on first upload)
 
   @@index([tripLogId])
 }
@@ -690,48 +696,48 @@ model CommercialSale {
 }
 
 model OfficeTransaction {
-  id          String          @id @default(cuid())
-  date        DateTime
-  type        TransactionType
-  inventoryId String?
-  productName String?
-  product     Product?        @relation(fields: [inventoryId], references: [id])
-  customerId  String?
-  customer    Customer?       @relation(fields: [customerId], references: [id])
-  description String?
-  qty         Int             @default(1)
-  unitRate    Float           @default(0)
-  amount      Float           @default(0)
-  paymentMode String          @default("CASH")
-  remarks     String?
-  addedById   String
-  addedBy     User            @relation(fields: [addedById], references: [id])
-  agencyId    String
-  agency      Agency          @relation(fields: [agencyId], references: [id])
-  creditEntry CreditLedgerEntry?
-  regulatorIssued RegulatorRecord? @relation("RegulatorIssued")
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  id              String             @id @default(cuid())
+  date            DateTime
+  type            TransactionType
+  inventoryId     String?
+  productName     String?
+  product         Product?           @relation(fields: [inventoryId], references: [id])
+  customerId      String?
+  customer        Customer?          @relation(fields: [customerId], references: [id])
+  description     String?
+  qty             Int                @default(1)
+  unitRate        Float              @default(0)
+  amount          Float              @default(0)
+  paymentMode     String             @default("CASH")
+  remarks         String?
+  addedById       String
+  addedBy         User               @relation(fields: [addedById], references: [id])
+  agencyId        String
+  agency          Agency             @relation(fields: [agencyId], references: [id])
+  creditEntry     CreditLedgerEntry?
+  regulatorIssued RegulatorRecord?   @relation("RegulatorIssued")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 }
 
 model CreditLedgerEntry {
-  id          String   @id @default(cuid())
-  date        DateTime
-  customerId  String
-  customer    Customer @relation(fields: [customerId], references: [id])
-  type        String
-  amount      Float
-  description String?
-  addedById   String
-  addedBy     User     @relation(fields: [addedById], references: [id])
-  agencyId    String
-  agency      Agency   @relation(fields: [agencyId], references: [id])
+  id                  String             @id @default(cuid())
+  date                DateTime
+  customerId          String
+  customer            Customer           @relation(fields: [customerId], references: [id])
+  type                String
+  amount              Float
+  description         String?
+  addedById           String
+  addedBy             User               @relation(fields: [addedById], references: [id])
+  agencyId            String
+  agency              Agency             @relation(fields: [agencyId], references: [id])
   officeTransactionId String?            @unique
   officeTransaction   OfficeTransaction? @relation(fields: [officeTransactionId], references: [id], onDelete: Cascade)
   deliveryRecordId    String?            @unique
   deliveryRecord      DeliveryRecord?    @relation(fields: [deliveryRecordId], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 }
 
 model RegulatorRecord {
@@ -773,19 +779,19 @@ model SalaryDrawing {
 }
 
 model Expense {
-  id               String           @id @default(cuid())
-  date             DateTime
-  description      String
-  amount           Float
-  category         String           // Free-text fallback
-  categoryId       String?          // FK to ExpenseCategory (Phase 2)
-  expenseCategory  ExpenseCategory? @relation(fields: [categoryId], references: [id])
-  addedById        String
-  addedBy          User             @relation(fields: [addedById], references: [id])
-  agencyId         String
-  agency           Agency           @relation(fields: [agencyId], references: [id])
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id              String           @id @default(cuid())
+  date            DateTime
+  description     String
+  amount          Float
+  category        String // Free-text fallback
+  categoryId      String? // FK to ExpenseCategory (Phase 2)
+  expenseCategory ExpenseCategory? @relation(fields: [categoryId], references: [id])
+  addedById       String
+  addedBy         User             @relation(fields: [addedById], references: [id])
+  agencyId        String
+  agency          Agency           @relation(fields: [agencyId], references: [id])
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 }
 
 model VehicleAgencyAsset {
@@ -833,77 +839,77 @@ model GstInvoice {
 }
 
 model DailyClosing {
-  id                  String                 @id @default(cuid())
+  id                  String                     @id @default(cuid())
   date                DateTime
-  totalDeliveries     Int                    @default(0)
-  totalCashCollected  Float                  @default(0)
-  totalOnlinePayment  Float                  @default(0)
-  onlineBreakdown     Json?                  @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
-  totalUdhari         Float                  @default(0)
-  totalCollection     Float                  @default(0)  // cash + online
-  pendingDeliveries   Int                    @default(0)
-  pendingAmount       Float                  @default(0)
-  returnedCylinders   Int                    @default(0)
-  kmBasedExtra        Float                  @default(0)
-  grandExpected       Float                  @default(0)
-  cashOnHand          Float                  @default(0)  // actual physical cash counted by manager
-  cashDenominations   Json?                  @default("[]") // Note and coin counts
-  shortageAmount      Float                  @default(0)
-  excessAmount        Float                  @default(0)
-  cashVerified        Boolean                @default(false)
+  totalDeliveries     Int                        @default(0)
+  totalCashCollected  Float                      @default(0)
+  totalOnlinePayment  Float                      @default(0)
+  onlineBreakdown     Json?                      @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
+  totalUdhari         Float                      @default(0)
+  totalCollection     Float                      @default(0) // cash + online
+  pendingDeliveries   Int                        @default(0)
+  pendingAmount       Float                      @default(0)
+  returnedCylinders   Int                        @default(0)
+  kmBasedExtra        Float                      @default(0)
+  grandExpected       Float                      @default(0)
+  cashOnHand          Float                      @default(0) // actual physical cash counted by manager
+  cashDenominations   Json?                      @default("[]") // Note and coin counts
+  shortageAmount      Float                      @default(0)
+  excessAmount        Float                      @default(0)
+  cashVerified        Boolean                    @default(false)
   cashVerifiedById    String?
   cashVerifiedAt      DateTime?
   notes               String?
-  status              ApprovalStatus         @default(PENDING)
+  status              ApprovalStatus             @default(PENDING)
   managerApprovedAt   DateTime?
   adminApprovedAt     DateTime?
-  cashierStatus       String                 @default("PENDING") // PENDING | CASHIER_VERIFIED | CASHIER_EDITED | CORRECTION_NEEDED
+  cashierStatus       String                     @default("PENDING") // PENDING | CASHIER_VERIFIED | CASHIER_EDITED | CORRECTION_NEEDED
   cashierVerifiedById String?
-  cashierVerifiedBy   User?                  @relation("DC_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
+  cashierVerifiedBy   User?                      @relation("DC_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
   cashierVerifiedAt   DateTime?
   cashierNotes        String?
   cashierReport       CashierVerificationReport?
   agencyId            String
-  agency              Agency                 @relation(fields: [agencyId], references: [id])
+  agency              Agency                     @relation(fields: [agencyId], references: [id])
   employeeClosings    DailyClosingEmployee[]
-  createdAt           DateTime               @default(now())
-  updatedAt           DateTime               @updatedAt
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
 }
 
 model DailyClosingEmployee {
-  id              String       @id @default(cuid())
-  dailyClosingId  String
-  dailyClosing    DailyClosing @relation(fields: [dailyClosingId], references: [id], onDelete: Cascade)
-  deliveryBoyId   String
-  deliveryBoy     User         @relation("EmployeeClosings", fields: [deliveryBoyId], references: [id])
-  agencyId        String
-  agency          Agency       @relation(fields: [agencyId], references: [id])
+  id             String       @id @default(cuid())
+  dailyClosingId String
+  dailyClosing   DailyClosing @relation(fields: [dailyClosingId], references: [id], onDelete: Cascade)
+  deliveryBoyId  String
+  deliveryBoy    User         @relation("EmployeeClosings", fields: [deliveryBoyId], references: [id])
+  agencyId       String
+  agency         Agency       @relation(fields: [agencyId], references: [id])
 
   // Cylinder category breakdown (auto-fetched + manager-editable)
   // Array: [{ productId, productName, soldQty, baseRate, kmRate, kmExtra, totalAmt }]
-  cylinderBreakdown Json       @default("[]")
+  cylinderBreakdown Json @default("[]")
 
   // Summary fields
-  totalDelivered  Int          @default(0)
-  pendingQty      Int          @default(0)
-  returnedQty     Int          @default(0)
-  udhariAmount    Float        @default(0)
-  cashCollected   Float        @default(0)
-  onlineAmount    Float        @default(0)   // GPay/PhonePe/Paytm/Paybook/Custom
-  onlineBreakdown Json?        @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
-  pendingAmount   Float        @default(0)
-  pendingDetails  Json?        @default("[]") // [{ deliveryId, customerName, productName, pendingQty, pendingAmount, paymentMode }]
-  kmBasedExtra    Float        @default(0)   // additional due to distance pricing
-  expectedTotal   Float        @default(0)   // system-calculated
-  actualCashGiven Float        @default(0)   // physically given to manager
-  cashDenominations Json?      @default("[]") // [{ denomination, count, total, type, label }]
-  shortageAmount  Float        @default(0)
-  excessAmount    Float        @default(0)
-  notes           String?
+  totalDelivered    Int     @default(0)
+  pendingQty        Int     @default(0)
+  returnedQty       Int     @default(0)
+  udhariAmount      Float   @default(0)
+  cashCollected     Float   @default(0)
+  onlineAmount      Float   @default(0) // GPay/PhonePe/Paytm/Paybook/Custom
+  onlineBreakdown   Json?   @default("[]") // Persisted [{ mode, count, amount, systemAmount, isCustom }]
+  pendingAmount     Float   @default(0)
+  pendingDetails    Json?   @default("[]") // [{ deliveryId, customerName, productName, pendingQty, pendingAmount, paymentMode }]
+  kmBasedExtra      Float   @default(0) // additional due to distance pricing
+  expectedTotal     Float   @default(0) // system-calculated
+  actualCashGiven   Float   @default(0) // physically given to manager
+  cashDenominations Json?   @default("[]") // [{ denomination, count, total, type, label }]
+  shortageAmount    Float   @default(0)
+  excessAmount      Float   @default(0)
+  notes             String?
 
   // Audit
-  fetchedFromDeliveries Boolean @default(true)
-  isOfficeSale          Boolean  @default(false)
+  fetchedFromDeliveries Boolean   @default(true)
+  isOfficeSale          Boolean   @default(false)
   editedByManagerId     String?
   editedAt              DateTime?
 
@@ -916,15 +922,15 @@ model DailyClosingEmployee {
   salaryAdvanceId       String?
 
   // Cashier verification metadata
-  cashierVerified       Boolean   @default(false)
-  cashierVerifiedById   String?
-  cashierVerifiedBy     User?     @relation("DCE_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
-  cashierVerifiedAt     DateTime?
-  cashierEdited         Boolean   @default(false)
-  cashierNotes          String?
+  cashierVerified     Boolean   @default(false)
+  cashierVerifiedById String?
+  cashierVerifiedBy   User?     @relation("DCE_CashierVerifiedBy", fields: [cashierVerifiedById], references: [id])
+  cashierVerifiedAt   DateTime?
+  cashierEdited       Boolean   @default(false)
+  cashierNotes        String?
 
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model DemoRequest {
@@ -940,18 +946,18 @@ model DemoRequest {
 
 /// Internal delivery vehicle owned by the agency (not the company supplier vehicle)
 model DeliveryVehicle {
-  id               String          @id @default(cuid())
-  vehicleNo        String
-  vehicleName      String
-  vehicleType      String          @default("Two-Wheeler") // Two-Wheeler, Three-Wheeler, Four-Wheeler
-  status           VehicleStatus   @default(ACTIVE)
-  assignedToId     String?         @unique
-  assignedTo       User?           @relation("AssignedDeliveryBoy", fields: [assignedToId], references: [id])
-  notes            String?
-  agencyId         String
-  agency           Agency          @relation(fields: [agencyId], references: [id])
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id           String        @id @default(cuid())
+  vehicleNo    String
+  vehicleName  String
+  vehicleType  String        @default("Two-Wheeler") // Two-Wheeler, Three-Wheeler, Four-Wheeler
+  status       VehicleStatus @default(ACTIVE)
+  assignedToId String?       @unique
+  assignedTo   User?         @relation("AssignedDeliveryBoy", fields: [assignedToId], references: [id])
+  notes        String?
+  agencyId     String
+  agency       Agency        @relation(fields: [agencyId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   tripLogs         VehicleTripLog[]
   cylinderClosings CylinderClosing[]
@@ -961,50 +967,50 @@ model DeliveryVehicle {
 
 /// Daily trip log for internal delivery vehicle — recorded by godown keeper when vehicle goes out/returns
 model VehicleTripLog {
-  id                   String          @id @default(cuid())
-  vehicleId            String
-  vehicle              DeliveryVehicle @relation(fields: [vehicleId], references: [id])
-  date                 DateTime
-  tripNumber           Int             @default(1) // Sequential trip # for that vehicle & date (1, 2, 3...)
-  deliveryRequestId    String?         // Linked DeliveryCountRequest ID
-  cylindersLoaded      Int             @default(0)
-  cylindersReturned    Int             @default(0)
-  cylindersDelivered   Int             @default(0)
-  items                Json?           // Array of objects: { productId: string, productName: string, loaded: number, unsoldReturned: number, emptyReturned: number }
-  departureTime        DateTime?
-  returnTime           DateTime?
-  tripStatus           TripStatus      @default(LOADED)
-  notes                String?
-  recordedById         String
-  recordedBy           User            @relation(fields: [recordedById], references: [id])
-  agencyId             String
-  agency               Agency          @relation(fields: [agencyId], references: [id])
-  departureLat         Float?
-  departureLng         Float?
-  departureAccuracy    Float?
-  returnLat            Float?
-  returnLng            Float?
-  returnAccuracy       Float?
-  isDeleted            Boolean         @default(false)
-  deletedAt            DateTime?
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  id                 String          @id @default(cuid())
+  vehicleId          String
+  vehicle            DeliveryVehicle @relation(fields: [vehicleId], references: [id])
+  date               DateTime
+  tripNumber         Int             @default(1) // Sequential trip # for that vehicle & date (1, 2, 3...)
+  deliveryRequestId  String? // Linked DeliveryCountRequest ID
+  cylindersLoaded    Int             @default(0)
+  cylindersReturned  Int             @default(0)
+  cylindersDelivered Int             @default(0)
+  items              Json? // Array of objects: { productId: string, productName: string, loaded: number, unsoldReturned: number, emptyReturned: number }
+  departureTime      DateTime?
+  returnTime         DateTime?
+  tripStatus         TripStatus      @default(LOADED)
+  notes              String?
+  recordedById       String
+  recordedBy         User            @relation(fields: [recordedById], references: [id])
+  agencyId           String
+  agency             Agency          @relation(fields: [agencyId], references: [id])
+  departureLat       Float?
+  departureLng       Float?
+  departureAccuracy  Float?
+  returnLat          Float?
+  returnLng          Float?
+  returnAccuracy     Float?
+  isDeleted          Boolean         @default(false)
+  deletedAt          DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
   @@index([deliveryRequestId])
 }
 
 /// Stores the configured monthly salary for each employee (set by admin)
 model EmployeeSalaryProfile {
-  id              String   @id @default(cuid())
-  employeeId      String   @unique
-  employee        User     @relation(fields: [employeeId], references: [id])
-  monthlySalary   Float    @default(0)   // Configured base salary
-  effectiveFrom   DateTime               // When this salary takes effect
-  notes           String?
-  agencyId        String
-  agency          Agency   @relation(fields: [agencyId], references: [id])
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id            String   @id @default(cuid())
+  employeeId    String   @unique
+  employee      User     @relation(fields: [employeeId], references: [id])
+  monthlySalary Float    @default(0) // Configured base salary
+  effectiveFrom DateTime // When this salary takes effect
+  notes         String?
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 /// Tracks advance / udhari given to employees — recovered from future salaries
@@ -1013,11 +1019,11 @@ model SalaryAdvance {
   employeeId      String
   employee        User          @relation(fields: [employeeId], references: [id])
   advanceDate     DateTime
-  amount          Float                        // Total advance given
-  recoveredAmount Float         @default(0)   // How much has been recovered so far
-  balanceAmount   Float                        // Remaining to recover (amount - recoveredAmount)
+  amount          Float // Total advance given
+  recoveredAmount Float         @default(0) // How much has been recovered so far
+  balanceAmount   Float // Remaining to recover (amount - recoveredAmount)
   status          AdvanceStatus @default(PENDING)
-  reason          String?                      // Why advance was given
+  reason          String? // Why advance was given
   notes           String?
   agencyId        String
   agency          Agency        @relation(fields: [agencyId], references: [id])
@@ -1032,9 +1038,9 @@ model SalaryBonus {
   employee   User     @relation(fields: [employeeId], references: [id])
   bonusDate  DateTime
   amount     Float
-  month      Int                // Which month bonus is for
+  month      Int // Which month bonus is for
   year       Int
-  reason     String?            // Festival bonus, performance, etc.
+  reason     String? // Festival bonus, performance, etc.
   remarks    String?
   agencyId   String
   agency     Agency   @relation(fields: [agencyId], references: [id])
@@ -1045,54 +1051,54 @@ model SalaryBonus {
 /// Salary payment requests raised by manager or employee, require approvals
 model SalaryPaymentRequest {
   id            String              @id @default(cuid())
-  type          String              // SALARY | DRAWING | ADVANCE | ADVANCE_RECOVERY | BONUS
+  type          String // SALARY | DRAWING | ADVANCE | ADVANCE_RECOVERY | BONUS
   employeeId    String
   employee      User                @relation("SalaryRequestEmployee", fields: [employeeId], references: [id])
   amount        Float
   month         Int?
   year          Int?
-  requestData   Json                // Full payload; used by admin to create actual records on approval
+  requestData   Json // Full payload; used by admin to create actual records on approval
   status        SalaryRequestStatus @default(PENDING)
   remarks       String?
   requestedById String
   requestedBy   User                @relation("SalaryRequestedBy", fields: [requestedById], references: [id])
-  
+
   // Manager review
-  managerReviewedById  String?
-  managerReviewedBy    User?        @relation("SalaryManagerReviewer", fields: [managerReviewedById], references: [id])
-  managerReviewNote    String?
-  managerReviewedAt    DateTime?
+  managerReviewedById String?
+  managerReviewedBy   User?     @relation("SalaryManagerReviewer", fields: [managerReviewedById], references: [id])
+  managerReviewNote   String?
+  managerReviewedAt   DateTime?
 
   // Admin review
-  reviewedById  String?
-  reviewedBy    User?               @relation("SalaryReviewedBy", fields: [reviewedById], references: [id])
-  reviewNote    String?
-  
-  agencyId      String
-  agency        Agency              @relation(fields: [agencyId], references: [id])
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  reviewedById String?
+  reviewedBy   User?   @relation("SalaryReviewedBy", fields: [reviewedById], references: [id])
+  reviewNote   String?
+
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// Leave requests submitted by employees — approved or rejected by admin/manager
 model LeaveRequest {
-  id            String      @id @default(cuid())
-  employeeId    String
-  employee      User        @relation("EmployeeLeaves", fields: [employeeId], references: [id])
-  leaveType     LeaveType
-  startDate     DateTime
-  endDate       DateTime
-  totalDays     Float                       // 0.5 for half-day, 1+ for full days
-  reason        String      @db.Text
-  status        LeaveStatus @default(PENDING)
-  reviewNote    String?                     // Reason for rejection or approval note
-  reviewedById  String?
-  reviewedBy    User?       @relation("ReviewedLeaves", fields: [reviewedById], references: [id])
-  reviewedAt    DateTime?
-  agencyId      String
-  agency        Agency      @relation(fields: [agencyId], references: [id])
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     User        @relation("EmployeeLeaves", fields: [employeeId], references: [id])
+  leaveType    LeaveType
+  startDate    DateTime
+  endDate      DateTime
+  totalDays    Float // 0.5 for half-day, 1+ for full days
+  reason       String      @db.Text
+  status       LeaveStatus @default(PENDING)
+  reviewNote   String? // Reason for rejection or approval note
+  reviewedById String?
+  reviewedBy   User?       @relation("ReviewedLeaves", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  agencyId     String
+  agency       Agency      @relation(fields: [agencyId], references: [id])
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 }
 
 // ─── Security: Audit Log ──────────────────────────────────────────────────────
@@ -1102,10 +1108,10 @@ model AuditLog {
   id         String   @id @default(cuid())
   agencyId   String?
   userId     String
-  action     String   // e.g. "CREATE_SALARY_DRAWING", "DELETE_ADVANCE"
-  entityType String   // e.g. "SalaryDrawing", "Customer"
+  action     String // e.g. "CREATE_SALARY_DRAWING", "DELETE_ADVANCE"
+  entityType String // e.g. "SalaryDrawing", "Customer"
   entityId   String?
-  details    Json?    // { before: {...}, after: {...} }
+  details    Json? // { before: {...}, after: {...} }
   ipAddress  String?
   createdAt  DateTime @default(now())
 
@@ -1118,11 +1124,11 @@ model AuditLog {
 /// Stores hashed refresh tokens — enables single-use rotation, reuse families and active sessions
 model RefreshToken {
   id         String    @id @default(cuid())
-  jti        String    @unique          // JWT ID — unique per token
+  jti        String    @unique // JWT ID — unique per token
   familyId   String    @default(cuid()) // Rotation family ID for reuse detection
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String                     // bcrypt hash of the raw refresh token
+  tokenHash  String // bcrypt hash of the raw refresh token
   expiresAt  DateTime
   isRevoked  Boolean   @default(false)
   revokedAt  DateTime?
@@ -1140,7 +1146,7 @@ model RefreshToken {
 model TokenBlacklist {
   id        String   @id @default(cuid())
   jti       String   @unique
-  expiresAt DateTime  // auto-cleanup entries after this date
+  expiresAt DateTime // auto-cleanup entries after this date
   createdAt DateTime @default(now())
 
   @@index([jti])
@@ -1155,13 +1161,13 @@ model Notification {
   id        String   @id @default(cuid())
   agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id])
-  userId    String                    // Recipient user
+  userId    String // Recipient user
   user      User     @relation(fields: [userId], references: [id])
-  type      String                    // LEAVE_REQUEST | SALARY_REQUEST | LOW_STOCK | VEHICLE_RENEWAL | DAILY_SUMMARY
+  type      String // LEAVE_REQUEST | SALARY_REQUEST | LOW_STOCK | VEHICLE_RENEWAL | DAILY_SUMMARY
   title     String
   body      String
   isRead    Boolean  @default(false)
-  link      String?                   // Deep link to the relevant page e.g. /admin/leaves
+  link      String? // Deep link to the relevant page e.g. /admin/leaves
   createdAt DateTime @default(now())
 
   @@index([agencyId, userId, isRead])
@@ -1187,13 +1193,13 @@ model AgencySubscription {
   id           String   @id @default(cuid())
   agencyId     String   @unique
   agency       Agency   @relation(fields: [agencyId], references: [id])
-  plan         String                    // basic | professional | enterprise
-  billingCycle String                    // monthly | yearly
+  plan         String // basic | professional | enterprise
+  billingCycle String // monthly | yearly
   startDate    DateTime
   endDate      DateTime
   isActive     Boolean  @default(true)
   amount       Float
-  paymentRef   String?                   // Razorpay / PhonePe transaction ID
+  paymentRef   String? // Razorpay / PhonePe transaction ID
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -1205,12 +1211,12 @@ model MessageLog {
   id        String   @id @default(cuid())
   agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id])
-  recipient String                    // Phone number or email address
-  type      String                    // SALARY_SLIP | DELIVERY_REMINDER | LOW_STOCK | LEAVE_APPROVAL
-  channel   String                    // WHATSAPP | SMS | EMAIL
-  status    String                    // SENT | FAILED | DELIVERED | PENDING
-  payload   Json?                     // Request payload sent to provider (for debugging)
-  errorMsg  String?                   // Provider error message on failure
+  recipient String // Phone number or email address
+  type      String // SALARY_SLIP | DELIVERY_REMINDER | LOW_STOCK | LEAVE_APPROVAL
+  channel   String // WHATSAPP | SMS | EMAIL
+  status    String // SENT | FAILED | DELIVERED | PENDING
+  payload   Json? // Request payload sent to provider (for debugging)
+  errorMsg  String? // Provider error message on failure
   sentAt    DateTime @default(now())
 
   @@index([agencyId, channel, status])
@@ -1224,14 +1230,14 @@ model DeliveryTarget {
   agency      Agency   @relation(fields: [agencyId], references: [id])
   employeeId  String
   employee    User     @relation(fields: [employeeId], references: [id])
-  month       Int                       // 1–12
+  month       Int // 1–12
   year        Int
-  targetQty   Int                       // Target cylinders to deliver
-  achievedQty Int      @default(0)      // Actual deliveries made
+  targetQty   Int // Target cylinders to deliver
+  achievedQty Int      @default(0) // Actual deliveries made
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@unique([agencyId, employeeId, month, year])  // One target per employee per month
+  @@unique([agencyId, employeeId, month, year]) // One target per employee per month
   @@index([agencyId, year, month])
 }
 
@@ -1242,7 +1248,7 @@ model CustomerComplaint {
   agency       Agency    @relation(fields: [agencyId], references: [id])
   customerId   String
   customer     Customer  @relation(fields: [customerId], references: [id])
-  category     String                   // DELIVERY_DELAY | WRONG_CYLINDER | BILLING | CYLINDER_DAMAGE | OTHER
+  category     String // DELIVERY_DELAY | WRONG_CYLINDER | BILLING | CYLINDER_DAMAGE | OTHER
   description  String    @db.Text
   status       String    @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED | CLOSED
   resolvedAt   DateTime?
@@ -1263,7 +1269,7 @@ model DeliveryRoute {
   name         String
   assignedToId String?
   assignedTo   User?    @relation(fields: [assignedToId], references: [id])
-  stops        Json                     // Array of { customerId, customerName, address, order }
+  stops        Json // Array of { customerId, customerName, address, order }
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -1280,15 +1286,15 @@ model ExpenseCategory {
   id            String   @id @default(cuid())
   agencyId      String
   agency        Agency   @relation(fields: [agencyId], references: [id])
-  name          String                    // e.g. Fuel, Vehicle Maintenance, Office Supplies
-  monthlyBudget Float    @default(0)      // Budget allocated per month
-  color         String?                   // Hex color for chart display e.g. #3B82F6
+  name          String // e.g. Fuel, Vehicle Maintenance, Office Supplies
+  monthlyBudget Float    @default(0) // Budget allocated per month
+  color         String? // Hex color for chart display e.g. #3B82F6
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  expenses      Expense[]                 // Linked actual expenses
-  employeeExpenses  EmployeeExpense[]
+  expenses         Expense[] // Linked actual expenses
+  employeeExpenses EmployeeExpense[]
 
   @@unique([agencyId, name])
   @@index([agencyId, isActive])
@@ -1296,24 +1302,24 @@ model ExpenseCategory {
 
 /// Daily employee attendance — punch in/out record per employee per day
 model Attendance {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   agencyId    String
-  agency      Agency   @relation(fields: [agencyId], references: [id])
+  agency      Agency    @relation(fields: [agencyId], references: [id])
   employeeId  String
-  employee    User     @relation(fields: [employeeId], references: [id])
-  date        DateTime                    // Normalized to midnight of the day
-  punchIn     DateTime?                   // When employee punched in
-  punchOut    DateTime?                   // When employee punched out
-  status      String   @default("PRESENT") // PRESENT | ABSENT | HALF_DAY | ON_LEAVE | HOLIDAY
-  punchInLat  Float?                      // GPS latitude at punch-in
-  punchInLng  Float?                      // GPS longitude at punch-in
-  punchOutLat Float?                      // GPS latitude at punch-out
-  punchOutLng Float?                      // GPS longitude at punch-out
+  employee    User      @relation(fields: [employeeId], references: [id])
+  date        DateTime // Normalized to midnight of the day
+  punchIn     DateTime? // When employee punched in
+  punchOut    DateTime? // When employee punched out
+  status      String    @default("PRESENT") // PRESENT | ABSENT | HALF_DAY | ON_LEAVE | HOLIDAY
+  punchInLat  Float? // GPS latitude at punch-in
+  punchInLng  Float? // GPS longitude at punch-in
+  punchOutLat Float? // GPS latitude at punch-out
+  punchOutLng Float? // GPS longitude at punch-out
   notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  @@unique([agencyId, employeeId, date])  // One record per employee per day
+  @@unique([agencyId, employeeId, date]) // One record per employee per day
   @@index([agencyId, date])
   @@index([employeeId])
 }
@@ -1326,9 +1332,9 @@ model PaymentReceipt {
   customerId    String
   customer      Customer @relation(fields: [customerId], references: [id])
   amount        Float
-  paymentMode   String                    // CASH | UPI | BANK_TRANSFER | CHEQUE
-  utrNo         String?                   // UTR / reference number for UPI / bank
-  receiptNo     String   @unique          // Auto-generated receipt number e.g. RCP-2026-0001
+  paymentMode   String // CASH | UPI | BANK_TRANSFER | CHEQUE
+  utrNo         String? // UTR / reference number for UPI / bank
+  receiptNo     String   @unique // Auto-generated receipt number e.g. RCP-2026-0001
   collectedById String
   collectedBy   User     @relation(fields: [collectedById], references: [id])
   date          DateTime
@@ -1344,23 +1350,23 @@ model PaymentReceipt {
 model Document {
   id           String    @id @default(cuid())
   agencyId     String
-  agency        Agency   @relation(fields: [agencyId], references: [id])
-  entityType   String                    // USER | VEHICLE | AGENCY
-  entityId     String                    // ID of the related user/vehicle/agency
-  docType      String                    // AADHAAR | PAN | RC | INSURANCE | FC | LICENSE | OTHER
+  agency       Agency    @relation(fields: [agencyId], references: [id])
+  entityType   String // USER | VEHICLE | AGENCY
+  entityId     String // ID of the related user/vehicle/agency
+  docType      String // AADHAAR | PAN | RC | INSURANCE | FC | LICENSE | OTHER
   fileName     String
-  fileBase64   String?   @db.Text        // Base64-encoded file (LOCAL storage only)
+  fileBase64   String?   @db.Text // Base64-encoded file (LOCAL storage only)
   mimeType     String    @default("application/pdf")
-  expiryDate   DateTime?                 // For insurance, FC, license — triggers renewal alerts
+  expiryDate   DateTime? // For insurance, FC, license — triggers renewal alerts
   uploadedById String
   uploadedBy   User      @relation(fields: [uploadedById], references: [id])
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   // ── Google Drive Storage ────────────────────────────────────────────────
-  storageType  String    @default("LOCAL")   // LOCAL | GOOGLE_DRIVE
-  driveFileId  String?                       // Google Drive file ID (used for delete)
-  driveViewUrl String?                       // Shareable Drive view link
+  storageType  String  @default("LOCAL") // LOCAL | GOOGLE_DRIVE
+  driveFileId  String? // Google Drive file ID (used for delete)
+  driveViewUrl String? // Shareable Drive view link
 
   @@index([agencyId, entityType, entityId])
   @@index([expiryDate])
@@ -1377,7 +1383,7 @@ model Branch {
   address   String
   city      String   @default("")
   phone     String?
-  managerId String?                    // Optional branch manager (User)
+  managerId String? // Optional branch manager (User)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1387,17 +1393,17 @@ model Branch {
 
 /// API Key — for 3rd-party integrations (3.3 API Gateway)
 model ApiKey {
-  id          String   @id @default(cuid())
-  agencyId    String
-  agency      Agency   @relation(fields: [agencyId], references: [id])
-  name        String                    // Human-readable label
-  keyHash     String   @unique          // bcrypt hash of the raw API key
-  prefix      String                    // First 8 chars shown to user (e.g. "gak_a1b2")
-  scopes      String[]                  // e.g. ["customers:read", "deliveries:write"]
-  lastUsedAt  DateTime?
-  expiresAt   DateTime?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id         String    @id @default(cuid())
+  agencyId   String
+  agency     Agency    @relation(fields: [agencyId], references: [id])
+  name       String // Human-readable label
+  keyHash    String    @unique // bcrypt hash of the raw API key
+  prefix     String // First 8 chars shown to user (e.g. "gak_a1b2")
+  scopes     String[] // e.g. ["customers:read", "deliveries:write"]
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
 
   @@index([agencyId])
 }
@@ -1408,8 +1414,8 @@ model Webhook {
   agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id])
   url       String
-  events    String[]                   // e.g. ["delivery.completed", "payment.received"]
-  secret    String                     // HMAC signing secret
+  events    String[] // e.g. ["delivery.completed", "payment.received"]
+  secret    String // HMAC signing secret
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1419,11 +1425,11 @@ model Webhook {
 
 /// Background job run log — tracks Inngest job execution (3.4)
 model JobLog {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   agencyId   String?
-  jobName    String                    // e.g. "daily-stock-snapshot"
-  status     String                    // QUEUED | RUNNING | SUCCESS | FAILED
-  startedAt  DateTime @default(now())
+  jobName    String // e.g. "daily-stock-snapshot"
+  status     String // QUEUED | RUNNING | SUCCESS | FAILED
+  startedAt  DateTime  @default(now())
   finishedAt DateTime?
   error      String?
   meta       Json?
@@ -1435,31 +1441,31 @@ model JobLog {
 // ─── Phase 4: UX & Feature Polish ───────────────────────────────────────────
 
 model RolePermission {
-  id         String   @id @default(cuid())
-  agencyId   String
-  agency     Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  role       String
-  resource   String   // e.g. "customers", "salaries", "godown", "billing"
-  action     String   // e.g. "read", "create", "update", "delete"
-  isAllowed  Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  role      String
+  resource  String // e.g. "customers", "salaries", "godown", "billing"
+  action    String // e.g. "read", "create", "update", "delete"
+  isAllowed Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([agencyId, role, resource, action])
   @@index([agencyId])
 }
 
 model UserPermission {
-  id         String   @id @default(cuid())
-  agencyId   String
-  agency     Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  resource   String   // e.g. "approvals", "godown", "stock"
-  action     String   // e.g. "read", "create", "tab:salary"
-  isAllowed  Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource  String // e.g. "approvals", "godown", "stock"
+  action    String // e.g. "read", "create", "tab:salary"
+  isAllowed Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([agencyId, userId, resource, action])
   @@index([agencyId, userId])
@@ -1489,15 +1495,15 @@ model CashfreeTransaction {
   id               String   @id @default(cuid())
   agencyId         String
   agency           Agency   @relation(fields: [agencyId], references: [id])
-  orderId          String   @unique    // Cashfree order ID (gak_<agencyId>_<ts>)
-  paymentSessionId String              // Used by Cashfree JS SDK to open checkout
-  amount           Float               // INR amount charged
+  orderId          String   @unique // Cashfree order ID (gak_<agencyId>_<ts>)
+  paymentSessionId String // Used by Cashfree JS SDK to open checkout
+  amount           Float // INR amount charged
   currency         String   @default("INR")
-  plan             String              // basic | professional | enterprise
-  billingCycle     String              // monthly | yearly
+  plan             String // basic | professional | enterprise
+  billingCycle     String // monthly | yearly
   status           String   @default("ACTIVE") // ACTIVE | PAID | FAILED | EXPIRED
-  cfPaymentId      String?             // Cashfree's internal payment ID (filled on webhook)
-  cfPaymentStatus  String?             // CAPTURED | FAILED | etc (from Cashfree webhook)
+  cfPaymentId      String? // Cashfree's internal payment ID (filled on webhook)
+  cfPaymentStatus  String? // CAPTURED | FAILED | etc (from Cashfree webhook)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1508,33 +1514,33 @@ model CashfreeTransaction {
 /// Direct bank transfer payments to the oil company for cylinder stock
 /// This is the PRIMARY cost of goods — the single largest cash outflow
 model CompanyPayment {
-  id            String   @id @default(cuid())
-  date          DateTime                         // Actual bank transfer date
-  amount        Float                            // ₹ transferred
-  paymentMode   String   @default("NEFT")
+  id           String   @id @default(cuid())
+  date         DateTime // Actual bank transfer date
+  amount       Float // ₹ transferred
+  paymentMode  String   @default("NEFT")
   // NEFT | RTGS | IMPS | CHEQUE | UPI | DD | BANK_TRANSFER
-  referenceNo   String?                          // UTR no. / cheque no.
-  invoiceNo     String?                          // Oil company bill / invoice no.
-  productId     String?                          // Which cylinder type paid for
-  productName   String?
-  product       Product? @relation(fields: [productId], references: [id])
-  qtyCylinders  Int?                             // Approx cylinders covered
-  oilCompany    String?                          // HP | INDANE | BHARATGAS | OTHER
-  description   String?
-  agencyId      String
-  agency        Agency   @relation(fields: [agencyId], references: [id])
-  addedById     String
-  addedBy       User     @relation(fields: [addedById], references: [id])
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  referenceNo  String? // UTR no. / cheque no.
+  invoiceNo    String? // Oil company bill / invoice no.
+  productId    String? // Which cylinder type paid for
+  productName  String?
+  product      Product? @relation(fields: [productId], references: [id])
+  qtyCylinders Int? // Approx cylinders covered
+  oilCompany   String? // HP | INDANE | BHARATGAS | OTHER
+  description  String?
+  agencyId     String
+  agency       Agency   @relation(fields: [agencyId], references: [id])
+  addedById    String
+  addedBy      User     @relation(fields: [addedById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@index([agencyId, date])
 }
 
 model CustomRole {
   id        String   @id @default(cuid())
-  name      String   // e.g. "Accountant", "Supervisor"
-  baseRole  Role     // MANAGER, STAFF, etc.
+  name      String // e.g. "Accountant", "Supervisor"
+  baseRole  Role // MANAGER, STAFF, etc.
   agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -1545,16 +1551,16 @@ model CustomRole {
 }
 
 model WorkShift {
-  id           String   @id @default(cuid())
-  agencyId     String
-  agency       Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  name         String   // "Morning Shift", "Full Day"
-  startTime    String   // "09:00" (HH:mm)
-  endTime      String   // "18:00"
-  gracePeriod  Int      @default(15) // minutes allowed before flagging late
-  isDefault    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(cuid())
+  agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name        String // "Morning Shift", "Full Day"
+  startTime   String // "09:00" (HH:mm)
+  endTime     String // "18:00"
+  gracePeriod Int      @default(15) // minutes allowed before flagging late
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@unique([agencyId, name])
   @@index([agencyId])
@@ -1587,41 +1593,41 @@ model AttendanceRegularization {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 enum PersonalAccountType {
-  SAVINGS          // Savings bank account
-  CURRENT          // Current/business account
-  CASH             // Physical cash in hand
-  WALLET           // PhonePe / GPay / Paytm wallet
-  FD               // Fixed Deposit (non-liquid, for visibility only)
-  LOAN             // Outstanding personal loan
-  OTHER            // Other custom account type
+  SAVINGS // Savings bank account
+  CURRENT // Current/business account
+  CASH // Physical cash in hand
+  WALLET // PhonePe / GPay / Paytm wallet
+  FD // Fixed Deposit (non-liquid, for visibility only)
+  LOAN // Outstanding personal loan
+  OTHER // Other custom account type
 }
 
 enum PersonalTxnType {
-  INCOME           // Money received (salary, rent, other income)
-  EXPENSE          // Money spent (personal purchase, utility)
-  PAID_TO          // Paid to a person / vendor (debit)
-  RECEIVED_FROM    // Received from a person (credit)
-  UDHAARI_GIVEN    // Lent money to someone (personal udhaari out)
+  INCOME // Money received (salary, rent, other income)
+  EXPENSE // Money spent (personal purchase, utility)
+  PAID_TO // Paid to a person / vendor (debit)
+  RECEIVED_FROM // Received from a person (credit)
+  UDHAARI_GIVEN // Lent money to someone (personal udhaari out)
   UDHAARI_RECEIVED // Someone paid back (udhaari recovery)
-  TRANSFER_OUT     // Transferred to another account / agency
-  TRANSFER_IN      // Received transfer from another account / agency
-  AGENCY_DEPOSIT   // Owner deposited personal money into agency
-  AGENCY_WITHDRAWAL// Owner withdrew from agency funds
+  TRANSFER_OUT // Transferred to another account / agency
+  TRANSFER_IN // Received transfer from another account / agency
+  AGENCY_DEPOSIT // Owner deposited personal money into agency
+  AGENCY_WITHDRAWAL // Owner withdrew from agency funds
 }
 
 enum UdhaariStatus {
-  OUTSTANDING      // Not yet recovered
-  PARTIAL          // Partially recovered
-  SETTLED          // Fully settled
-  WRITTEN_OFF      // Bad debt — written off
+  OUTSTANDING // Not yet recovered
+  PARTIAL // Partially recovered
+  SETTLED // Fully settled
+  WRITTEN_OFF // Bad debt — written off
 }
 
 enum ChequeStatus {
-  PENDING     // Not yet presented to bank
-  PRESENTED   // Submitted to bank for clearing
-  CLEARED     // Honoured — money debited
-  BOUNCED     // Returned / dishonoured
-  CANCELLED   // Voided before presentation
+  PENDING // Not yet presented to bank
+  PRESENTED // Submitted to bank for clearing
+  CLEARED // Honoured — money debited
+  BOUNCED // Returned / dishonoured
+  CANCELLED // Voided before presentation
 }
 
 enum FdLoanType {
@@ -1631,69 +1637,69 @@ enum FdLoanType {
   BUSINESS_LOAN
   VEHICLE_LOAN
   HOME_LOAN
-  CC_LIMIT        // Credit card limit tracker
+  CC_LIMIT // Credit card limit tracker
 }
 
 /// Owner's personal bank / cash account — e.g., SBI savings, HDFC current, Cash-in-Hand
 model PersonalAccount {
-  id            String              @id @default(cuid())
-  agencyId      String
-  agency        Agency              @relation(fields: [agencyId], references: [id])
-  ownerId       String                             // Always ADMIN user
-  owner         User                @relation(fields: [ownerId], references: [id])
-  name          String                             // e.g. "SBI Savings - 4521", "Cash in Hand"
-  accountType   PersonalAccountType
-  bankName      String?                            // e.g. SBI, HDFC, ICICI
-  accountNo     String?                            // Last 4 digits only for display
-  ifscCode      String?
-  openingBalance Float             @default(0)     // Balance at time of account creation
-  currentBalance Float             @default(0)     // Computed / manually tracked
-  isAgencyAccount Boolean          @default(false) // True = this is the official agency bank account
-  color         String?                            // UI color code for card
-  isActive      Boolean            @default(true)
-  notes         String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id              String              @id @default(cuid())
+  agencyId        String
+  agency          Agency              @relation(fields: [agencyId], references: [id])
+  ownerId         String // Always ADMIN user
+  owner           User                @relation(fields: [ownerId], references: [id])
+  name            String // e.g. "SBI Savings - 4521", "Cash in Hand"
+  accountType     PersonalAccountType
+  bankName        String? // e.g. SBI, HDFC, ICICI
+  accountNo       String? // Last 4 digits only for display
+  ifscCode        String?
+  openingBalance  Float               @default(0) // Balance at time of account creation
+  currentBalance  Float               @default(0) // Computed / manually tracked
+  isAgencyAccount Boolean             @default(false) // True = this is the official agency bank account
+  color           String? // UI color code for card
+  isActive        Boolean             @default(true)
+  notes           String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
-  transactions  PersonalTransaction[]
-  udhaariGiven  PersonalUdhaari[]  @relation("UdhaariFromAccount")
-  udhaariReceived PersonalUdhaari[] @relation("UdhaariToAccount")
+  transactions    PersonalTransaction[]
+  udhaariGiven    PersonalUdhaari[]     @relation("UdhaariFromAccount")
+  udhaariReceived PersonalUdhaari[]     @relation("UdhaariToAccount")
 
   @@index([agencyId, ownerId])
 }
 
 /// Single financial transaction in any personal account
 model PersonalTransaction {
-  id            String            @id @default(cuid())
-  agencyId      String
-  agency        Agency            @relation(fields: [agencyId], references: [id])
-  accountId     String
-  account       PersonalAccount   @relation(fields: [accountId], references: [id])
-  date          DateTime
-  type          PersonalTxnType
-  amount        Float                              // Always positive; type determines direction
-  description   String
-  partyName     String?                            // Who you paid / received from
-  partyPhone    String?                            // Optional contact
-  paymentMode   String?                            // CASH | UPI | NEFT | CHEQUE | IMPS
-  referenceNo   String?                            // UTR / cheque no.
-  
+  id          String          @id @default(cuid())
+  agencyId    String
+  agency      Agency          @relation(fields: [agencyId], references: [id])
+  accountId   String
+  account     PersonalAccount @relation(fields: [accountId], references: [id])
+  date        DateTime
+  type        PersonalTxnType
+  amount      Float // Always positive; type determines direction
+  description String
+  partyName   String? // Who you paid / received from
+  partyPhone  String? // Optional contact
+  paymentMode String? // CASH | UPI | NEFT | CHEQUE | IMPS
+  referenceNo String? // UTR / cheque no.
+
   // For agency-linked transactions
-  linkedModule  String?                            // "SALARY" | "EXPENSE" | "COMPANY_PAYMENT" | "TRANSFER"
-  linkedRecordId String?                           // ID of the linked record in operational module
-  toAccountId   String?                            // For TRANSFER_OUT: destination account ID
-  
+  linkedModule   String? // "SALARY" | "EXPENSE" | "COMPANY_PAYMENT" | "TRANSFER"
+  linkedRecordId String? // ID of the linked record in operational module
+  toAccountId    String? // For TRANSFER_OUT: destination account ID
+
   // For udhaari-linked transactions
-  udhaariId     String?                            // Links to PersonalUdhaari record
-  
-  tags          String[]           @default([])    // Custom tags e.g. "festival", "petrol"
-  receiptBase64 String?            @db.Text        // Optional photo of receipt
+  udhaariId String? // Links to PersonalUdhaari record
+
+  tags          String[] @default([]) // Custom tags e.g. "festival", "petrol"
+  receiptBase64 String?  @db.Text // Optional photo of receipt
   notes         String?
-  
-  addedById     String
-  addedBy       User              @relation(fields: [addedById], references: [id])
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+
+  addedById String
+  addedBy   User     @relation(fields: [addedById], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([agencyId, accountId, date])
   @@index([date])
@@ -1701,32 +1707,32 @@ model PersonalTransaction {
 
 /// Personal Udhaari Ledger — money lent to or borrowed from individuals
 model PersonalUdhaari {
-  id              String         @id @default(cuid())
+  id              String           @id @default(cuid())
   agencyId        String
-  agency          Agency         @relation(fields: [agencyId], references: [id])
-  partyName       String                          // Person's name
+  agency          Agency           @relation(fields: [agencyId], references: [id])
+  partyName       String // Person's name
   partyPhone      String?
-  partyRelation   String?                         // "Friend", "Relative", "Supplier", "Customer"
-  direction       String                          // "GIVEN" (I lent) | "TAKEN" (I borrowed)
-  totalAmount     Float                           // Original amount
-  recoveredAmount Float          @default(0)     // How much has been returned
-  balanceAmount   Float                           // Remaining
-  status          UdhaariStatus  @default(OUTSTANDING)
+  partyRelation   String? // "Friend", "Relative", "Supplier", "Customer"
+  direction       String // "GIVEN" (I lent) | "TAKEN" (I borrowed)
+  totalAmount     Float // Original amount
+  recoveredAmount Float            @default(0) // How much has been returned
+  balanceAmount   Float // Remaining
+  status          UdhaariStatus    @default(OUTSTANDING)
   startDate       DateTime
-  dueDate         DateTime?                       // Expected settlement date
-  fromAccountId   String?                         // Account money was taken from (GIVEN)
+  dueDate         DateTime? // Expected settlement date
+  fromAccountId   String? // Account money was taken from (GIVEN)
   fromAccount     PersonalAccount? @relation("UdhaariFromAccount", fields: [fromAccountId], references: [id])
-  toAccountId     String?                         // Account money was deposited to (TAKEN)
+  toAccountId     String? // Account money was deposited to (TAKEN)
   toAccount       PersonalAccount? @relation("UdhaariToAccount", fields: [toAccountId], references: [id])
   reason          String?
   notes           String?
   addedById       String
-  addedBy         User           @relation(fields: [addedById], references: [id])
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  
-  recoveries      UdhaariRecovery[]
-  reminders       UdhaariReminder[]
+  addedBy         User             @relation(fields: [addedById], references: [id])
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  recoveries UdhaariRecovery[]
+  reminders  UdhaariReminder[]
 
   @@index([agencyId, status])
 }
@@ -1738,7 +1744,7 @@ model UdhaariRecovery {
   udhaari     PersonalUdhaari @relation(fields: [udhaariId], references: [id])
   date        DateTime
   amount      Float
-  paymentMode String?         // CASH | UPI | BANK_TRANSFER
+  paymentMode String? // CASH | UPI | BANK_TRANSFER
   notes       String?
   addedById   String
   addedBy     User            @relation(fields: [addedById], references: [id])
@@ -1750,9 +1756,9 @@ model UdhaariReminder {
   udhaariId   String
   udhaari     PersonalUdhaari @relation(fields: [udhaariId], references: [id])
   scheduledAt DateTime
-  channel     String          @default("WHATSAPP")  // WHATSAPP | SMS
+  channel     String          @default("WHATSAPP") // WHATSAPP | SMS
   message     String          @db.Text
-  status      String          @default("PENDING")   // PENDING | SENT | FAILED
+  status      String          @default("PENDING") // PENDING | SENT | FAILED
   sentAt      DateTime?
   errorMsg    String?
   createdAt   DateTime        @default(now())
@@ -1763,11 +1769,11 @@ model ChequeRegister {
   agencyId               String
   agency                 Agency       @relation(fields: [agencyId], references: [id])
   chequeNo               String
-  bankName               String                          // Bank cheque drawn on
-  accountId              String?                         // Linked PersonalAccount
-  chequeDate             DateTime                        // PDC date written on cheque
+  bankName               String // Bank cheque drawn on
+  accountId              String? // Linked PersonalAccount
+  chequeDate             DateTime // PDC date written on cheque
   amount                 Float
-  payeeName              String                          // HP / Indane / vendor / person
+  payeeName              String // HP / Indane / vendor / person
   purpose                String?
   status                 ChequeStatus @default(PENDING)
   presentedDate          DateTime?
@@ -1788,13 +1794,13 @@ model OilCompanyLedger {
   id                     String   @id @default(cuid())
   agencyId               String
   agency                 Agency   @relation(fields: [agencyId], references: [id])
-  oilCompany             String   // HP | INDANE | BHARATGAS
+  oilCompany             String // HP | INDANE | BHARATGAS
   date                   DateTime
-  type                   String   // INVOICE | PAYMENT | ADJUSTMENT
+  type                   String // INVOICE | PAYMENT | ADJUSTMENT
   invoiceNo              String?
-  amount                 Float    // Positive = payable, Negative = payment made
+  amount                 Float // Positive = payable, Negative = payment made
   description            String?
-  linkedCompanyPaymentId String?  // FK to CompanyPayment
+  linkedCompanyPaymentId String? // FK to CompanyPayment
   addedById              String
   addedBy                User     @relation(fields: [addedById], references: [id])
   createdAt              DateTime @default(now())
@@ -1804,53 +1810,54 @@ model OilCompanyLedger {
 }
 
 model DailyCashReconciliation {
-  id                 String   @id @default(cuid())
+  id                 String    @id @default(cuid())
   agencyId           String
-  agency             Agency   @relation(fields: [agencyId], references: [id])
+  agency             Agency    @relation(fields: [agencyId], references: [id])
   date               DateTime
-  openingCash        Float    @default(0)  // Cash at start of day
-  cashFromDeliveries Float    @default(0)  // Auto-pulled from DailyClosing
-  cashFromOffice     Float    @default(0)  // Office transaction cash
-  cashExpenses       Float    @default(0)  // Cash expenses paid today
-  cashSalaries       Float    @default(0)  // Salaries paid in cash today
-  cashDeposited      Float    @default(0)  // Deposited to bank today
-  expectedClosing    Float    @default(0)  // Computed: opening + in - out
-  actualClosing      Float    @default(0)  // Owner manually enters physical count
-  variance           Float    @default(0)  // Difference (shortage/excess)
+  openingCash        Float     @default(0) // Cash at start of day
+  cashFromDeliveries Float     @default(0) // Auto-pulled from DailyClosing
+  cashFromOffice     Float     @default(0) // Office transaction cash
+  cashExpenses       Float     @default(0) // Cash expenses paid today
+  cashSalaries       Float     @default(0) // Salaries paid in cash today
+  cashDeposited      Float     @default(0) // Deposited to bank today
+  expectedClosing    Float     @default(0) // Computed: opening + in - out
+  actualClosing      Float     @default(0) // Owner manually enters physical count
+  variance           Float     @default(0) // Difference (shortage/excess)
   varianceReason     String?
-  status             String   @default("OPEN")  // OPEN | RECONCILED | DISCREPANCY
+  status             String    @default("OPEN") // OPEN | RECONCILED | DISCREPANCY
   reconciledById     String?
-  reconciledBy       User?    @relation(fields: [reconciledById], references: [id])
+  reconciledBy       User?     @relation(fields: [reconciledById], references: [id])
   reconciledAt       DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@unique([agencyId, date])
   @@index([agencyId, date])
 }
 
 model FdLoanRecord {
-  id              String      @id @default(cuid())
+  id              String     @id @default(cuid())
   agencyId        String
-  agency          Agency      @relation(fields: [agencyId], references: [id])
+  agency          Agency     @relation(fields: [agencyId], references: [id])
   type            FdLoanType
   bankName        String
-  accountRef      String?     // FD receipt no. / loan account no.
+  accountRef      String? // FD receipt no. / loan account no.
   principalAmount Float
-  interestRate    Float       // % per annum
+  interestRate    Float // % per annum
   startDate       DateTime
-  maturityDate    DateTime?   // FD/RD maturity
-  emiAmount       Float?      // Monthly EMI for loans
-  emiDay          Int?        // Day of month EMI due (1–31)
-  currentValue    Float?      // FD maturity value or loan outstanding
-  isActive        Boolean     @default(true)
+  maturityDate    DateTime? // FD/RD maturity
+  emiAmount       Float? // Monthly EMI for loans
+  emiDay          Int? // Day of month EMI due (1–31)
+  currentValue    Float? // FD maturity value or loan outstanding
+  isActive        Boolean    @default(true)
   notes           String?
   addedById       String
-  addedBy         User        @relation(fields: [addedById], references: [id])
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  addedBy         User       @relation(fields: [addedById], references: [id])
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
-  emiPayments     EmiPayment[]
+  emiPayments EmiPayment[]
+
   @@index([agencyId, type])
 }
 
@@ -1863,7 +1870,7 @@ model EmiPayment {
   amount      Float
   isPaid      Boolean      @default(false)
   penaltyAmt  Float        @default(0)
-  linkedTxnId String?      // FK to PersonalTransaction
+  linkedTxnId String? // FK to PersonalTransaction
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -1871,22 +1878,23 @@ model EmiPayment {
 }
 
 model VendorLedger {
-  id             String            @id @default(cuid())
+  id             String   @id @default(cuid())
   agencyId       String
-  agency         Agency            @relation(fields: [agencyId], references: [id])
+  agency         Agency   @relation(fields: [agencyId], references: [id])
   vendorName     String
   vendorPhone    String?
-  vendorType     String            // OIL_COMPANY | REGULATOR | PIPE | MAINTENANCE | OTHER
+  vendorType     String // OIL_COMPANY | REGULATOR | PIPE | MAINTENANCE | OTHER
   gstNo          String?
-  openingBalance Float             @default(0)   // Positive = we owe them
-  currentBalance Float             @default(0)
+  openingBalance Float    @default(0) // Positive = we owe them
+  currentBalance Float    @default(0)
   creditLimit    Float?
   notes          String?
-  isActive       Boolean           @default(true)
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  entries        VendorLedgerEntry[]
+  entries VendorLedgerEntry[]
+
   @@index([agencyId, vendorType])
 }
 
@@ -1895,12 +1903,12 @@ model VendorLedgerEntry {
   vendorId    String
   vendor      VendorLedger @relation(fields: [vendorId], references: [id])
   date        DateTime
-  type        String       // PURCHASE | PAYMENT | RETURN | ADJUSTMENT
+  type        String // PURCHASE | PAYMENT | RETURN | ADJUSTMENT
   amount      Float
   invoiceNo   String?
   description String?
   paymentMode String?
-  linkedTxnId String?      // FK to PersonalTransaction
+  linkedTxnId String? // FK to PersonalTransaction
   addedById   String
   addedBy     User         @relation(fields: [addedById], references: [id])
   createdAt   DateTime     @default(now())
@@ -1911,59 +1919,58 @@ model VendorLedgerEntry {
 
 // ── Phase 2: Delivery Photo S3 Backup Log ────────────────────────────────────
 model DeliveryPhotoBackup {
-  id              String    @id @default(cuid())
-  agencyId        String
-  agency          Agency    @relation(fields: [agencyId], references: [id])
-  triggeredById   String
-  triggeredBy     User      @relation("DeliveryPhotoBackupUser", fields: [triggeredById], references: [id])
-  status          String    // RUNNING | COMPLETED | FAILED
-  totalPhotos     Int       @default(0)
-  copiedPhotos    Int       @default(0)
-  failedPhotos    Int       @default(0)
-  skippedPhotos   Int       @default(0)    // Already in S3 (idempotent skip)
-  fromDate        DateTime  // Start of 15-day window
-  toDate          DateTime  // End of 15-day window (= triggered date)
-  s3Bucket        String?   // S3 bucket used
-  s3Prefix        String?   // e.g. agencies/abc123/2026-08
+  id                 String    @id @default(cuid())
+  agencyId           String
+  agency             Agency    @relation(fields: [agencyId], references: [id])
+  triggeredById      String
+  triggeredBy        User      @relation("DeliveryPhotoBackupUser", fields: [triggeredById], references: [id])
+  status             String // RUNNING | COMPLETED | FAILED
+  totalPhotos        Int       @default(0)
+  copiedPhotos       Int       @default(0)
+  failedPhotos       Int       @default(0)
+  skippedPhotos      Int       @default(0) // Already in S3 (idempotent skip)
+  fromDate           DateTime // Start of 15-day window
+  toDate             DateTime // End of 15-day window (= triggered date)
+  s3Bucket           String? // S3 bucket used
+  s3Prefix           String? // e.g. agencies/abc123/2026-08
   // ── Google Drive backup tracking ──
-  driveEnabled       Boolean  @default(false)    // Was Drive backup attempted?
-  driveCopiedPhotos  Int      @default(0)
-  driveSkippedPhotos Int      @default(0)
-  driveFailedPhotos  Int      @default(0)
-  driveRootFolderId  String?                     // Root Drive folder ID used
-  errorMessage    String?   @db.Text
-  startedAt       DateTime  @default(now())
-  finishedAt      DateTime?
+  driveEnabled       Boolean   @default(false) // Was Drive backup attempted?
+  driveCopiedPhotos  Int       @default(0)
+  driveSkippedPhotos Int       @default(0)
+  driveFailedPhotos  Int       @default(0)
+  driveRootFolderId  String? // Root Drive folder ID used
+  errorMessage       String?   @db.Text
+  startedAt          DateTime  @default(now())
+  finishedAt         DateTime?
 
   @@index([agencyId, startedAt])
 }
 
-
 model EmployeeExpense {
-  id                  String                @id @default(cuid())
-  agencyId            String
-  agency              Agency                @relation(fields: [agencyId], references: [id])
-  submittedById       String
-  submittedBy         User                  @relation("ExpenseSubmittedBy", fields: [submittedById], references: [id])
-  expenseDate         DateTime
-  categoryId          String?
-  expenseCategory     ExpenseCategory?      @relation(fields: [categoryId], references: [id])
-  categoryLabel       String
-  amount              Float
-  receiptUrl          String?
-  receiptPublicId     String?
-  note                String?
-  status              EmployeeExpenseStatus @default(PENDING)
-  managerId           String?
-  manager             User?                 @relation("ExpenseManager", fields: [managerId], references: [id])
-  managerNote         String?
-  managerReviewedAt   DateTime?
-  adminId             String?
-  admin               User?                 @relation("ExpenseAdmin", fields: [adminId], references: [id])
-  adminNote           String?
-  adminReviewedAt     DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  id                String                @id @default(cuid())
+  agencyId          String
+  agency            Agency                @relation(fields: [agencyId], references: [id])
+  submittedById     String
+  submittedBy       User                  @relation("ExpenseSubmittedBy", fields: [submittedById], references: [id])
+  expenseDate       DateTime
+  categoryId        String?
+  expenseCategory   ExpenseCategory?      @relation(fields: [categoryId], references: [id])
+  categoryLabel     String
+  amount            Float
+  receiptUrl        String?
+  receiptPublicId   String?
+  note              String?
+  status            EmployeeExpenseStatus @default(PENDING)
+  managerId         String?
+  manager           User?                 @relation("ExpenseManager", fields: [managerId], references: [id])
+  managerNote       String?
+  managerReviewedAt DateTime?
+  adminId           String?
+  admin             User?                 @relation("ExpenseAdmin", fields: [adminId], references: [id])
+  adminNote         String?
+  adminReviewedAt   DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
 
   @@index([agencyId, status])
   @@index([submittedById])
@@ -1971,39 +1978,39 @@ model EmployeeExpense {
 
 /// Daily delivery count and load request submitted by delivery boy
 model DeliveryCountRequest {
-  id              String                @id @default(cuid())
-  date            DateTime              // Date the delivery load is requested for
-  requestedById   String
-  requestedBy     User                  @relation("DCR_RequestedBy", fields: [requestedById], references: [id])
-  items           Json                  // Array of { productId: string, productName: string, requestedQty: number }
-  totalRequested  Int                   @default(0)
-  notes           String?
+  id             String   @id @default(cuid())
+  date           DateTime // Date the delivery load is requested for
+  requestedById  String
+  requestedBy    User     @relation("DCR_RequestedBy", fields: [requestedById], references: [id])
+  items          Json // Array of { productId: string, productName: string, requestedQty: number }
+  totalRequested Int      @default(0)
+  notes          String?
 
   // Approval stage
-  status          DeliveryRequestStatus @default(PENDING)
-  reviewedById    String?
-  reviewedBy      User?                 @relation("DCR_ReviewedBy", fields: [reviewedById], references: [id])
-  reviewNote      String?
-  reviewedAt      DateTime?
+  status       DeliveryRequestStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   User?                 @relation("DCR_ReviewedBy", fields: [reviewedById], references: [id])
+  reviewNote   String?
+  reviewedAt   DateTime?
 
   // Godown fulfillment stage
-  fulfilledById   String?
-  fulfilledBy     User?                 @relation("DCR_FulfilledBy", fields: [fulfilledById], references: [id])
-  fulfilledItems  Json?                 // Array of { productId: string, productName: string, loadedQty: number }
-  totalLoaded     Int?
-  tripNumber      Int                   @default(1) // Sequential trip # for that delivery boy & date
-  isDirectFill    Boolean               @default(false) // True when Godown Keeper/Manager/Admin directly loaded vehicle without prior request
-  tripLogId       String?               @unique // 1-to-1 link to VehicleTripLog
-  fuelLitres      Float?
-  fuelAmount      Float?
-  fuelType        String?               // Petrol | Diesel | CNG
-  fulfilledAt     DateTime?
-  godownNotes     String?
+  fulfilledById  String?
+  fulfilledBy    User?     @relation("DCR_FulfilledBy", fields: [fulfilledById], references: [id])
+  fulfilledItems Json? // Array of { productId: string, productName: string, loadedQty: number }
+  totalLoaded    Int?
+  tripNumber     Int       @default(1) // Sequential trip # for that delivery boy & date
+  isDirectFill   Boolean   @default(false) // True when Godown Keeper/Manager/Admin directly loaded vehicle without prior request
+  tripLogId      String?   @unique // 1-to-1 link to VehicleTripLog
+  fuelLitres     Float?
+  fuelAmount     Float?
+  fuelType       String? // Petrol | Diesel | CNG
+  fulfilledAt    DateTime?
+  godownNotes    String?
 
-  agencyId        String
-  agency          Agency                @relation(fields: [agencyId], references: [id])
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([agencyId, status])
   @@index([agencyId, date])
@@ -2031,11 +2038,11 @@ model SecurityChangeRequest {
   user              User                  @relation("UserSecurityRequests", fields: [userId], references: [id], onDelete: Cascade)
   agencyId          String?
   agency            Agency?               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  type              SecurityRequestType   // CHANGE_PASSWORD or CHANGE_PIN
+  type              SecurityRequestType // CHANGE_PASSWORD or CHANGE_PIN
   status            SecurityRequestStatus @default(PENDING)
-  userNote          String?               // Optional note/reason from user
-  adminResponseNote String?               // Reason from admin if rejected / note if approved
-  reviewedById      String?               // Admin User ID
+  userNote          String? // Optional note/reason from user
+  adminResponseNote String? // Reason from admin if rejected / note if approved
+  reviewedById      String? // Admin User ID
   reviewedBy        User?                 @relation("AdminReviewedSecurityRequests", fields: [reviewedById], references: [id])
   reviewedAt        DateTime?
   approvalToken     String?               @unique // One-time secure token valid for 24h upon approval
@@ -2068,54 +2075,54 @@ enum CylinderFlowType {
 }
 
 model CylinderClosing {
-  id                  String                @id @default(cuid())
-  date                DateTime
-  dateKey             String                // YYYY-MM-DD for unique lookup per delivery boy
-  agencyId            String
-  agency              Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  deliveryBoyId       String
-  deliveryBoy         User                  @relation("CC_DeliveryBoy", fields: [deliveryBoyId], references: [id])
-  vehicleId           String?
-  vehicle             DeliveryVehicle?      @relation(fields: [vehicleId], references: [id])
-  tripNumber          Int                   @default(1) // Trip # for that delivery boy & date (1, 2, 3...)
-  tripLogId           String?               // Primary linked VehicleTripLog ID for this closing
-  tripLogIds          Json                  @default("[]") // Linked VehicleTripLog IDs for this trip/date
+  id            String           @id @default(cuid())
+  date          DateTime
+  dateKey       String // YYYY-MM-DD for unique lookup per delivery boy
+  agencyId      String
+  agency        Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  deliveryBoyId String
+  deliveryBoy   User             @relation("CC_DeliveryBoy", fields: [deliveryBoyId], references: [id])
+  vehicleId     String?
+  vehicle       DeliveryVehicle? @relation(fields: [vehicleId], references: [id])
+  tripNumber    Int              @default(1) // Trip # for that delivery boy & date (1, 2, 3...)
+  tripLogId     String? // Primary linked VehicleTripLog ID for this closing
+  tripLogIds    Json             @default("[]") // Linked VehicleTripLog IDs for this trip/date
 
   // Aggregated totals
-  totalLoaded         Int                   @default(0)
-  totalDelivered      Int                   @default(0)
-  totalPending        Int                   @default(0)
-  totalFilledReturned Int                   @default(0)
-  totalEmptyReturned  Int                   @default(0)
-  totalDamaged        Int                   @default(0)
-  filledVariance      Int                   @default(0)
-  emptyVariance       Int                   @default(0)
+  totalLoaded         Int @default(0)
+  totalDelivered      Int @default(0)
+  totalPending        Int @default(0)
+  totalFilledReturned Int @default(0)
+  totalEmptyReturned  Int @default(0)
+  totalDamaged        Int @default(0)
+  filledVariance      Int @default(0)
+  emptyVariance       Int @default(0)
 
   // Workflow state & actors
-  status              CylinderClosingStatus @default(SUBMITTED_TO_GODOWN)
-  deliveryBoyNotes    String?
-  submittedAt         DateTime?
+  status           CylinderClosingStatus @default(SUBMITTED_TO_GODOWN)
+  deliveryBoyNotes String?
+  submittedAt      DateTime?
 
-  godownKeeperId      String?
-  godownKeeper        User?                 @relation("CC_GodownKeeper", fields: [godownKeeperId], references: [id])
-  godownNotes         String?
-  godownVerifiedAt    DateTime?
+  godownKeeperId   String?
+  godownKeeper     User?     @relation("CC_GodownKeeper", fields: [godownKeeperId], references: [id])
+  godownNotes      String?
+  godownVerifiedAt DateTime?
 
-  confirmedById       String?
-  confirmedBy         User?                 @relation("CC_ConfirmedBy", fields: [confirmedById], references: [id])
-  confirmedByRole     String?
-  adminManagerNotes   String?
-  confirmedAt         DateTime?
+  confirmedById     String?
+  confirmedBy       User?     @relation("CC_ConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedByRole   String?
+  adminManagerNotes String?
+  confirmedAt       DateTime?
 
-  lastEditedById      String?
-  lastEditedByRole    String?
-  lastEditedAt        DateTime?
-  syncedToTripLogs    Boolean               @default(false)
+  lastEditedById   String?
+  lastEditedByRole String?
+  lastEditedAt     DateTime?
+  syncedToTripLogs Boolean   @default(false)
 
-  items               CylinderClosingItem[]
+  items CylinderClosingItem[]
 
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([agencyId, deliveryBoyId, dateKey, tripNumber])
   @@index([agencyId, dateKey])
@@ -2125,42 +2132,42 @@ model CylinderClosing {
 }
 
 model CylinderClosingItem {
-  id                  String           @id @default(cuid())
-  closingId           String
-  closing             CylinderClosing  @relation(fields: [closingId], references: [id], onDelete: Cascade)
-  productId           String
-  product             Product          @relation(fields: [productId], references: [id])
-  productName         String
+  id          String          @id @default(cuid())
+  closingId   String
+  closing     CylinderClosing @relation(fields: [closingId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product         @relation(fields: [productId], references: [id])
+  productName String
 
   // Auto-fetched baseline quantities from VehicleTripLog & DeliveryRecord
-  loadedQty           Int              @default(0)
-  deliveredQty        Int              @default(0)
-  pendingQty          Int              @default(0)
-  expectedEmptyQty    Int              @default(0)
+  loadedQty        Int @default(0)
+  deliveredQty     Int @default(0)
+  pendingQty       Int @default(0)
+  expectedEmptyQty Int @default(0)
 
   // Delivery Boy submission
-  filledReturnQty     Int              @default(0)
-  emptyReturnQty      Int              @default(0)
-  damagedQty          Int              @default(0)
-  flowType            CylinderFlowType @default(NORMAL)
-  itemNotes           String?
+  filledReturnQty Int              @default(0)
+  emptyReturnQty  Int              @default(0)
+  damagedQty      Int              @default(0)
+  flowType        CylinderFlowType @default(NORMAL)
+  itemNotes       String?
 
   // Godown Keeper verification & edits
-  verifiedFilledQty   Int              @default(0)
-  verifiedEmptyQty    Int              @default(0)
-  verifiedDamagedQty  Int              @default(0)
-  isVerifiedByGodown  Boolean          @default(false)
-  verifiedById        String?
-  verifiedAt          DateTime?
-  godownItemNotes     String?
+  verifiedFilledQty  Int       @default(0)
+  verifiedEmptyQty   Int       @default(0)
+  verifiedDamagedQty Int       @default(0)
+  isVerifiedByGodown Boolean   @default(false)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  godownItemNotes    String?
 
   // Final confirmed numbers (editable by Admin / Manager)
-  finalFilledQty      Int              @default(0)
-  finalEmptyQty       Int              @default(0)
-  finalDamagedQty     Int              @default(0)
+  finalFilledQty  Int @default(0)
+  finalEmptyQty   Int @default(0)
+  finalDamagedQty Int @default(0)
 
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([closingId])
   @@index([productId])
@@ -2169,58 +2176,58 @@ model CylinderClosingItem {
 /// Informational Day-End physical cylinder stock declaration submitted by Godown Keeper
 /// (Does NOT mutate GodownInventory, GodownRecord, or live stock ledgers)
 model GodownDayEndReport {
-  id                     String    @id @default(cuid())
-  agencyId               String
-  agency                 Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  date                   DateTime
-  dateKey                String    // YYYY-MM-DD
+  id       String   @id @default(cuid())
+  agencyId String
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  date     DateTime
+  dateKey  String // YYYY-MM-DD
 
   // Declared physical stock rows across Godown / Delivery Vehicles / Other Locations
   // [{ id, locationType, vehicleId?, locationLabel, productId, productName, filledQty, emptyQty, damagedQty, notes? }]
-  entries                Json      @default("[]")
+  entries Json @default("[]")
 
   // Read-only snapshot of live available stock at submission time
   // [{ productId, productName, godownFilled, godownEmpty, vehicleFilled, vehicleEmpty, officeStock, totalFilled, totalEmpty }]
-  systemSnapshot         Json      @default("[]")
+  systemSnapshot Json @default("[]")
 
   // Aggregated summary totals
-  totalDeclaredFilled    Int       @default(0)
-  totalDeclaredEmpty     Int       @default(0)
-  totalDeclaredDamaged   Int       @default(0)
-  godownFilledTotal      Int       @default(0)
-  godownEmptyTotal       Int       @default(0)
-  vehicleFilledTotal     Int       @default(0)
-  vehicleEmptyTotal      Int       @default(0)
-  otherFilledTotal       Int       @default(0)
-  otherEmptyTotal        Int       @default(0)
-  systemFilledTotal      Int       @default(0)
-  systemEmptyTotal       Int       @default(0)
-  filledVariance         Int       @default(0)
-  emptyVariance          Int       @default(0)
+  totalDeclaredFilled  Int @default(0)
+  totalDeclaredEmpty   Int @default(0)
+  totalDeclaredDamaged Int @default(0)
+  godownFilledTotal    Int @default(0)
+  godownEmptyTotal     Int @default(0)
+  vehicleFilledTotal   Int @default(0)
+  vehicleEmptyTotal    Int @default(0)
+  otherFilledTotal     Int @default(0)
+  otherEmptyTotal      Int @default(0)
+  systemFilledTotal    Int @default(0)
+  systemEmptyTotal     Int @default(0)
+  filledVariance       Int @default(0)
+  emptyVariance        Int @default(0)
 
   // Operational readiness & lock checklist
-  checklist              Json      @default("{}")
-  keeperNotes            String?
-  proofPhotoUrl          String?
+  checklist     Json    @default("{}")
+  keeperNotes   String?
+  proofPhotoUrl String?
 
   // Multi-tier review status synced with Manager & Admin
-  status                 String    @default("PENDING") // PENDING | MANAGER_VERIFIED | APPROVED | CORRECTION_NEEDED
-  submittedById          String
-  submittedBy            User      @relation("GDE_SubmittedBy", fields: [submittedById], references: [id])
-  submittedAt            DateTime  @default(now())
+  status        String   @default("PENDING") // PENDING | MANAGER_VERIFIED | APPROVED | CORRECTION_NEEDED
+  submittedById String
+  submittedBy   User     @relation("GDE_SubmittedBy", fields: [submittedById], references: [id])
+  submittedAt   DateTime @default(now())
 
-  managerVerifiedById    String?
-  managerVerifiedBy      User?     @relation("GDE_ManagerVerifiedBy", fields: [managerVerifiedById], references: [id])
-  managerNote            String?
-  managerVerifiedAt      DateTime?
+  managerVerifiedById String?
+  managerVerifiedBy   User?     @relation("GDE_ManagerVerifiedBy", fields: [managerVerifiedById], references: [id])
+  managerNote         String?
+  managerVerifiedAt   DateTime?
 
-  adminConfirmedById     String?
-  adminConfirmedBy       User?     @relation("GDE_AdminConfirmedBy", fields: [adminConfirmedById], references: [id])
-  adminNote              String?
-  adminConfirmedAt       DateTime?
+  adminConfirmedById String?
+  adminConfirmedBy   User?     @relation("GDE_AdminConfirmedBy", fields: [adminConfirmedById], references: [id])
+  adminNote          String?
+  adminConfirmedAt   DateTime?
 
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([agencyId, dateKey])
   @@index([agencyId, status])
@@ -2229,65 +2236,62 @@ model GodownDayEndReport {
 
 /// Cashier Payment & Cash Verification Report synced with Manager & Admin
 model CashierVerificationReport {
-  id                     String       @id @default(cuid())
-  agencyId               String
-  agency                 Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  dailyClosingId         String       @unique
-  dailyClosing           DailyClosing @relation(fields: [dailyClosingId], references: [id], onDelete: Cascade)
-  date                   DateTime
-  dateKey                String       // YYYY-MM-DD
+  id             String       @id @default(cuid())
+  agencyId       String
+  agency         Agency       @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  dailyClosingId String       @unique
+  dailyClosing   DailyClosing @relation(fields: [dailyClosingId], references: [id], onDelete: Cascade)
+  date           DateTime
+  dateKey        String // YYYY-MM-DD
 
   // Verified Financial Summary Totals
-  verifiedCashOnHand     Float        @default(0)
-  verifiedExpectedCash   Float        @default(0)
-  verifiedOnlineTotal    Float        @default(0)
-  verifiedUdhariTotal    Float        @default(0)
-  verifiedPendingTotal   Float        @default(0)
-  officeCashTotal        Float        @default(0)
-  officeOnlineTotal      Float        @default(0)
-  officeCreditTotal      Float        @default(0)
-  grandVerifiedTotal     Float        @default(0)
-  shortageAmount         Float        @default(0)
-  excessAmount           Float        @default(0)
+  verifiedCashOnHand   Float @default(0)
+  verifiedExpectedCash Float @default(0)
+  verifiedOnlineTotal  Float @default(0)
+  verifiedUdhariTotal  Float @default(0)
+  verifiedPendingTotal Float @default(0)
+  officeCashTotal      Float @default(0)
+  officeOnlineTotal    Float @default(0)
+  officeCreditTotal    Float @default(0)
+  grandVerifiedTotal   Float @default(0)
+  shortageAmount       Float @default(0)
+  excessAmount         Float @default(0)
 
   // Per-Method Breakdown & Verification Checkmarks
-  cashDenominations      Json?        @default("[]")
-  onlineBreakdown        Json?        @default("[]")
-  paymentMethodChecks    Json         @default("{}")
-  employeeChecks         Json         @default("[]")
-  officeChecks           Json         @default("{}")
+  cashDenominations   Json? @default("[]")
+  onlineBreakdown     Json? @default("[]")
+  paymentMethodChecks Json  @default("{}")
+  employeeChecks      Json  @default("[]")
+  officeChecks        Json  @default("{}")
 
   // Manager Baseline Snapshot & Edit Audit Trail
-  managerSnapshot        Json?        @default("{}")
-  hadEdits               Boolean      @default(false)
-  editReason             String?
+  managerSnapshot Json?   @default("{}")
+  hadEdits        Boolean @default(false)
+  editReason      String?
 
   // Multi-tier Sync Review Status (Cashier -> Manager -> Admin)
-  status                 String       @default("SUBMITTED") // SUBMITTED | MANAGER_ACKNOWLEDGED | ADMIN_APPROVED | CORRECTION_NEEDED
-  submittedById          String
-  submittedBy            User         @relation("CVR_SubmittedBy", fields: [submittedById], references: [id])
-  submittedAt            DateTime     @default(now())
-  cashierNotes           String?
+  status        String   @default("SUBMITTED") // SUBMITTED | MANAGER_ACKNOWLEDGED | ADMIN_APPROVED | CORRECTION_NEEDED
+  submittedById String
+  submittedBy   User     @relation("CVR_SubmittedBy", fields: [submittedById], references: [id])
+  submittedAt   DateTime @default(now())
+  cashierNotes  String?
 
-  managerReviewedById    String?
-  managerReviewedBy      User?        @relation("CVR_ManagerReviewedBy", fields: [managerReviewedById], references: [id])
-  managerReviewedAt      DateTime?
-  managerNote            String?
+  managerReviewedById String?
+  managerReviewedBy   User?     @relation("CVR_ManagerReviewedBy", fields: [managerReviewedById], references: [id])
+  managerReviewedAt   DateTime?
+  managerNote         String?
 
-  adminApprovedById      String?
-  adminApprovedBy        User?        @relation("CVR_AdminApprovedBy", fields: [adminApprovedById], references: [id])
-  adminApprovedAt        DateTime?
-  adminNote              String?
+  adminApprovedById String?
+  adminApprovedBy   User?     @relation("CVR_AdminApprovedBy", fields: [adminApprovedById], references: [id])
+  adminApprovedAt   DateTime?
+  adminNote         String?
 
-  createdAt              DateTime     @default(now())
-  updatedAt              DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([agencyId, dateKey])
   @@index([agencyId, status])
 }
-
-
-
 
 /// Fixed-window rate-limit counters (src/lib/rateLimiter.ts). Shared by all app instances
 /// and survives restarts; expired rows are swept opportunistically.
@@ -2297,4 +2301,41 @@ model RateLimitBucket {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+// ─── Multi-level encryption key hierarchy (docs/DB_ENCRYPTION_PLAN.md §5) ─────
+
+/// Wrapped keys only. K1 (keyClass "agency") is wrapped by a root key in KMS; K2 data keys
+/// (contact | restricted | secrets | index) are wrapped by the agency key; the Level 5 inner
+/// key (secrets-inner) is wrapped directly by the separate gasagency-secrets root key.
+/// No foreign key to Agency: keys outlive the agency row until they are crypto-shredded.
+model TenantKey {
+  id          String    @id @default(cuid())
+  agencyId    String // Agency.id, or "platform" for users without an agency
+  keyClass    String
+  version     Int
+  wrappedKey  String? // null once destroyed
+  wrappedBy   String // kms:<keyId> | local:<root> | agency:<version>
+  status      String    @default("active") // active | retired | destroyed
+  createdAt   DateTime  @default(now())
+  retiredAt   DateTime?
+  destroyedAt DateTime?
+
+  @@unique([agencyId, keyClass, version])
+  @@index([agencyId, keyClass, status])
+}
+
+/// Crypto-shredding needs two different people and a 30-day wait (enforced by a DB trigger).
+model KeyShredRequest {
+  id            String    @id @default(cuid())
+  agencyId      String
+  reason        String
+  requestedById String
+  requestedAt   DateTime  @default(now())
+  approvedById  String?
+  approvedAt    DateTime?
+  executedAt    DateTime?
+  cancelledAt   DateTime?
+
+  @@index([agencyId])
 }

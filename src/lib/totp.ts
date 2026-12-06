@@ -3,21 +3,17 @@
  * Compatible with Google Authenticator, Authy, and any TOTP app.
  */
 import * as OTPAuth from "otpauth";
-import { decryptField, encrypt, isEncryptionConfigured } from "@/lib/encryption";
+import { openSecret } from "@/lib/server/crypto/field-crypto";
 
 const ISSUER = "GasAgency";
 
 /**
- * Value to store in User.twoFactorSecret: AES-256-GCM encrypted when ENCRYPTION_KEY is set,
- * otherwise the plain base32 secret (no outage when the key is missing).
+ * Value to store in User.twoFactorSecret. It is a Level 5 secret: the data layer
+ * (src/lib/server/crypto/prisma-encryption.ts) double-encrypts it on write under the user's
+ * agency keys, and reads return the ciphertext. Only verifyTOTP() opens it.
  */
 export function sealTOTPSecret(secret: string): string {
-  return isEncryptionConfigured() ? encrypt(secret) : secret;
-}
-
-/** Accepts both encrypted and legacy plain base32 values. */
-function openTOTPSecret(stored: string): string {
-  return decryptField(stored) ?? "";
+  return secret;
 }
 
 /** Generate a new TOTP secret and return it in base32 + the otpauth:// URI */
@@ -40,15 +36,15 @@ export function generateTOTPSecret(accountName: string): {
   };
 }
 
-/** Verify a 6-digit TOTP code against the stored base32 secret */
-export function verifyTOTP(secret: string, token: string): boolean {
+/** Verify a 6-digit TOTP code against the stored (encrypted) secret. */
+export async function verifyTOTP(secret: string, token: string): Promise<boolean> {
   if (!secret || !token) return false;
   const cleanToken = token.replace(/[\s-]/g, "");
   if (cleanToken.length !== 6) return false;
 
   let base32: OTPAuth.Secret;
   try {
-    base32 = OTPAuth.Secret.fromBase32(openTOTPSecret(secret));
+    base32 = OTPAuth.Secret.fromBase32((await openSecret(secret, "twoFactorSecret")) ?? "");
   } catch {
     return false; // undecryptable (wrong key) or malformed secret → fail closed
   }

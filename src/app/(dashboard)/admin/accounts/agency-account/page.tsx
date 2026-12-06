@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ArrowLeft, Building2 } from "lucide-react";
 import Link from "next/link";
 import { AgencyAccountClient } from "./AgencyAccountClient";
-import { decryptAccountPii } from "@/lib/encryption";
 
 export default async function AgencyAccountPage() {
   const session = await getSessionWithFeatures();
@@ -18,7 +17,7 @@ export default async function AgencyAccountPage() {
     orderBy: { createdAt: "asc" },
   });
 
-  const decryptedAccounts = agencyAccounts.map(decryptAccountPii);
+  const decryptedAccounts = agencyAccounts;
   const agencyAccountIds = decryptedAccounts.map((a) => a.id);
 
   let transactions: any[] = [];
@@ -34,7 +33,7 @@ export default async function AgencyAccountPage() {
       },
       orderBy: { date: "desc" },
     });
-    transactions = rawTx.map((t) => ({ ...t, account: decryptAccountPii(t.account) }));
+    transactions = rawTx.map((t) => ({ ...t, account: t.account }));
   }
 
   // Owner Drawings: all personal transactions across ALL accounts that are 

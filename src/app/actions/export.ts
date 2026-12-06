@@ -4,7 +4,6 @@ import { getSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/server/guard";
 import { generatePortalToken } from "@/lib/server/crypto-utils";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
-import { decryptField } from "@/lib/encryption";
 
 function auditExport(session: { userId: string; agencyId?: string | null }, format: string, type: string, filters: { from?: string; to?: string } | undefined) {
   const range = { from: String(filters?.from ?? "").slice(0, 30), to: String(filters?.to ?? "").slice(0, 30) };
@@ -140,7 +139,7 @@ export async function getExportExcelSpec(
           phone: u.phone ?? "",
           email: u.email,
           bank: u.bankName ?? "",
-          ifsc: decryptField(u.ifscCode) ?? "",
+          ifsc: u.ifscCode ?? "", // masked (Level 4): exports never carry full values
           joined: u.createdAt.toLocaleDateString("en-IN"),
         })),
       });

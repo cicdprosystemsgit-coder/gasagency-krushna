@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Too many failed 2FA attempts. Please try again in 15 minutes." }, { status: 429 });
       }
       if (typeof totp === "string") {
-        if (!user.twoFactorSecret || !verifyTOTP(user.twoFactorSecret, totp.trim())) {
+        if (!user.twoFactorSecret || !(await verifyTOTP(user.twoFactorSecret, totp.trim()))) {
           await recordLoginFailure(user, { method: "2fa", ip, channel: "mobile" });
           return NextResponse.json({ error: "Invalid two-factor code", requires2FA: true }, { status: 401 });
         }

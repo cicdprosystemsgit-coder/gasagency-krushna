@@ -153,3 +153,94 @@ describe("audit trail", () => {
     assert.notEqual(await attempt(`UPDATE audit.row_change SET op = 'x' WHERE row_id = $1`, [id("prodA")]), null);
   });
 });
+
+describe("ISO 27001 controls: tamper-evident audit chain and posture check", () => {
+  const verify = async () => (await client.query(`SELECT * FROM audit.verify_chain()`)).rows[0];
+
+  it("keeps bearer secrets out of the audit trail and audits Agency/Customer", async () => {
+    await client.query(`UPDATE "Customer" SET name = 'renamed' WHERE id = $1`, [id("custA")]);
+    await client.query(`UPDATE "Agency" SET "whatsappApiKey" = 'secret-key', city = 'Pune' WHERE id = $1`, [id("A")]);
+    const { rows } = await client.query(
+      `SELECT table_name, agency_id, old_row, changes FROM audit.row_change WHERE row_id = ANY($1) ORDER BY id`,
+      [[id("custA"), id("A")]],
+    );
+    const cust = rows.find((r) => r.table_name === "Customer");
+    assert.ok(cust, "customer change audited");
+    assert.equal(cust.old_row.portalToken, undefined, "portal token not copied");
+    const agency = rows.find((r) => r.table_name === "Agency");
+    assert.ok(agency, "agency change audited");
+    assert.equal(agency.agency_id, id("A"));
+    assert.equal(agency.changes.whatsappApiKey, "[changed]");
+    assert.equal(agency.changes.city, "Pune");
+  });
+
+  it("inserts rows unsealed, even when a chain position is supplied", async () => {
+    await client.query(
+      `INSERT INTO audit.row_change (table_name, op, old_row, seq, prev_hash, row_hash) VALUES ('X', 'UPDATE', '{}', 999999, 'f', 'f')`,
+    );
+    const { rows } = await client.query(`SELECT seq, row_hash FROM audit.row_change WHERE table_name = 'X'`);
+    assert.equal(rows[0].seq, null);
+    assert.equal(rows[0].row_hash, null);
+  });
+
+  it("seals new rows and verifies the chain", async () => {
+    const sealed = Number((await client.query(`SELECT audit.seal_chain() n`)).rows[0].n);
+    assert.ok(sealed >= 3, `sealed ${sealed}`);
+    const v = await verify();
+    assert.equal(v.ok, true, v.problem);
+    assert.equal(Number(v.unsealed), 0);
+    assert.match(v.head_hash, /^[0-9a-f]{64}$/);
+  });
+
+  it("rejects edits of unsealed rows other than sealing", async () => {
+    await client.query(`UPDATE "Product" SET "unitCost" = 43 WHERE id = $1`, [id("prodA")]);
+    assert.notEqual(
+      await attempt(`UPDATE audit.row_change SET op = 'DELETE' WHERE seq IS NULL AND row_id = $1`, [id("prodA")]),
+      null,
+    );
+    assert.notEqual(await attempt(`UPDATE audit.chain_head SET seq = 0`), null, "head cannot move backwards");
+    assert.notEqual(await attempt(`DELETE FROM audit.chain_head`), null);
+  });
+
+  async function tampered(mutation: string): Promise<string> {
+    await client.query("SAVEPOINT tamper");
+    try {
+      await client.query(`SELECT audit.seal_chain()`);
+      // What only a superuser could do: switch the guard off and rewrite history.
+      await client.query(`ALTER TABLE audit.row_change DISABLE TRIGGER row_change_append_only`);
+      await client.query(mutation);
+      const v = await verify();
+      assert.equal(v.ok, false);
+      return v.problem;
+    } finally {
+      await client.query("ROLLBACK TO SAVEPOINT tamper");
+    }
+  }
+
+  it("detects an altered sealed row", async () => {
+    const problem = await tampered(
+      `UPDATE audit.row_change SET changes = '{"unitCost": 1}' WHERE seq = (SELECT max(seq) FROM audit.row_change)`,
+    );
+    assert.match(problem, /altered/);
+  });
+
+  it("detects a deleted sealed row", async () => {
+    const problem = await tampered(
+      `DELETE FROM audit.row_change WHERE seq = (SELECT max(seq) - 1 FROM audit.row_change)`,
+    );
+    assert.match(problem, /gap|link/);
+  });
+
+  it("detects deleted newest rows", async () => {
+    const problem = await tampered(`DELETE FROM audit.row_change WHERE seq = (SELECT max(seq) FROM audit.row_change)`);
+    assert.match(problem, /head/);
+  });
+
+  it("reports every control from audit.security_posture()", async () => {
+    const { rows } = await client.query(`SELECT check_id, status FROM audit.security_posture()`);
+    const byId = Object.fromEntries(rows.map((r) => [r.check_id, r.status]));
+    assert.equal(rows.length, 23);
+    for (const r of rows) assert.match(r.status, /^(PASS|WARN|FAIL|SKIP)$/);
+    for (const c of ["DB-09", "DB-10", "DB-15", "DB-17", "DB-18"]) assert.equal(byId[c], "PASS", c);
+  });
+});

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { hashPin } from "@/lib/server/secret-hash";
 import { getSession, revokeAllSessions, revokeAllUserTokens, rollSessionForNext6Hours } from "@/lib/auth";
 import { validatePassword } from "@/lib/passwordPolicy";
 import { checkRateLimit, resetRateLimit } from "@/lib/rateLimiter";
@@ -127,7 +128,7 @@ export async function updateCredentialWithMFA(params: {
   // Check TOTP code or backup code
   let isVerified = false;
   if (cleanDigits.length === 6) {
-    isVerified = verifyTOTP(user.twoFactorSecret, cleanDigits);
+    isVerified = await verifyTOTP(user.twoFactorSecret, cleanDigits);
   }
 
   // If not verified with TOTP, check if it's an emergency backup code
@@ -180,7 +181,7 @@ export async function updateCredentialWithMFA(params: {
     if (!newPin || !/^\d{4,6}$/.test(newPin.trim())) {
       return { error: "PIN must consist of 4 to 6 numbers only (e.g. 1234 or 582914)." };
     }
-    const hashedPin = await bcrypt.hash(newPin.trim(), 10);
+    const hashedPin = await hashPin(newPin.trim());
     await prisma.user.update({
       where: { id: session.userId },
       data: { loginPin: hashedPin },
@@ -263,7 +264,7 @@ export async function updateCredentialWithApprovalToken(params: {
     if (!newPin || !/^\d{4,6}$/.test(newPin.trim())) {
       return { error: "PIN must consist of 4 to 6 numbers only." };
     }
-    const hashedPin = await bcrypt.hash(newPin.trim(), 10);
+    const hashedPin = await hashPin(newPin.trim());
     await prisma.$transaction([
       prisma.user.update({
         where: { id: session.userId },

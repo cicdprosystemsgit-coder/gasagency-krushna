@@ -5,7 +5,6 @@ import { PersonalAccountType } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
 import { recalculateAccountBalance } from "@/lib/server/account-balance";
 import { requireAuth } from "@/lib/server/guard";
-import { decryptAccountPii, encryptIfConfigured } from "@/lib/encryption";
 import { firstError } from "@/lib/validation/common";
 import { PersonalAccountSchema, PersonalAccountUpdateSchema } from "@/lib/validation/accounts";
 
@@ -40,8 +39,8 @@ export async function createPersonalAccount(data: {
         name: input.name,
         accountType: input.accountType as PersonalAccountType,
         bankName: input.bankName,
-        accountNo: encryptIfConfigured(input.accountNo),
-        ifscCode: encryptIfConfigured(input.ifscCode),
+        accountNo: input.accountNo || null,
+        ifscCode: input.ifscCode || null,
         openingBalance: input.openingBalance,
         currentBalance: input.openingBalance, // Initial current balance is opening balance
         isAgencyAccount: !!input.isAgencyAccount,
@@ -53,7 +52,7 @@ export async function createPersonalAccount(data: {
 
     revalidatePath("/admin/accounts");
     revalidatePath("/admin/accounts/agency-account");
-    return { success: true, account: decryptAccountPii(account) };
+    return { success: true, account: account };
   } catch (error: unknown) {
     console.error("[createPersonalAccount]", error);
     return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to create account" };
@@ -92,8 +91,8 @@ export async function updatePersonalAccount(
       data: {
         name: input.name,
         bankName: input.bankName,
-        accountNo: encryptIfConfigured(input.accountNo),
-        ifscCode: encryptIfConfigured(input.ifscCode),
+        accountNo: input.accountNo || null,
+        ifscCode: input.ifscCode || null,
         openingBalance: input.openingBalance,
         isAgencyAccount: input.isAgencyAccount !== undefined ? !!input.isAgencyAccount : existingAccount.isAgencyAccount,
         color: input.color,
@@ -110,7 +109,7 @@ export async function updatePersonalAccount(
     revalidatePath("/admin/accounts");
     revalidatePath("/admin/accounts/agency-account");
     revalidatePath(`/admin/accounts/${id}`);
-    return { success: true, account: decryptAccountPii(account) };
+    return { success: true, account: account };
   } catch (error: unknown) {
     console.error("[updatePersonalAccount]", error);
     return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to update account" };
@@ -129,7 +128,7 @@ export async function deletePersonalAccount(id: string) {
     });
 
     revalidatePath("/admin/accounts");
-    return { success: true, account: decryptAccountPii(account) };
+    return { success: true, account: account };
   } catch (error: unknown) {
     console.error("[deletePersonalAccount]", error);
     return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to delete account" };
@@ -145,7 +144,7 @@ export async function getPersonalAccounts() {
       orderBy: { createdAt: "desc" },
     });
 
-    return { accounts: accounts.map(decryptAccountPii) };
+    return { accounts: accounts };
   } catch (error: unknown) {
     console.error("[getPersonalAccounts]", error);
     return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to fetch accounts" };
@@ -161,7 +160,7 @@ export async function getPersonalAccountById(id: string) {
     });
 
     if (!account) return { error: "Account not found" };
-    return { account: decryptAccountPii(account) };
+    return { account: account };
   } catch (error: unknown) {
     console.error("[getPersonalAccountById]", error);
     return { error: error instanceof Error && error.name === "AuthError" ? error.message : "Failed to fetch account" };
