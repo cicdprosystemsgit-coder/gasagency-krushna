@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifyAccessTokenEdge } from "@/lib/auth-edge";
-import { safeRedirectPath } from "@/lib/redirect-utils";
+import { buildRedirectUrl, getRequestOrigin, safeRedirectPath } from "@/lib/redirect-utils";
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -87,7 +87,7 @@ export async function proxy(request: NextRequest) {
     if (atToken) {
       const session = await verifyAccessTokenEdge(atToken);
       if (session && ROLE_DASHBOARD[session.role]) {
-        const targetUrl = new URL(ROLE_DASHBOARD[session.role], request.url);
+        const targetUrl = buildRedirectUrl(ROLE_DASHBOARD[session.role], request);
         const res = NextResponse.redirect(targetUrl);
         slideAtCookie(res, atToken);
         return res;
@@ -97,7 +97,7 @@ export async function proxy(request: NextRequest) {
     if (rtToken) {
       // Access token expired but refresh token exists — direct auto-login via silent refresh
       return NextResponse.redirect(
-        new URL(`/api/auth/silent-refresh?next=${encodeURIComponent("/")}`, request.url)
+        buildRedirectUrl(`/api/auth/silent-refresh?next=${encodeURIComponent("/")}`, request)
       );
     }
 
@@ -110,7 +110,7 @@ export async function proxy(request: NextRequest) {
     if (atToken) {
       const session = await verifyAccessTokenEdge(atToken);
       if (session && ROLE_DASHBOARD[session.role]) {
-        const targetUrl = new URL(ROLE_DASHBOARD[session.role], request.url);
+        const targetUrl = buildRedirectUrl(ROLE_DASHBOARD[session.role], request);
         const res = NextResponse.redirect(targetUrl);
         slideAtCookie(res, atToken);
         return res;
@@ -137,24 +137,25 @@ export async function proxy(request: NextRequest) {
     // No AT cookie = 6h inactivity has passed (or never logged in)
     if (rtToken) {
       return NextResponse.redirect(
-        new URL("/session-expired?reason=inactivity", request.url)
+        buildRedirectUrl("/session-expired?reason=inactivity", request)
       );
     }
-    return NextResponse.redirect(new URL("/login", request.url));
+    return NextResponse.redirect(buildRedirectUrl("/login", request));
   }
 
   const session = await verifyAccessTokenEdge(atToken);
   if (!session) {
     // AT JWT expired but cookie existed — attempt silent refresh
     if (rtToken) {
-      const safeNext = safeRedirectPath(pathname + request.nextUrl.search, request.url, "/");
+      const origin = getRequestOrigin(request.headers, request.url);
+      const safeNext = safeRedirectPath(pathname + request.nextUrl.search, origin, "/");
       const next = encodeURIComponent(safeNext);
       return NextResponse.redirect(
-        new URL(`/api/auth/silent-refresh?next=${next}`, request.url)
+        new URL(`/api/auth/silent-refresh?next=${next}`, origin)
       );
     }
     return NextResponse.redirect(
-      new URL("/session-expired?reason=inactivity", request.url)
+      buildRedirectUrl("/session-expired?reason=inactivity", request)
     );
   }
 
@@ -166,10 +167,10 @@ export async function proxy(request: NextRequest) {
   if (allowedPrefix && !pathname.startsWith(allowedPrefix)) {
     // If someone navigates to "/" — redirect to their dashboard
     if (pathname === "/") {
-      return NextResponse.redirect(new URL(allowedPrefix, request.url));
+      return NextResponse.redirect(buildRedirectUrl(allowedPrefix, request));
     }
     // Otherwise block cross-role access
-    return NextResponse.redirect(new URL("/unauthorized", request.url));
+    return NextResponse.redirect(buildRedirectUrl("/unauthorized", request));
   }
 
   // ── 5. Valid session — slide the inactivity clock and pass through ─────────

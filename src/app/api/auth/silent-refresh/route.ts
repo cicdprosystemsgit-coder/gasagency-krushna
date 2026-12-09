@@ -6,7 +6,8 @@ import {
   storeRefreshToken,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getClientIp, safeRedirectPath } from "@/lib/server/crypto-utils";
+import { getClientIp } from "@/lib/server/crypto-utils";
+import { getRequestOrigin, safeRedirectPath } from "@/lib/redirect-utils";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -19,11 +20,12 @@ const IS_PROD = process.env.NODE_ENV === "production";
  * and redirects the user back to their original destination.
  */
 export async function GET(req: NextRequest) {
+  const origin   = getRequestOrigin(req.headers, req.url);
   const nextPath = req.nextUrl.searchParams.get("next") ?? "/";
   const rawRt    = req.cookies.get("rt")?.value;
 
   const fail = () =>
-    NextResponse.redirect(new URL("/session-expired?reason=inactivity", req.url));
+    NextResponse.redirect(new URL("/session-expired?reason=inactivity", origin));
 
   if (!rawRt) return fail();
 
@@ -41,7 +43,7 @@ export async function GET(req: NextRequest) {
     // M1: a parallel navigation/prefetch won the rotation and its response carries the new
     // cookies. Send this one on to its destination without touching cookies; the browser
     // will present the fresh pair there.
-    return NextResponse.redirect(new URL(safeRedirectPath(nextPath, req.url, "/"), req.url));
+    return NextResponse.redirect(new URL(safeRedirectPath(nextPath, origin, "/"), origin));
   }
   if (!valid || !userId) return fail();
 
@@ -58,7 +60,7 @@ export async function GET(req: NextRequest) {
   if (!user || !user.isActive) return fail();
 
   if (user.agency && user.agency.status !== "ACTIVE") {
-    return NextResponse.redirect(new URL("/maintenance", req.url));
+    return NextResponse.redirect(new URL("/maintenance", origin));
   }
 
   // 4. Issue a new token pair
@@ -86,8 +88,8 @@ export async function GET(req: NextRequest) {
   });
 
   // 5. Redirect to original path with new cookies (reject open redirects via safeRedirectPath)
-  const target   = safeRedirectPath(nextPath, req.url, "/");
-  const response = NextResponse.redirect(new URL(target, req.url));
+  const target   = safeRedirectPath(nextPath, origin, "/");
+  const response = NextResponse.redirect(new URL(target, origin));
 
   // Fresh AT — 6h sliding window restarts from now
   response.cookies.set("at", accessToken, {

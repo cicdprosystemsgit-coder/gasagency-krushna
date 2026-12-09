@@ -9,6 +9,7 @@ import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifi
 import { formDataToObject, firstError } from "@/lib/validation/common";
 import { EmployeeExpenseSchema, ExpenseSchema, ReviewActionSchema, reviewNoteText } from "@/lib/validation/expenses";
 import { allowedFrom, EMPLOYEE_EXPENSE_FLOW } from "@/lib/server/workflows";
+import { deleteFromAdminDrive, isDriveConfigured } from "@/lib/google-drive";
 
 const EXPENSE_INCLUDE = {
   submittedBy: { select: { name: true, email: true, role: true } },
@@ -94,7 +95,9 @@ export async function submitEmployeeExpense(data: {
   receiptPublicId?: string;
   note?: string;
 }) {
-  const session = await getAuthorizedSession("myExpenses", "create");
+  const session =
+    (await getAuthorizedSession("myExpenses", "create")) ??
+    (await getAuthorizedSession("expenses", "create"));
   if (!session || !session.agencyId) return { error: "Unauthorized" };
 
   const parsed = EmployeeExpenseSchema.safeParse(data ?? {});
@@ -119,52 +122,56 @@ export async function submitEmployeeExpense(data: {
     const isAdmin = session.role === "ADMIN";
     const initialStatus = isAdmin ? "APPROVED" : "PENDING";
 
-    const expense = await prisma.employeeExpense.create({
-      data: {
-        agencyId: session.agencyId,
-        submittedById: session.userId,
-        expenseDate,
-        categoryId: data.categoryId || null,
-        categoryLabel: data.categoryLabel.trim(),
-        amount: data.amount,
-        receiptUrl: data.receiptUrl || null,
-        receiptPublicId: data.receiptPublicId || null,
-        note: data.note?.trim() || null,
-        status: initialStatus,
-        ...(isAdmin
-          ? {
-              adminId: session.userId,
-              adminReviewedAt: new Date(),
-            }
-          : {}),
-      },
-      include: {
-        submittedBy: { select: { name: true, email: true, role: true } },
-        expenseCategory: { select: { name: true, color: true } },
-      },
-    });
+    const { expense, ledgerExpense } = await prisma.$transaction(async (tx) => {
+      const expense = await tx.employeeExpense.create({
+        data: {
+          agencyId: session.agencyId!,
+          submittedById: session.userId,
+          expenseDate,
+          categoryId: data.categoryId || null,
+          categoryLabel: data.categoryLabel.trim(),
+          amount: data.amount,
+          receiptUrl: data.receiptUrl || null,
+          receiptPublicId: data.receiptPublicId || null,
+          note: data.note?.trim() || null,
+          status: initialStatus,
+          ...(isAdmin
+            ? {
+                adminId: session.userId,
+                adminReviewedAt: new Date(),
+              }
+            : {}),
+        },
+        include: {
+          submittedBy: { select: { name: true, email: true, role: true } },
+          expenseCategory: { select: { name: true, color: true } },
+        },
+      });
 
-    if (isAdmin) {
-      try {
-        await prisma.expense.create({
-          data: {
-            agencyId: session.agencyId,
-            addedById: session.userId,
-            description: data.note?.trim() ? `[${data.categoryLabel}] ${data.note.trim()}` : data.categoryLabel.trim(),
-            amount: data.amount,
-            category: data.categoryLabel.trim(),
-            categoryId: data.categoryId || null,
-            date: expenseDate,
-          },
-        });
-      } catch (err) {
-        console.error("Failed to sync admin expense into main ledger:", err);
-      }
-    }
+      const ledgerExpense = isAdmin
+        ? await tx.expense.create({
+            data: {
+              agencyId: session.agencyId!,
+              addedById: session.userId,
+              description: data.note?.trim()
+                ? `[${data.categoryLabel}] ${data.note.trim()}`
+                : data.categoryLabel.trim(),
+              amount: data.amount,
+              category: data.categoryLabel.trim(),
+              categoryId: data.categoryId || null,
+              date: expenseDate,
+            },
+            include: { addedBy: { select: { name: true } } },
+          })
+        : null;
+
+      return { expense, ledgerExpense };
+    });
 
     revalidatePath("/staff/expenses");
     revalidatePath("/delivery-boy/expenses");
     revalidatePath("/godown-keeper/expenses");
+    revalidatePath("/cashier/expenses");
     revalidatePath("/manager/expenses");
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/expense-categories");
@@ -182,7 +189,7 @@ export async function submitEmployeeExpense(data: {
       });
     }
 
-    return { expense };
+    return { expense, ledgerExpense };
   } catch (err: any) {
     console.error("submitEmployeeExpense error:", err);
     return { error: "Failed to submit expense request" };
@@ -436,9 +443,14 @@ export async function deleteEmployeeExpense(id: string) {
   });
   if (deleted.count !== 1) return { error: "Cannot delete an expense that has already been reviewed" };
 
+  if (target.receiptPublicId?.startsWith("gdrive:") && isDriveConfigured()) {
+    await deleteFromAdminDrive(target.receiptPublicId.slice("gdrive:".length)).catch(() => {});
+  }
+
   revalidatePath("/staff/expenses");
   revalidatePath("/delivery-boy/expenses");
   revalidatePath("/godown-keeper/expenses");
+  revalidatePath("/cashier/expenses");
   revalidatePath("/manager/expenses");
   revalidatePath("/admin/approvals");
 

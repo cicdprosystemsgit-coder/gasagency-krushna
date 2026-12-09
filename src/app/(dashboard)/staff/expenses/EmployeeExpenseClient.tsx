@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
@@ -21,7 +22,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { submitEmployeeExpense, deleteEmployeeExpense } from "@/app/actions/expenses";
-import { getPhotoDisplayUrl, getPhotoFullResUrl } from "@/lib/photo-utils";
+import { isGoogleDriveUrl } from "@/lib/photo-utils";
 import { PhotoPreviewModal } from "@/components/ui/PhotoPreviewModal";
 
 interface UserProfile {
@@ -65,6 +66,7 @@ export default function EmployeeExpenseClient({
   initialExpenses,
 }: EmployeeExpenseClientProps) {
   const confirm = useConfirm();
+  const router = useRouter();
   // Live Date Time State
   const [currentDateTime, setCurrentDateTime] = useState<string>("");
   const [editableDateTime, setEditableDateTime] = useState<string>("");
@@ -121,16 +123,28 @@ export default function EmployeeExpenseClient({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      e.target.value = "";
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       toast.error("File size exceeds 10MB");
+      e.target.value = "";
+      return;
+    }
+
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isImage = file.type.startsWith("image/");
+    if (!isPdf && !isImage) {
+      toast.error("Please select an image (JPG, PNG, WEBP) or PDF file.");
+      e.target.value = "";
       return;
     }
 
     setReceiptFile(file);
 
-    if (file.type.startsWith("image/")) {
+    if (isImage) {
       const reader = new FileReader();
       reader.onloadend = () => {
         setReceiptPreview(reader.result as string);
@@ -139,6 +153,8 @@ export default function EmployeeExpenseClient({
     } else {
       setReceiptPreview(null);
     }
+
+    e.target.value = "";
   };
 
   const clearReceipt = () => {
@@ -146,13 +162,27 @@ export default function EmployeeExpenseClient({
     setReceiptPreview(null);
   };
 
+  const FALLBACK_CATEGORIES = [
+    "Fuel / Petrol",
+    "Vehicle Maintenance",
+    "Office Supplies",
+    "Refreshments / Food",
+    "Travel / Auto Fare",
+  ];
+  const existingCatNames = new Set(categories.map((c) => c.name.trim().toLowerCase()));
+  const fallbackOptions = FALLBACK_CATEGORIES.filter(
+    (name) => !existingCatNames.has(name.toLowerCase())
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const finalCategory =
-      selectedCategoryId === "CUSTOM"
-        ? customCategory.trim()
-        : categories.find((c) => c.id === selectedCategoryId)?.name || customCategory.trim();
+    const matchedCategory = categories.find((c) => c.id === selectedCategoryId);
+    const finalCategory = matchedCategory
+      ? matchedCategory.name
+      : selectedCategoryId === "CUSTOM"
+      ? customCategory.trim()
+      : selectedCategoryId.trim();
 
     if (!finalCategory) {
       toast.error("Please select or enter an expense category.");
@@ -160,8 +190,14 @@ export default function EmployeeExpenseClient({
     }
 
     const numericAmount = parseFloat(amount);
-    if (!numericAmount || numericAmount <= 0) {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       toast.error("Please enter a valid expense amount.");
+      return;
+    }
+
+    const parsedDate = new Date(editableDateTime);
+    if (Number.isNaN(parsedDate.getTime())) {
+      toast.error("Please enter a valid expense date and time.");
       return;
     }
 
@@ -169,7 +205,7 @@ export default function EmployeeExpenseClient({
     let uploadedUrl: string | undefined = undefined;
     let uploadedPublicId: string | undefined = undefined;
 
-    // Handle receipt file upload to Cloudinary if file provided
+    // Upload receipt (images → Cloudinary, PDFs → Google Drive)
     if (receiptFile) {
       setIsUploading(true);
       try {
@@ -189,10 +225,10 @@ export default function EmployeeExpenseClient({
 
         uploadedUrl = uploadData.url;
         uploadedPublicId = uploadData.publicId;
-      } catch (err: any) {
+      } catch (err: unknown) {
         setIsUploading(false);
         setIsSubmitting(false);
-        toast.error(err.message || "Failed to upload receipt photo to Cloudinary");
+        toast.error(err instanceof Error ? err.message : "Failed to upload receipt file");
         return;
       }
       setIsUploading(false);
@@ -200,8 +236,8 @@ export default function EmployeeExpenseClient({
 
     // Submit expense server action
     const res = await submitEmployeeExpense({
-      expenseDate: editableDateTime,
-      categoryId: selectedCategoryId !== "CUSTOM" ? selectedCategoryId : undefined,
+      expenseDate: parsedDate.toISOString(),
+      categoryId: matchedCategory ? matchedCategory.id : undefined,
       categoryLabel: finalCategory,
       amount: numericAmount,
       receiptUrl: uploadedUrl,
@@ -215,7 +251,7 @@ export default function EmployeeExpenseClient({
       toast.error(res.error);
     } else if (res.expense) {
       toast.success("Expense request submitted successfully!");
-      setExpenses([res.expense as any, ...expenses]);
+      setExpenses((prev) => [res.expense as EmployeeExpenseItem, ...prev]);
 
       // Reset form
       setAmount("");
@@ -223,6 +259,7 @@ export default function EmployeeExpenseClient({
       setSelectedCategoryId("");
       setCustomCategory("");
       clearReceipt();
+      router.refresh();
     }
   };
 
@@ -362,7 +399,10 @@ export default function EmployeeExpenseClient({
                 </label>
                 <select
                   value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedCategoryId(e.target.value);
+                    if (e.target.value !== "CUSTOM") setCustomCategory("");
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl border bg-background text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2"
                   required
                 >
@@ -372,11 +412,11 @@ export default function EmployeeExpenseClient({
                       {cat.name}
                     </option>
                   ))}
-                  <option value="Fuel / Petrol">Fuel / Petrol</option>
-                  <option value="Vehicle Maintenance">Vehicle Maintenance</option>
-                  <option value="Office Supplies">Office Supplies</option>
-                  <option value="Refreshments / Food">Refreshments / Food</option>
-                  <option value="Travel / Auto Fare">Travel / Auto Fare</option>
+                  {fallbackOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                   <option value="CUSTOM">+ Other Custom Category</option>
                 </select>
 
@@ -404,7 +444,7 @@ export default function EmployeeExpenseClient({
                   <input
                     type="number"
                     step="0.01"
-                    min="1"
+                    min="0.01"
                     placeholder="0.00"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
@@ -414,32 +454,40 @@ export default function EmployeeExpenseClient({
                 </div>
               </div>
 
-              {/* Receipt Image Upload (Cloudinary) */}
+              {/* Receipt Upload (Images → Cloudinary, PDF → Google Drive) */}
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  Receipt Photo (Cloudinary Integrated)
+                  Receipt Photo / PDF (Optional)
                 </label>
 
-                {receiptPreview ? (
-                  <div className="relative rounded-xl overflow-hidden border p-2 bg-muted/30 flex items-center justify-between">
+                {receiptFile ? (
+                  <div className="relative rounded-xl overflow-hidden border p-2 bg-muted/30 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 overflow-hidden">
-                      {/* eslint-disable-next-next/image-element */}
-                      <img
-                        src={receiptPreview}
-                        alt="Receipt preview"
-                        className="w-14 h-14 object-cover rounded-lg border shadow-sm"
-                      />
+                      {receiptPreview ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={receiptPreview}
+                          alt="Receipt preview"
+                          className="w-14 h-14 object-cover rounded-lg border shadow-sm flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-lg border bg-rose-500/10 border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-500">
+                          <FileText className="w-6 h-6" />
+                        </div>
+                      )}
                       <div className="truncate text-xs">
-                        <p className="font-semibold truncate">{receiptFile?.name}</p>
+                        <p className="font-semibold truncate">{receiptFile.name}</p>
                         <p className="text-muted-foreground">
-                          {receiptFile ? (receiptFile.size / 1024).toFixed(1) : 0} KB
+                          {(receiptFile.size / 1024).toFixed(1)} KB
+                          {!receiptPreview && " · PDF (saves to Google Drive)"}
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={clearReceipt}
-                      className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition"
+                      className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition flex-shrink-0"
+                      title="Remove receipt"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -448,14 +496,14 @@ export default function EmployeeExpenseClient({
                   <label className="border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center cursor-pointer hover:bg-muted/50 transition text-center group">
                     <UploadCloud className="w-8 h-8 text-muted-foreground group-hover:text-blue-500 group-hover:scale-110 transition mb-2" />
                     <span className="text-xs font-medium text-foreground">
-                      Click to upload receipt photo
+                      Click to upload receipt photo or PDF
                     </span>
                     <span className="text-[11px] text-muted-foreground mt-0.5">
-                      JPG, PNG, WEBP up to 10MB
+                      JPG, PNG, WEBP, PDF up to 10MB (PDF saved to Google Drive)
                     </span>
                     <input
                       type="file"
-                      accept="image/*,application/pdf"
+                      accept="image/*,application/pdf,.pdf"
                       onChange={handleFileChange}
                       className="hidden"
                     />
@@ -608,7 +656,10 @@ export default function EmployeeExpenseClient({
                           onClick={() => setSelectedReceiptUrl(exp.receiptUrl!)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted text-xs font-semibold hover:bg-muted/80 transition"
                         >
-                          <Eye className="w-3.5 h-3.5 text-blue-500" /> View Uploaded Receipt Photo
+                          <Eye className="w-3.5 h-3.5 text-blue-500" />
+                          {isGoogleDriveUrl(exp.receiptUrl) || exp.receiptUrl.toLowerCase().includes(".pdf")
+                            ? "View Uploaded PDF Receipt"
+                            : "View Uploaded Receipt Photo"}
                         </button>
                       </div>
                     )}

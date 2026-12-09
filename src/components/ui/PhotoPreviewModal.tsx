@@ -16,7 +16,7 @@ import {
   Eye,
   Maximize2,
 } from "lucide-react";
-import { getPhotoDisplayUrl, getPhotoFullResUrl } from "@/lib/photo-utils";
+import { getPhotoDisplayUrl, getPhotoFullResUrl, isGoogleDriveUrl } from "@/lib/photo-utils";
 
 interface PhotoPreviewModalProps {
   url: string | null;
@@ -41,6 +41,11 @@ export function PhotoPreviewModal({
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [driveMedia, setDriveMedia] = useState<{
+    sourceUrl: string;
+    blobUrl: string;
+    isPdf: boolean;
+  } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -48,15 +53,47 @@ export function PhotoPreviewModal({
     setMounted(true);
   }, []);
 
-  // Reset viewport state when URL changes
+  // Reset viewport state when URL changes, and fetch Drive receipts once to detect PDF vs image
   useEffect(() => {
-    if (url) {
-      setZoom(1);
-      setRotation(0);
-      setPan({ x: 0, y: 0 });
-      setLoading(true);
-      setError(false);
+    if (!url) return;
+    setZoom(1);
+    setRotation(0);
+    setPan({ x: 0, y: 0 });
+    setLoading(true);
+    setError(false);
+
+    if (!isGoogleDriveUrl(url)) {
+      return;
     }
+
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    const proxyUrl = getPhotoDisplayUrl(url);
+    const looksLikePdf = /\.pdf(\?|$)/i.test(url);
+
+    fetch(proxyUrl)
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to load receipt");
+        const blob = await res.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setDriveMedia({
+          sourceUrl: url,
+          blobUrl: createdUrl,
+          isPdf: blob.type === "application/pdf" || looksLikePdf,
+        });
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoading(false);
+        setError(true);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
   }, [url]);
 
   // Lock body scroll and prevent background page movement while modal is open
@@ -159,6 +196,11 @@ export function PhotoPreviewModal({
   const displayUrl = getPhotoDisplayUrl(url);
   const fullResUrl = getPhotoFullResUrl(url);
   const isS3Source = url.includes("amazonaws.com") || url.startsWith("agencies/");
+  const isDriveSource = isGoogleDriveUrl(url);
+  const activeDriveMedia = isDriveSource && driveMedia?.sourceUrl === url ? driveMedia : null;
+  const isPdf = activeDriveMedia ? activeDriveMedia.isPdf : /\.pdf(\?|$)/i.test(url);
+  const resolvedMediaUrl = isDriveSource ? activeDriveMedia?.blobUrl ?? null : displayUrl;
+  const downloadHref = `${displayUrl}${displayUrl.includes("?") ? "&" : "?"}download=1`;
 
   const modalContent = (
     <div
@@ -193,6 +235,11 @@ export function PhotoPreviewModal({
                   <ShieldCheck className="w-3 h-3" /> AWS S3 Secured
                 </span>
               )}
+              {isDriveSource && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                  <ShieldCheck className="w-3 h-3" /> Google Drive
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-400 truncate">
               {subtitle || "Inspect delivery proof at full resolution. Double-click or scroll to zoom."}
@@ -202,77 +249,81 @@ export function PhotoPreviewModal({
 
         {/* Action Toolbar */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-          {/* Zoom controls */}
-          <div className="flex items-center bg-slate-800/90 rounded-lg p-0.5 border border-slate-700">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={zoom <= 0.5}
-              title="Zoom Out (-)"
-              className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-700/60 disabled:opacity-40 transition-colors"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              title="Reset Zoom (0)"
-              className="px-2 py-1 text-xs font-mono text-slate-200 hover:text-white hover:bg-slate-700/60 rounded-md transition-colors"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={zoom >= 4}
-              title="Zoom In (+)"
-              className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-700/60 disabled:opacity-40 transition-colors"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-          </div>
+          {!isPdf && (
+            <>
+              {/* Zoom controls */}
+              <div className="flex items-center bg-slate-800/90 rounded-lg p-0.5 border border-slate-700">
+                <button
+                  type="button"
+                  onClick={handleZoomOut}
+                  disabled={zoom <= 0.5}
+                  title="Zoom Out (-)"
+                  className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-700/60 disabled:opacity-40 transition-colors"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title="Reset Zoom (0)"
+                  className="px-2 py-1 text-xs font-mono text-slate-200 hover:text-white hover:bg-slate-700/60 rounded-md transition-colors"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={handleZoomIn}
+                  disabled={zoom >= 4}
+                  title="Zoom In (+)"
+                  className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-700/60 disabled:opacity-40 transition-colors"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+              </div>
 
-          {/* Rotate */}
-          <button
-            type="button"
-            onClick={handleRotate}
-            title="Rotate 90° (R)"
-            className="p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
-          >
-            <RotateCw className="w-4 h-4" />
-          </button>
+              {/* Rotate */}
+              <button
+                type="button"
+                onClick={handleRotate}
+                title="Rotate 90° (R)"
+                className="p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
 
-          {/* Reset View Button */}
-          {(zoom !== 1 || rotation !== 0 || pan.x !== 0 || pan.y !== 0) && (
-            <button
-              type="button"
-              onClick={handleReset}
-              title="Reset View (0)"
-              className="hidden sm:inline-flex p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
+              {/* Reset View Button */}
+              {(zoom !== 1 || rotation !== 0 || pan.x !== 0 || pan.y !== 0) && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title="Reset View (0)"
+                  className="hidden sm:inline-flex p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              )}
+            </>
           )}
 
           {/* Direct Download */}
           <a
-            href={`${displayUrl}&download=1`}
-            download="delivery-proof.jpg"
-            title="Download Original Photo"
-            className="hidden sm:inline-flex p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
+            href={downloadHref}
+            download={isPdf ? "receipt.pdf" : "delivery-proof.jpg"}
+            title={isPdf ? "Download PDF" : "Download Original Photo"}
+            className="inline-flex p-2 rounded-lg bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition-colors"
           >
             <Download className="w-4 h-4" />
           </a>
 
-          {/* Open Pre-signed Full Res in new tab */}
+          {/* Open Full Res in new tab */}
           <a
             href={fullResUrl}
             target="_blank"
             rel="noreferrer"
-            title="Open full resolution pre-signed image in new tab"
+            title={isPdf ? "Open PDF in new tab" : "Open full resolution pre-signed image in new tab"}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-xs transition-colors"
           >
-            <span className="hidden sm:inline">Open Full Res</span>
+            <span className="hidden sm:inline">{isPdf ? "Open PDF" : "Open Full Res"}</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
 
@@ -355,10 +406,18 @@ export function PhotoPreviewModal({
           </div>
         )}
 
-        {/* Rendered Image — cleanly constrained to fit within canvas bounds at 100% zoom */}
-        {!error && (
+        {/* Rendered PDF or Image */}
+        {!error && resolvedMediaUrl && isPdf && (
+          <iframe
+            src={resolvedMediaUrl}
+            title={title}
+            onLoad={() => setLoading(false)}
+            className="w-full h-full max-w-4xl rounded-lg border border-slate-800 bg-white shadow-2xl"
+          />
+        )}
+        {!error && resolvedMediaUrl && !isPdf && (
           <img
-            src={displayUrl}
+            src={resolvedMediaUrl}
             alt={title}
             onLoad={() => setLoading(false)}
             onError={() => {

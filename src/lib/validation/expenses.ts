@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { businessDate, money, optionalId, optionalText, positiveMoney, text } from "./common";
 
-/** Receipts are uploaded through /api/upload-receipt → Cloudinary HTTPS URLs only. */
+/** Receipts are uploaded through /api/upload-receipt → Cloudinary or Google Drive HTTPS URLs only. */
 const receiptUrl = z.preprocess(
   (v) => (v === "" || v == null ? null : v),
   z
@@ -13,7 +13,13 @@ const receiptUrl = z.preprocess(
     .refine((u) => {
       try {
         const url = new URL(u);
-        return url.protocol === "https:" && (url.hostname === "res.cloudinary.com" || url.hostname.endsWith(".cloudinary.com"));
+        if (url.protocol !== "https:") return false;
+        return (
+          url.hostname === "res.cloudinary.com" ||
+          url.hostname.endsWith(".cloudinary.com") ||
+          url.hostname === "drive.google.com" ||
+          url.hostname === "docs.google.com"
+        );
       } catch {
         return false;
       }

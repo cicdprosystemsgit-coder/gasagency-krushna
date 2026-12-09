@@ -14,7 +14,8 @@ import {
   decryptUserPii,
   encryptField,
 } from "../src/lib/encryption";
-import { safeRedirectPath } from "../src/lib/redirect-utils";
+import { buildRedirectUrl, getRequestOrigin, safeRedirectPath } from "../src/lib/redirect-utils";
+import { getPhotoDisplayUrl, getPhotoFullResUrl, isGoogleDriveUrl } from "../src/lib/photo-utils";
 import {
   PRESIGNED_PHOTO_TTL_SECONDS,
   sanitizePhotoContentType,
@@ -432,6 +433,99 @@ describe("ISO 27001 & Enterprise DB security controls", () => {
     const merged = fs.readFileSync("prisma/migrations/20261206140000_merge_posture_checks/migration.sql", "utf8");
     for (const id of ["DB-18", "DB-19", "DB-20", "DB-21", "DB-22", "DB-23"]) assert.match(merged, new RegExp(`'${id}'`));
     assert.match(merged, /verificationCodeHash/);
+  });
+});
+
+describe("Public origin redirect resolution behind reverse proxy", () => {
+  it("uses public Host and X-Forwarded-Proto instead of internal localhost:3000 request.url", () => {
+    const headers = new Headers({
+      host: "gasagency.cicdprosystems.com",
+      "x-forwarded-proto": "https",
+    });
+    const origin = getRequestOrigin(headers, "http://localhost:3000/admin", {
+      envUrl: "https://gasagency.cicdprosystems.com",
+      nodeEnv: "production",
+    });
+    assert.equal(origin, "https://gasagency.cicdprosystems.com");
+
+    const redirectUrl = buildRedirectUrl("/session-expired?reason=inactivity", {
+      headers,
+      url: "http://localhost:3000/admin",
+    });
+    assert.equal(
+      redirectUrl.toString(),
+      "https://gasagency.cicdprosystems.com/session-expired?reason=inactivity"
+    );
+  });
+
+  it("ignores spoofed X-Forwarded-Host and falls back to NEXTAUTH_URL when Host is internal in prod", () => {
+    const headers = new Headers({
+      host: "localhost:3000",
+      "x-forwarded-host": "evil.example.com",
+      "x-forwarded-proto": "http",
+    });
+    const origin = getRequestOrigin(headers, "http://localhost:3000/admin", {
+      envUrl: "https://gasagency.cicdprosystems.com",
+      nodeEnv: "production",
+    });
+    assert.equal(origin, "https://gasagency.cicdprosystems.com");
+  });
+
+  it("rejects malformed Host headers and preserves localhost:3000 in local dev", () => {
+    const badHeaders = new Headers({
+      host: "evil.com@good.com",
+      "x-forwarded-proto": "https",
+    });
+    assert.equal(
+      getRequestOrigin(badHeaders, "http://localhost:3000/login", {
+        envUrl: "https://gasagency.cicdprosystems.com",
+        nodeEnv: "production",
+      }),
+      "https://gasagency.cicdprosystems.com"
+    );
+
+    const devHeaders = new Headers({ host: "localhost:3000" });
+    assert.equal(
+      getRequestOrigin(devHeaders, "http://localhost:3000/login", {
+        envUrl: "http://localhost:3000",
+        nodeEnv: "development",
+      }),
+      "http://localhost:3000"
+    );
+  });
+
+  it("never passes raw request.url/req.url directly to NextResponse.redirect in proxy or silent-refresh", async () => {
+    const fs = await import("node:fs");
+    const proxySrc = fs.readFileSync("src/proxy.ts", "utf8");
+    const silentSrc = fs.readFileSync("src/app/api/auth/silent-refresh/route.ts", "utf8");
+    assert.equal(/new URL\([^)]*,\s*request\.url\)/.test(proxySrc), false);
+    assert.equal(/new URL\([^)]*,\s*req\.url\)/.test(silentSrc), false);
+  });
+});
+
+describe("Expense PDF receipt Google Drive storage and viewer guards", () => {
+  it("routes Google Drive receipt URLs through /api/expense-receipts/view", () => {
+    const driveUrl = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view";
+    assert.equal(isGoogleDriveUrl(driveUrl), true);
+    assert.equal(
+      getPhotoDisplayUrl(driveUrl),
+      `/api/expense-receipts/view?url=${encodeURIComponent(driveUrl)}`
+    );
+    assert.equal(
+      getPhotoFullResUrl(driveUrl),
+      `/api/expense-receipts/view?url=${encodeURIComponent(driveUrl)}`
+    );
+  });
+
+  it("saves PDF receipts to Google Drive and enforces agency/submitter isolation on view", async () => {
+    const fs = await import("node:fs");
+    const uploadSrc = fs.readFileSync("src/app/api/upload-receipt/route.ts", "utf8");
+    const viewSrc = fs.readFileSync("src/app/api/expense-receipts/view/route.ts", "utf8");
+    assert.match(uploadSrc, /checked\.mime === "application\/pdf"/);
+    assert.match(uploadSrc, /uploadExpenseReceiptToDrive/);
+    assert.match(viewSrc, /withRouteAuth/);
+    assert.match(viewSrc, /employeeExpense\.findFirst/);
+    assert.match(viewSrc, /submittedById:\s*ctx\.userId/);
   });
 });
 

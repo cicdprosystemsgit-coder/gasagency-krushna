@@ -4,14 +4,12 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/Modal";
 import {
-  Receipt,
   PlusCircle,
   Clock,
   UploadCloud,
   Trash2,
   Hourglass,
-  IndianRupee,
-  Sparkles,
+  FileText,
 } from "lucide-react";
 import { submitEmployeeExpense } from "@/app/actions/expenses";
 
@@ -32,7 +30,7 @@ interface AddExpenseModalProps {
   onClose: () => void;
   user: UserProfile;
   categories?: CategoryOption[];
-  onSuccess?: (newExpense: any) => void;
+  onSuccess?: (newExpense: any, ledgerExpense?: any) => void;
 }
 
 export function AddExpenseModal({
@@ -95,16 +93,28 @@ export function AddExpenseModal({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      e.target.value = "";
+      return;
+    }
 
     if (file.size > 10 * 1024 * 1024) {
       toast.error("File size exceeds 10MB");
+      e.target.value = "";
+      return;
+    }
+
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isImage = file.type.startsWith("image/");
+    if (!isPdf && !isImage) {
+      toast.error("Please select an image (JPG, PNG, WEBP) or PDF file.");
+      e.target.value = "";
       return;
     }
 
     setReceiptFile(file);
 
-    if (file.type.startsWith("image/")) {
+    if (isImage) {
       const reader = new FileReader();
       reader.onloadend = () => {
         setReceiptPreview(reader.result as string);
@@ -113,6 +123,8 @@ export function AddExpenseModal({
     } else {
       setReceiptPreview(null);
     }
+
+    e.target.value = "";
   };
 
   const clearReceipt = () => {
@@ -137,8 +149,14 @@ export function AddExpenseModal({
     }
 
     const numericAmount = parseFloat(amount);
-    if (!numericAmount || numericAmount <= 0) {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       toast.error("Please enter a valid expense amount.");
+      return;
+    }
+
+    const parsedDate = new Date(editableDateTime);
+    if (Number.isNaN(parsedDate.getTime())) {
+      toast.error("Please enter a valid expense date and time.");
       return;
     }
 
@@ -146,7 +164,7 @@ export function AddExpenseModal({
     let uploadedUrl: string | undefined = undefined;
     let uploadedPublicId: string | undefined = undefined;
 
-    // Handle receipt file upload to Cloudinary if file provided
+    // Upload receipt (images → Cloudinary, PDFs → Google Drive)
     if (receiptFile) {
       setIsUploading(true);
       try {
@@ -166,10 +184,10 @@ export function AddExpenseModal({
 
         uploadedUrl = uploadData.url;
         uploadedPublicId = uploadData.publicId;
-      } catch (err: any) {
+      } catch (err: unknown) {
         setIsUploading(false);
         setIsSubmitting(false);
-        toast.error(err.message || "Failed to upload receipt photo to Cloudinary");
+        toast.error(err instanceof Error ? err.message : "Failed to upload receipt file");
         return;
       }
       setIsUploading(false);
@@ -177,7 +195,7 @@ export function AddExpenseModal({
 
     // Submit expense server action
     const res = await submitEmployeeExpense({
-      expenseDate: editableDateTime,
+      expenseDate: parsedDate.toISOString(),
       categoryId: matchedCategory ? matchedCategory.id : undefined,
       categoryLabel: finalCategoryName,
       amount: numericAmount,
@@ -191,8 +209,8 @@ export function AddExpenseModal({
     if (res.error) {
       toast.error(res.error);
     } else if (res.expense) {
-      toast.success("Expense request submitted successfully!");
-      if (onSuccess) onSuccess(res.expense);
+      toast.success("Expense entry submitted successfully!");
+      if (onSuccess) onSuccess(res.expense, res.ledgerExpense ?? undefined);
 
       // Reset form & close
       setAmount("");
@@ -256,8 +274,11 @@ export function AddExpenseModal({
           </label>
           <select
             value={selectedCategoryId}
-            onChange={(e) => setSelectedCategoryId(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2"
+            onChange={(e) => {
+              setSelectedCategoryId(e.target.value);
+              if (e.target.value !== "CUSTOM") setCustomCategory("");
+            }}
+            className="w-full px-3 py-2 rounded-xl border bg-background text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2"
             required
           >
             <option value="">-- Select Category --</option>
@@ -304,7 +325,7 @@ export function AddExpenseModal({
             <input
               type="number"
               step="0.01"
-              min="1"
+              min="0.01"
               placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
@@ -314,48 +335,56 @@ export function AddExpenseModal({
           </div>
         </div>
 
-        {/* Receipt Upload (Cloudinary) */}
+        {/* Receipt Upload (Images → Cloudinary, PDF → Google Drive) */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-            Receipt Photo (Cloudinary)
+            Receipt Photo / PDF (Optional)
           </label>
 
-          {receiptPreview ? (
-            <div className="relative rounded-xl overflow-hidden border p-2 bg-slate-50 flex items-center justify-between">
+          {receiptFile ? (
+            <div className="relative rounded-xl overflow-hidden border p-2 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 overflow-hidden">
-                {/* eslint-disable-next-next/image-element */}
-                <img
-                  src={receiptPreview}
-                  alt="Receipt preview"
-                  className="w-12 h-12 object-cover rounded-lg border shadow-sm"
-                />
+                {receiptPreview ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={receiptPreview}
+                    alt="Receipt preview"
+                    className="w-12 h-12 object-cover rounded-lg border shadow-sm flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-lg border bg-rose-500/10 border-rose-500/30 flex items-center justify-center flex-shrink-0 text-rose-500">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                )}
                 <div className="truncate text-xs">
-                  <p className="font-semibold truncate">{receiptFile?.name}</p>
+                  <p className="font-semibold truncate">{receiptFile.name}</p>
                   <p className="text-slate-400">
-                    {receiptFile ? (receiptFile.size / 1024).toFixed(1) : 0} KB
+                    {(receiptFile.size / 1024).toFixed(1)} KB
+                    {!receiptPreview && " · PDF (saves to Google Drive)"}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={clearReceipt}
-                className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition"
+                className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition flex-shrink-0"
+                title="Remove receipt"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            <label className="border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition text-center group">
+            <label className="border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition text-center group">
               <UploadCloud className="w-6 h-6 text-slate-400 group-hover:text-blue-500 group-hover:scale-110 transition mb-1" />
-              <span className="text-xs font-medium text-slate-700">
-                Click to upload receipt photo
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                Click to upload receipt photo or PDF
               </span>
               <span className="text-[10px] text-slate-400 mt-0.5">
-                JPG, PNG up to 10MB
+                JPG, PNG, WEBP or PDF up to 10MB (PDF saved to Google Drive)
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf,.pdf"
                 onChange={handleFileChange}
                 className="hidden"
               />

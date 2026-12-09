@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -69,6 +70,7 @@ export function ExpensesClient({
     }
   }, [noTabsPermitted, effectiveTab, activeTab]);
   const [expenses, setExpenses] = useState(initialExpenses);
+  const router = useRouter();
   const [assets, setAssets] = useState(initialAssets);
   const [expenseModal, setExpenseModal] = useState(false);
   const [assetModal, setAssetModal] = useState(false);
@@ -82,8 +84,8 @@ export function ExpensesClient({
   const filteredExpenses = expenses.filter((e) => {
     const eDate = new Date(e.date);
     eDate.setHours(0, 0, 0, 0);
-    if (dateFrom && eDate < new Date(dateFrom)) return false;
-    if (dateTo && eDate > new Date(dateTo)) return false;
+    if (dateFrom && eDate < new Date(`${dateFrom}T00:00:00`)) return false;
+    if (dateTo && eDate > new Date(`${dateTo}T00:00:00`)) return false;
     return true;
   });
 
@@ -394,18 +396,26 @@ export function ExpensesClient({
         onClose={() => setExpenseModal(false)}
         user={user || { name: "Admin User", role: "ADMIN" }}
         categories={categories}
-        onSuccess={(newExp) => {
-          setExpenses((prev) => [
-            {
-              id: newExp.id,
-              date: newExp.expenseDate,
-              description: `[${newExp.categoryLabel}] ${newExp.note || "No note"}`,
-              amount: newExp.amount,
-              category: newExp.categoryLabel,
-              addedBy: { name: user?.name || "Admin User" },
-            },
-            ...prev,
-          ]);
+        onSuccess={(newExp, ledgerExp) => {
+          const entry = ledgerExp
+            ? {
+                id: ledgerExp.id,
+                date: ledgerExp.date,
+                description: ledgerExp.description,
+                amount: ledgerExp.amount,
+                category: ledgerExp.category,
+                addedBy: ledgerExp.addedBy ?? { name: user?.name || "Admin User" },
+              }
+            : {
+                id: newExp.id,
+                date: newExp.expenseDate,
+                description: newExp.note ? `[${newExp.categoryLabel}] ${newExp.note}` : newExp.categoryLabel,
+                amount: newExp.amount,
+                category: newExp.categoryLabel,
+                addedBy: { name: user?.name || "Admin User" },
+              };
+          setExpenses((prev) => [entry, ...prev]);
+          router.refresh();
         }}
       />
 

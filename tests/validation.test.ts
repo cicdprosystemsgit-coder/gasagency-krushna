@@ -128,6 +128,7 @@ const claim = { expenseDate: today, categoryLabel: "Fuel", amount: 250 };
 run("EmployeeExpense", EmployeeExpenseSchema, [
   ["valid", claim, true],
   ["cloudinary receipt", { ...claim, receiptUrl: "https://res.cloudinary.com/x/image/upload/a.jpg" }, true],
+  ["google drive receipt", { ...claim, receiptUrl: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view" }, true],
   ["javascript: receipt", { ...claim, receiptUrl: "javascript:alert(1)" }, false],
   ["foreign host receipt", { ...claim, receiptUrl: "https://evil.example/a.jpg" }, false],
   ["negative amount", { ...claim, amount: -1 }, false],
