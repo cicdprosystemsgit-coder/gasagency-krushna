@@ -261,8 +261,8 @@ export function NotificationBell() {
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
               className="fixed inset-0 sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[400px] z-[60] flex flex-col bg-white dark:bg-zinc-900 sm:border-l border-zinc-200 dark:border-zinc-800 shadow-2xl"
               style={{
-                paddingTop: "env(safe-area-inset-top, 0px)",
-                paddingBottom: "env(safe-area-inset-bottom, 0px)",
+                paddingTop: "var(--safe-area-top, 0px)",
+                paddingBottom: "var(--safe-area-bottom, 0px)",
               }}
             >
               {/* Header */}

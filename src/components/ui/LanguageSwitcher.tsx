@@ -82,13 +82,13 @@ function GlobeIcon({ className }: { className?: string }) {
 // All Indian languages supported via Google Translate
 const GOOGLE_TRANSLATE_LANGUAGES = [
   { code: "gu", nativeLabel: "ગુજરાતી", label: "Gujarati" },
-  { code: "bn", nativeLabel: "বাংলা",   label: "Bengali"  },
-  { code: "ta", nativeLabel: "தமிழ்",   label: "Tamil"    },
-  { code: "te", nativeLabel: "తెలుగు",  label: "Telugu"   },
-  { code: "kn", nativeLabel: "ಕನ್ನಡ",   label: "Kannada"  },
-  { code: "ml", nativeLabel: "മലയാളം",  label: "Malayalam"},
-  { code: "pa", nativeLabel: "ਪੰਜਾਬੀ",  label: "Punjabi"  },
-  { code: "ur", nativeLabel: "اردو",    label: "Urdu"     },
+  { code: "bn", nativeLabel: "বাংলা", label: "Bengali" },
+  { code: "ta", nativeLabel: "தமிழ்", label: "Tamil" },
+  { code: "te", nativeLabel: "తెలుగు", label: "Telugu" },
+  { code: "kn", nativeLabel: "ಕನ್ನಡ", label: "Kannada" },
+  { code: "ml", nativeLabel: "മലയാളം", label: "Malayalam" },
+  { code: "pa", nativeLabel: "ਪੰਜਾਬੀ", label: "Punjabi" },
+  { code: "ur", nativeLabel: "اردو", label: "Urdu" },
 ];
 
 /**
@@ -99,36 +99,43 @@ function readActiveGoogleLang(): string {
   if (typeof document === "undefined") return "";
   const match = document.cookie.match(/(^|;)\s*googtrans\s*=\s*([^;]+)/);
   if (!match) return "";
-  const parts = match[2].split("/");
+  const raw = decodeURIComponent(match[2]);
+  const parts = raw.split("/");
   const lang = parts[parts.length - 1];
   return lang && lang !== "en" ? lang : "";
+}
+
+function clearGoogleTranslateCookies() {
+  if (typeof document === "undefined") return;
+  document.cookie = "googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+  document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=${window.location.hostname}`;
+}
+
+function setClientGoogleTranslateCookies(langCode: string) {
+  if (typeof document === "undefined") return;
+  document.cookie = `googtrans=/en/${langCode}; path=/; max-age=31536000; SameSite=Lax`;
+  if (window.location.hostname !== "localhost" && !/^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)) {
+    document.cookie = `googtrans=/en/${langCode}; path=/; domain=${window.location.hostname}; max-age=31536000; SameSite=Lax`;
+  }
+}
+
+function setClientNextLocaleCookie(code: LocaleCode) {
+  if (typeof document === "undefined") return;
+  document.cookie = `NEXT_LOCALE=${code}; path=/; max-age=31536000; SameSite=Lax`;
 }
 
 /**
  * Programmatically switch Google Translate's active language.
  * Works by manipulating the hidden <select> that the widget creates.
  */
-function applyGoogleTranslate(langCode: string) {
-  const doApply = () => {
-    const selectEl = document.querySelector("select.goog-te-combo") as HTMLSelectElement | null;
-    if (selectEl && langCode) {
-      selectEl.value = langCode;
-      selectEl.dispatchEvent(new Event("change"));
-    }
-  };
-
-  // If widget is already loaded, apply immediately, else retry
-  const TranslateEl = getGoogleTranslateElement();
-  if (TranslateEl) {
-    doApply();
-  } else {
-    let attempts = 0;
-    const interval = setInterval(() => {
-      const sel = document.querySelector("select.goog-te-combo");
-      if (sel) { doApply(); clearInterval(interval); }
-      if (++attempts > 20) clearInterval(interval);
-    }, 250);
+function applyGoogleTranslate(langCode: string): boolean {
+  const selectEl = document.querySelector("select.goog-te-combo") as HTMLSelectElement | null;
+  if (selectEl && langCode) {
+    selectEl.value = langCode;
+    selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
   }
+  return false;
 }
 
 export function LanguageSwitcher() {
@@ -137,14 +144,12 @@ export function LanguageSwitcher() {
   const [isPending, startTransition] = useTransition();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Define the Google Translate callback BEFORE the script loads,
-  // then auto-restore any previously saved Google language.
   useEffect(() => {
-    // 1. Define the callback Google's script will call
-    window.googleTranslateElementInit = () => {
+    const initWidget = () => {
       try {
         const TranslateEl = getGoogleTranslateElement();
-        if (TranslateEl) {
+        const mountEl = document.getElementById("google_translate_element");
+        if (TranslateEl && mountEl && !mountEl.hasChildNodes()) {
           new TranslateEl(
             { pageLanguage: "en", autoDisplay: false },
             "google_translate_element"
@@ -153,93 +158,121 @@ export function LanguageSwitcher() {
       } catch {
         // silently ignore if widget mounts more than once
       }
-      // 2. Auto-apply saved Google language after widget is ready
+
       const savedLang = readActiveGoogleLang();
       if (savedLang) {
         setActiveGoogleLang(savedLang);
-        setTimeout(() => applyGoogleTranslate(savedLang), 500);
+        setTimeout(() => {
+          applyGoogleTranslate(savedLang);
+        }, 500);
       }
     };
+
+    window.googleTranslateElementInit = initWidget;
+
+    // Sync cookie state right after hydration & handle already-loaded script across SPA routes
+    Promise.resolve().then(() => {
+      const saved = readActiveGoogleLang();
+      if (saved) setActiveGoogleLang(saved);
+      if (getGoogleTranslateElement()) {
+        initWidget();
+      }
+    });
   }, []);
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setIsOpen(false);
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   function handleNativeSelect(code: LocaleCode) {
     setIsOpen(false);
-    startTransition(async () => {
-      if (code === "en") {
-        // English: use next-intl only, clear Google Translate
-        await setLocaleCookie("en");
-        document.cookie = "googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-        document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=${window.location.hostname}`;
-        setActiveGoogleLang("");
-        window.location.href = window.location.href;
-      } else {
-        // Hindi / Marathi: set next-intl cookie AND trigger Google Translate
-        // Google Translate covers ALL pages & dynamic data that next-intl misses
-        await setLocaleCookie(code);
-        await setGoogleTranslateCookie(code);
-        document.cookie = `googtrans=/en/${code}; path=/;`;
-        document.cookie = `googtrans=/en/${code}; path=/; domain=${window.location.hostname}`;
-        setActiveGoogleLang(code);
-        // Apply immediately if widget is ready, otherwise reload
-        const selectEl = document.querySelector("select.goog-te-combo") as HTMLSelectElement | null;
-        if (selectEl) {
-          applyGoogleTranslate(code);
-        } else {
-          window.location.href = window.location.href;
+    setClientNextLocaleCookie(code);
+
+    if (code === "en") {
+      clearGoogleTranslateCookies();
+      setActiveGoogleLang("");
+      startTransition(async () => {
+        try {
+          await setLocaleCookie("en");
+        } finally {
+          window.location.reload();
         }
-      }
-    });
+      });
+    } else {
+      setClientGoogleTranslateCookies(code);
+      setActiveGoogleLang(code);
+      startTransition(async () => {
+        try {
+          await setLocaleCookie(code);
+          await setGoogleTranslateCookie(code);
+        } finally {
+          // Reload so next-intl renders Hindi/Marathi messages from cookies cleanly
+          window.location.reload();
+        }
+      });
+    }
   }
 
   function handleGoogleSelect(code: string) {
     setIsOpen(false);
+    setClientNextLocaleCookie("en");
+    setClientGoogleTranslateCookies(code);
+    setActiveGoogleLang(code);
+
     startTransition(async () => {
-      // 1. Persist in server-readable cookie
-      await setGoogleTranslateCookie(code);
-      // 2. Also set client-side for immediate pickup
-      document.cookie = `googtrans=/en/${code}; path=/;`;
-      document.cookie = `googtrans=/en/${code}; path=/; domain=${window.location.hostname}`;
-      setActiveGoogleLang(code);
-      // 3. Apply without full reload if widget is ready
-      applyGoogleTranslate(code);
+      try {
+        await setLocaleCookie("en");
+        await setGoogleTranslateCookie(code);
+      } finally {
+        if (currentLocale !== "en" || !applyGoogleTranslate(code)) {
+          window.location.reload();
+        }
+      }
     });
   }
 
   // ── Derived display state ─────────────────────────────────────────────────
 
   const currentLocale = useLocale();
-  const activeNativeInfo = SUPPORTED_LOCALES.find((l) => l.code === currentLocale) || SUPPORTED_LOCALES[0];
-  const activeGoogleInfo = GOOGLE_TRANSLATE_LANGUAGES.find((l) => l.code === activeGoogleLang);
+  const activeNativeInfo =
+    SUPPORTED_LOCALES.find((l) => l.code === currentLocale) || SUPPORTED_LOCALES[0];
+  const activeGoogleOnlyInfo = GOOGLE_TRANSLATE_LANGUAGES.find(
+    (l) => l.code === activeGoogleLang
+  );
 
-  // For hi/mr the display label comes from the SUPPORTED_LOCALES entry
-  // (Google Translate is running underneath, but the label shown is the native name)
-  const activeHiMrAsGoogle = activeGoogleLang === "hi" || activeGoogleLang === "mr"
-    ? SUPPORTED_LOCALES.find((l) => l.code === activeGoogleLang)
-    : undefined;
+  const effectiveLangCode = activeGoogleOnlyInfo
+    ? activeGoogleOnlyInfo.code
+    : currentLocale !== "en"
+      ? currentLocale
+      : activeGoogleLang === "hi" || activeGoogleLang === "mr"
+        ? activeGoogleLang
+        : "en";
 
-  const displayLabel = activeHiMrAsGoogle
-    ? activeHiMrAsGoogle.nativeLabel
-    : activeGoogleInfo
-      ? activeGoogleInfo.nativeLabel
-      : activeNativeInfo.nativeLabel;
+  const displayLabel = activeGoogleOnlyInfo
+    ? activeGoogleOnlyInfo.nativeLabel
+    : SUPPORTED_LOCALES.find((l) => l.code === effectiveLangCode)?.nativeLabel ??
+      activeNativeInfo.nativeLabel;
 
   return (
-    <div className="relative inline-block text-left" ref={containerRef}>
-      {/* Hidden Google Translate mount point */}
-      <div id="google_translate_element" style={{ display: "none" }} />
+    <div className="relative inline-block text-left z-50" ref={containerRef}>
+      {/* Hidden Google Translate mount point (kept visually hidden via globals.css, not display:none) */}
+      <div id="google_translate_element" aria-hidden="true" />
 
       {/* Google Translate API script — loads once per page, calls googleTranslateElementInit */}
       <Script
@@ -249,51 +282,70 @@ export function LanguageSwitcher() {
 
       {/* Trigger button */}
       <button
+        type="button"
         onClick={() => setIsOpen((o) => !o)}
         disabled={isPending}
-        className="flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[13px] font-medium transition-all duration-150 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 shadow-sm cursor-pointer select-none disabled:opacity-60"
+        className="flex items-center gap-1.5 h-9 px-3 rounded-full text-xs font-semibold transition-all duration-150 border border-slate-200/80 dark:border-slate-700 bg-white/95 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 shadow-xs cursor-pointer select-none disabled:opacity-60"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-label="Select language"
       >
-        <GlobeIcon className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-        <span className="hidden sm:inline" suppressHydrationWarning>{displayLabel}</span>
-        <ChevronDownIcon className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+        <GlobeIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+        <span className="truncate max-w-[84px] sm:max-w-none" suppressHydrationWarning>
+          {displayLabel}
+        </span>
+        <ChevronDownIcon
+          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
       </button>
 
       {/* Dropdown panel */}
       {isOpen && (
         <div
-          className="absolute right-0 top-full mt-1.5 w-[280px] max-w-[calc(100vw-1.5rem)] rounded-lg border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shadow-xl py-2.5 z-[9999] animate-fade-in"
-          style={{ boxShadow: "0 8px 32px -4px rgba(0,0,0,0.12), 0 2px 8px -2px rgba(0,0,0,0.06)" }}
+          role="listbox"
+          className="absolute right-0 top-full mt-2 w-[285px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xl shadow-slate-900/15 dark:shadow-black/60 py-2.5 z-[120]"
         >
-          {/* Section 1 — Native + Google hybrid (EN/HI/MR) */}
+          {/* Section 1 — Built-in Native Languages (EN/HI/MR) */}
           <div className="px-3 pb-2.5">
-            <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-1.5">
-              🔤 Indian Languages (All Pages)
+            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5 px-1">
+              Primary Languages
             </p>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {SUPPORTED_LOCALES.map((locale) => {
-                // English is active when no google lang is set and locale is 'en'
-                // Hindi/Marathi are active when they are the active google lang
-                const isActive = locale.code === "en"
-                  ? (currentLocale === "en" && !activeGoogleLang)
-                  : activeGoogleLang === locale.code;
+                const isActive = effectiveLangCode === locale.code;
                 return (
                   <button
                     key={locale.code}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
                     onClick={() => handleNativeSelect(locale.code as LocaleCode)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13px] transition-colors cursor-pointer text-left ${
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
                       isActive
-                        ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 font-semibold"
-                        : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                        ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold"
+                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70"
                     }`}
                   >
-                    <span className="flex items-center gap-2.5">
-                      <span className="text-base">{locale.flag}</span>
-                      <span>{locale.nativeLabel}</span>
-                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500">({locale.label})</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`inline-flex items-center justify-center w-6 h-5 rounded-md text-[10px] font-mono font-bold uppercase shrink-0 ${
+                          isActive
+                            ? "bg-blue-600 text-white"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        {locale.code}
+                      </span>
+                      <span className="truncate">{locale.nativeLabel}</span>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                        ({locale.label})
+                      </span>
                     </span>
-                    {isActive && <CheckIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
+                    {isActive && (
+                      <CheckIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    )}
                   </button>
                 );
               })}
@@ -301,28 +353,33 @@ export function LanguageSwitcher() {
           </div>
 
           {/* Divider */}
-          <div className="mx-3 mb-2.5 h-px bg-zinc-100 dark:bg-zinc-800" />
+          <div className="mx-3 mb-2.5 h-px bg-slate-100 dark:bg-slate-800" />
 
-          {/* Section 2 — Auto (Google Translate covers entire page including dynamic data) */}
+          {/* Section 2 — Additional Regional Languages via Google Translate */}
           <div className="px-3">
-            <p className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-1.5">
-              🌐 Auto-Translate (All Pages)
+            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5 px-1">
+              More Regional Languages
             </p>
             <div className="grid grid-cols-2 gap-1">
               {GOOGLE_TRANSLATE_LANGUAGES.map((locale) => {
-                const isActive = locale.code === activeGoogleLang;
+                const isActive = effectiveLangCode === locale.code;
                 return (
                   <button
                     key={locale.code}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
                     onClick={() => handleGoogleSelect(locale.code)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer text-left ${
+                    className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[12px] transition-colors cursor-pointer text-left ${
                       isActive
-                        ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 font-semibold"
-                        : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                        ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold"
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70"
                     }`}
                   >
                     <span className="truncate">{locale.nativeLabel}</span>
-                    {isActive && <CheckIcon className="w-3 h-3 text-blue-600 dark:text-blue-400 flex-shrink-0 ml-auto" />}
+                    {isActive && (
+                      <CheckIcon className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0 ml-auto" />
+                    )}
                   </button>
                 );
               })}
@@ -330,8 +387,8 @@ export function LanguageSwitcher() {
           </div>
 
           {/* Footer hint */}
-          <p className="mt-2.5 mx-3 text-[10px] text-zinc-400 dark:text-zinc-500 leading-snug border-t border-zinc-100 dark:border-zinc-800 pt-2">
-            Auto-translate covers all pages & dynamic data via Google Translate.
+          <p className="mt-2.5 mx-3 text-[10px] text-slate-400 dark:text-slate-500 leading-snug border-t border-slate-100 dark:border-slate-800 pt-2 px-1">
+            Regional translation uses Google Translate when online.
           </p>
         </div>
       )}

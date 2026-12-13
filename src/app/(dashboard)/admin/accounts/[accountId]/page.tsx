@@ -2,8 +2,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ArrowLeft, Landmark } from "lucide-react";
-import Link from "next/link";
+import { Landmark } from "lucide-react";
 import { AccountStatementClient } from "./AccountStatementClient";
 
 interface PageProps {
@@ -32,15 +31,6 @@ export default async function AccountDetailPage({ params }: PageProps) {
 
   return (
     <div>
-      <div className="mb-4">
-        <Link
-          href="/admin/accounts"
-          className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800 transition"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Accounts
-        </Link>
-      </div>
-
       <PageHeader
         title={`${account.name} - Ledger Statement`}
         subtitle={`Account Type: ${account.accountType} ${account.bankName ? `| ${account.bankName}` : ""} ${account.accountNo ? `| •••• ${account.accountNo.slice(-4)}` : ""}`}

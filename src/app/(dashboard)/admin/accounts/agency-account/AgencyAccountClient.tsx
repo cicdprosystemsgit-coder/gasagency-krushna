@@ -120,7 +120,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         </div>
         <h3 className="text-xl font-bold text-slate-800 mb-2">No Agency Account Configured</h3>
         <p className="text-slate-500 text-sm max-w-md mx-auto mb-6">
-          To track automated agency cash flows (salary payments, oil company transactions, and business expenses), you can flag one or more of your bank/personal accounts as an **Agency Account**.
+          To track automated agency cash flows (salary payments, oil company transactions, and business expenses), you can flag one or more of your bank/personal accounts as an <strong className="text-slate-700 font-semibold">Agency Account</strong>.
         </p>
         <Link
           href="/admin/accounts"

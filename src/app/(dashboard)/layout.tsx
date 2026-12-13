@@ -52,17 +52,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   usePushNotifications();
 
   useEffect(() => {
+    let active = true;
     fetch("/api/session")
-      .then((r) => {
+      .then(async (r) => {
         if (r.status === 401) {
-          // Session already expired server-side — redirect to info page
-          router.replace("/session-expired?reason=inactivity");
+          // Clear stale auth cookies before redirecting so /login never bounces back here.
+          await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+          try {
+            localStorage.removeItem("ga_last_activity");
+          } catch {
+            // ignore storage errors
+          }
+          if (active) router.replace("/session-expired?reason=inactivity");
           return null;
         }
         return r.json();
       })
-      .then((d) => { if (d) setSession(d); })
+      .then((d) => {
+        if (active && d) setSession(d);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   if (!session) {
@@ -127,7 +139,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       />
 
       <main
-        className={`transition-all duration-200 ${collapsed ? "ml-0 md:ml-[52px]" : "ml-0 md:ml-[220px]"} min-h-screen min-w-0 max-w-full overflow-x-hidden flex flex-col justify-between pb-[var(--app-bottom-nav-height,60px)] md:pb-0`}
+        className={`transition-all duration-200 ${collapsed ? "ml-0 md:ml-[52px]" : "ml-0 md:ml-[220px]"} min-h-screen min-w-0 max-w-full overflow-x-clip flex flex-col justify-between pb-[var(--app-bottom-nav-height,60px)] md:pb-0`}
         style={{
           paddingTop: "var(--app-header-height, 52px)",
         }}

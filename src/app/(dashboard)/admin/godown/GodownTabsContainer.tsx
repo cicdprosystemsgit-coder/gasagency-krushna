@@ -13,6 +13,7 @@ import type { ReturnHandoffPayload } from "@/lib/cylinder-closing-helpers";
 
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
 import { CylinderLoader } from "@/components/ui/CylinderLoader";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 
 // Dynamically import map component with SSR disabled
@@ -153,106 +154,89 @@ export function GodownTabsContainer({
     return <NoTabsPermittedBanner pageName="Godown & Yard Management" />;
   }
 
+  const godownTabs: PageTabItem<"supply" | "fleet" | "requests" | "live" | "day-end">[] = [
+    ...(isTabAllowed("supply")
+      ? [{
+          id: "supply" as const,
+          label: "Supply Vehicles",
+          icon: <Warehouse className="w-4 h-4" />,
+          activeClassName: "text-blue-600 dark:text-blue-400",
+        }]
+      : []),
+    ...(isTabAllowed("fleet")
+      ? [{
+          id: "fleet" as const,
+          label: "Internal Fleet",
+          icon: <Truck className="w-4 h-4" />,
+          activeClassName: "text-emerald-600 dark:text-emerald-400",
+        }]
+      : []),
+    ...(isTabAllowed("requests")
+      ? [{
+          id: "requests" as const,
+          label: "Vehicle Loading",
+          icon: <Truck className="w-4 h-4" />,
+          activeClassName: "text-indigo-600 dark:text-indigo-400",
+          badge:
+            totalActiveRequests > 0 ? (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-600 text-white shadow-xs animate-pulse">
+                {totalActiveRequests}
+              </span>
+            ) : undefined,
+        }]
+      : []),
+    ...(isTabAllowed("live")
+      ? [{
+          id: "live" as const,
+          label: "Live GPS Tracking",
+          icon: <Map className="w-4 h-4 animate-pulse" />,
+          activeClassName: "text-purple-600 dark:text-purple-400",
+        }]
+      : []),
+    ...(godownDayEndContext && isTabAllowed("day-end")
+      ? [{
+          id: "day-end" as const,
+          label: "Day End",
+          icon: <Lock className="w-4 h-4" />,
+          activeClassName: "text-amber-700 dark:text-amber-400",
+          badge:
+            godownDayEndContext.existingReport?.status === "PENDING" ||
+            godownDayEndContext.existingReport?.status === "MANAGER_VERIFIED" ? (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
+                1
+              </span>
+            ) : undefined,
+        }]
+      : []),
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Header bar with Tab selection and Date selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 w-full sm:w-fit backdrop-blur-xs">
-          {isTabAllowed("supply") && (
-            <button
-              onClick={() => setActiveTab("supply")}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "supply"
-                  ? "bg-white text-blue-600 shadow-sm border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Warehouse className="w-4 h-4" />
-              <span>Supply Vehicles</span>
-            </button>
-          )}
+      {/* Unified Header Bar: Row 1 Calendar & Actions, Row 2 Single-Row Segmented Tabs */}
+      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+              Date:
+            </span>
+            <DateNavigationHeader selectedDate={selectedDate} />
+          </div>
 
-          {isTabAllowed("fleet") && (
-            <button
-              onClick={() => setActiveTab("fleet")}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "fleet"
-                  ? "bg-white text-emerald-600 shadow-sm border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              <span>Internal Fleet</span>
-            </button>
-          )}
-
-          {isTabAllowed("requests") && (
-            <button
-              onClick={() => setActiveTab("requests")}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "requests"
-                  ? "bg-white text-indigo-600 shadow-sm border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              <span>Vehicle Loading</span>
-              {totalActiveRequests > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-600 text-white shadow-xs animate-pulse">
-                  {totalActiveRequests}
-                </span>
-              )}
-            </button>
-          )}
-
-          {isTabAllowed("live") && (
-            <button
-              onClick={() => setActiveTab("live")}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "live"
-                  ? "bg-white text-purple-600 shadow-sm border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Map className="w-4 h-4 animate-pulse" />
-              <span>Live GPS Tracking</span>
-            </button>
-          )}
-
-          {godownDayEndContext && isTabAllowed("day-end") && (
-            <button
-              onClick={() => setActiveTab("day-end")}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "day-end"
-                  ? "bg-white text-amber-700 shadow-sm border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Lock className="w-4 h-4" />
-              <span>Day End</span>
-              {(godownDayEndContext.existingReport?.status === "PENDING" ||
-                godownDayEndContext.existingReport?.status === "MANAGER_VERIFIED") && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
-                  1
-                </span>
-              )}
-            </button>
-          )}
-        </div>
-
-        {/* Date Selector & Stock Register Quick Link */}
-        <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-between sm:justify-end border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 flex-wrap">
           <Link
             href={`${userRole === "ADMIN" ? "/admin" : userRole === "MANAGER" ? "/manager" : "/godown-keeper"}/stock?date=${selectedDate}`}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition shadow-2xs"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 hover:bg-blue-100 border border-blue-200 dark:border-blue-500/30 transition shadow-2xs self-start lg:self-auto"
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
             <span>Stock Register</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Date:</span>
-            <DateNavigationHeader selectedDate={selectedDate} />
-          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <PageTabs
+            tabs={godownTabs}
+            activeTab={effectiveTab as "supply" | "fleet" | "requests" | "live" | "day-end"}
+            onChange={(id) => setActiveTab(id)}
+          />
         </div>
       </div>
 

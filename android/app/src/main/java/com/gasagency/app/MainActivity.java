@@ -9,6 +9,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -17,6 +18,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -30,9 +32,11 @@ import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
 import androidx.core.location.LocationManagerCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
 import com.google.android.gms.common.api.ResolvableApiException;
@@ -78,30 +82,25 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
-        // Let the WebView draw edge-to-edge behind the status bar.
-        // We pass the actual inset values to CSS as custom properties instead
-        // of adding Java-side view padding (which would double-count the inset).
+        // Keep the WebView strictly inside the system status bar and navigation bar bounds
+        // so headers, modals, and PDF/Excel previews never overlap with Android system UI.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        View contentView = findViewById(android.R.id.content);
+        contentView.setBackgroundColor(Color.parseColor("#0F172A"));
 
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
-            int topPx   = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top;
-            int bottomPx = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
-            float density = getResources().getDisplayMetrics().density;
-            // Convert px -> dp for CSS (CSS px == dp on Android)
-            float topDp    = topPx    / density;
-            float bottomDp = bottomPx / density;
+        WindowInsetsControllerCompat insetsController =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(false);
+            insetsController.setAppearanceLightNavigationBars(false);
+        }
 
-            // Inject real inset values into the WebView as CSS variables
-            // so our app-header and bottom-nav use them instead of env()
-            String js = String.format(
-                "document.documentElement.style.setProperty('--safe-area-top','%.1fpx');" +
-                "document.documentElement.style.setProperty('--safe-area-bottom','%.1fpx');",
-                topDp, bottomDp
+        ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, insets) -> {
+            Insets systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
-            getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
-
-            // Do NOT add view.setPadding() – CSS handles the offset
-            return insets;
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
 
         setupMobileDownloads();

@@ -3,7 +3,7 @@ import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { Boxes, Package } from "lucide-react";
+import { Boxes } from "lucide-react";
 import { InventoryClient } from "@/app/(dashboard)/admin/inventory/InventoryClient";
 import { OfficeInventorySection } from "@/components/ui/OfficeInventorySection";
 import { getAgencyLiveStockSummary, sortCatalogProducts } from "@/lib/stock-accounting";
@@ -177,27 +177,16 @@ export default async function ManagerInventoryPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Inventory Management"
         subtitle="View product catalog, stock analysis and stock received from godown"
         icon={<Boxes className="w-5 h-5" />}
       />
 
-      {/* Product Catalog */}
-      <div className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
-        <div className="flex items-center gap-3 px-5 py-4" style={{ borderBottom: "1px solid #F4F4F5", background: "#FAFAFA" }}>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: "#EFF6FF" }}>
-            <Package className="w-4 h-4" style={{ color: "#2563EB" }} />
-          </div>
-          <div>
-            <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Product Catalog</p>
-            <p className="text-[12px]" style={{ color: "#71717A" }}>View your product catalog, stock analysis dashboard and pricing</p>
-          </div>
-        </div>
-        <div className="p-5">
-          <InventoryClient initialProducts={products} isAdmin={false} dashboardData={dashboardData} />
-        </div>
+      {/* Unified Inventory Workspace */}
+      <div className="rounded-2xl overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-2xs p-3.5 sm:p-5">
+        <InventoryClient initialProducts={products} isAdmin={false} dashboardData={dashboardData} />
       </div>
 
       {/* Godown stock section */}

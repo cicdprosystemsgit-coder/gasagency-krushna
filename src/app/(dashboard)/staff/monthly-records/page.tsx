@@ -37,7 +37,7 @@ export default async function StaffMonthlyRecordsPage({ searchParams }: PageProp
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Monthly Records (मासिक हिशोब)"
+        title="Monthly Records"
         subtitle="Complete monthly master ledger: P&L cash statement, advances & salary, credit accounts, cylinder distribution, stock & fleet expenses"
         icon={<FileSpreadsheet className="w-5 h-5 text-blue-600" />}
       />

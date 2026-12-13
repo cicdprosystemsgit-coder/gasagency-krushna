@@ -59,9 +59,15 @@ export function CustomerPortalClient({ data, portalToken }: { data: PortalData; 
   const { customer } = data;
 
   return (
-    <div className="min-h-screen" style={{ background: "#F4F4F5" }}>
+    <div
+      className="min-h-screen"
+      style={{ background: "#F4F4F5", paddingBottom: "var(--safe-area-bottom, 0px)" }}
+    >
       {/* Header */}
-      <div style={{ background: "#18181B" }} className="px-4 pt-8 pb-16">
+      <div
+        style={{ background: "#18181B", paddingTop: "calc(2rem + var(--safe-area-top, 0px))" }}
+        className="px-4 pb-16"
+      >
         <div className="max-w-lg mx-auto">
           <div className="flex items-center gap-2 mb-4">
             <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-sm">🔥</div>

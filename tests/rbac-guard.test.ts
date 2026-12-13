@@ -529,3 +529,54 @@ describe("Expense PDF receipt Google Drive storage and viewer guards", () => {
   });
 });
 
+describe("Session-expired sign-in loop prevention", () => {
+  it("clears stale cookies on /session-expired redirect and renders /login without looping when AT expired", async () => {
+    const { NextRequest } = await import("next/server");
+    const { proxy } = await import("../src/proxy");
+
+    // 1. Protected route after 6h inactivity (no `at`, lingering `rt`) -> redirects to /session-expired and clears cookies
+    const adminReq = new NextRequest("http://localhost:3000/admin", {
+      headers: {
+        host: "gasagency.cicdprosystems.com",
+        "x-forwarded-proto": "https",
+        cookie: "rt=stale-refresh-token; last_active_email=user@example.com",
+      },
+    });
+    const adminRes = await proxy(adminReq);
+    assert.equal(adminRes.status, 307);
+    assert.equal(
+      adminRes.headers.get("location"),
+      "https://gasagency.cicdprosystems.com/session-expired?reason=inactivity"
+    );
+    assert.equal(adminRes.cookies.get("rt")?.value, "");
+
+    // 2. Clicking Sign in (/login) with lingering `rt` and no `at` -> renders login (does NOT redirect to silent-refresh)
+    const loginReq = new NextRequest("http://localhost:3000/login", {
+      headers: {
+        host: "gasagency.cicdprosystems.com",
+        "x-forwarded-proto": "https",
+        cookie: "rt=stale-refresh-token",
+      },
+    });
+    const loginRes = await proxy(loginReq);
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.headers.get("location"), null);
+    assert.equal(loginRes.cookies.get("rt")?.value, "");
+
+    // 3. /session-expired itself clears lingering `at`/`rt` cookies and uses full navigation /login links
+    const expiredReq = new NextRequest("http://localhost:3000/session-expired?reason=inactivity", {
+      headers: { cookie: "at=stale-at; rt=stale-rt" },
+    });
+    const expiredRes = await proxy(expiredReq);
+    assert.equal(expiredRes.status, 200);
+    assert.equal(expiredRes.cookies.get("at")?.value, "");
+    assert.equal(expiredRes.cookies.get("rt")?.value, "");
+
+    const fs = await import("node:fs");
+    const silentSrc = fs.readFileSync("src/app/api/auth/silent-refresh/route.ts", "utf8");
+    const expiredPageSrc = fs.readFileSync("src/app/session-expired/page.tsx", "utf8");
+    assert.match(silentSrc, /res\.cookies\.delete\("rt"\)/);
+    assert.match(expiredPageSrc, /<a\s+href="\/login"/);
+  });
+});
+

@@ -72,6 +72,12 @@ function slideAtCookie(response: NextResponse, atValue: string): void {
   });
 }
 
+function clearSessionCookies(response: NextResponse): void {
+  response.cookies.delete("at");
+  response.cookies.delete("rt");
+  response.cookies.delete("last_active_email");
+}
+
 // ─── Proxy Entry Point ────────────────────────────────────────────────────────
 
 export async function proxy(request: NextRequest) {
@@ -92,16 +98,25 @@ export async function proxy(request: NextRequest) {
         slideAtCookie(res, atToken);
         return res;
       }
+
+      // AT cookie existed (active within 6h) but JWT expired — silent refresh
+      if (rtToken) {
+        return NextResponse.redirect(
+          buildRedirectUrl(`/api/auth/silent-refresh?next=${encodeURIComponent("/")}`, request)
+        );
+      }
+
+      const res = NextResponse.next();
+      clearSessionCookies(res);
+      return res;
     }
 
+    // No AT cookie: 6h inactivity has passed (or never logged in) — always show login and clear any stale RT.
+    const res = NextResponse.next();
     if (rtToken) {
-      // Access token expired but refresh token exists — direct auto-login via silent refresh
-      return NextResponse.redirect(
-        buildRedirectUrl(`/api/auth/silent-refresh?next=${encodeURIComponent("/")}`, request)
-      );
+      clearSessionCookies(res);
     }
-
-    return NextResponse.next();
+    return res;
   }
 
   // ── 2. Root Landing Page: if authenticated within 6h, direct login to dashboard
@@ -121,7 +136,14 @@ export async function proxy(request: NextRequest) {
 
   // ── 3. Public paths — always open ─────────────────────────────────────────
   if (isPublicPath(pathname)) {
-    return NextResponse.next();
+    const res = NextResponse.next();
+    if (
+      pathname.startsWith("/session-expired") &&
+      (request.cookies.has("at") || request.cookies.has("rt"))
+    ) {
+      clearSessionCookies(res);
+    }
+    return res;
   }
 
   // ── 4. API routes — pass through; server actions handle their own auth ─────
@@ -136,9 +158,11 @@ export async function proxy(request: NextRequest) {
   if (!atToken) {
     // No AT cookie = 6h inactivity has passed (or never logged in)
     if (rtToken) {
-      return NextResponse.redirect(
+      const res = NextResponse.redirect(
         buildRedirectUrl("/session-expired?reason=inactivity", request)
       );
+      clearSessionCookies(res);
+      return res;
     }
     return NextResponse.redirect(buildRedirectUrl("/login", request));
   }
@@ -154,9 +178,11 @@ export async function proxy(request: NextRequest) {
         new URL(`/api/auth/silent-refresh?next=${next}`, origin)
       );
     }
-    return NextResponse.redirect(
+    const res = NextResponse.redirect(
       buildRedirectUrl("/session-expired?reason=inactivity", request)
     );
+    clearSessionCookies(res);
+    return res;
   }
 
   // ── 4. Role route guard — keep each role in their section ─────────────────

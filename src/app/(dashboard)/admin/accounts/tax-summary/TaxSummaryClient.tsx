@@ -258,7 +258,7 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
               >
                 {yearsList.map((y) => (
                   <option key={y} value={y}>
-                    Financial Year 20{y}
+                    Financial Year {y.length >= 7 ? y : `20${y}`}
                   </option>
                 ))}
               </select>

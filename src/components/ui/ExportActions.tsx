@@ -59,7 +59,7 @@ export function ExportActions({
           type="button"
           onClick={handlePdf}
           disabled={disabled || loadingPdf}
-          className={`inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold transition-colors disabled:opacity-50 ${btnPadding}`}
+          className={`inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 font-semibold transition-colors disabled:opacity-50 ${btnPadding}`}
         >
           {loadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
           <span>{loadingPdf ? "Generating..." : pdfLabel}</span>
@@ -70,7 +70,7 @@ export function ExportActions({
           type="button"
           onClick={handleExcel}
           disabled={disabled || loadingExcel}
-          className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold transition-colors disabled:opacity-50 ${btnPadding}`}
+          className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 font-semibold transition-colors disabled:opacity-50 ${btnPadding}`}
         >
           {loadingExcel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
           <span>{loadingExcel ? "Building..." : excelLabel}</span>

@@ -11,6 +11,7 @@ import { TrendingUp, Users, Package, DollarSign, BarChart2, RefreshCw, Download 
 import { formatCurrency } from "@/lib/utils";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
@@ -306,22 +307,16 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Analytics & Intelligence" />
       ) : (
-      <div className="flex gap-1 mb-4 p-1 rounded-lg" style={{ background: "#F4F4F5" }}>
-        {filterTabs(tabs).map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className="flex-1 py-1.5 rounded-md text-[12px] font-medium transition-all"
-            style={{
-              background: effectiveTab === t.id ? "#FFFFFF" : "transparent",
-              color: effectiveTab === t.id ? "#18181B" : "#71717A",
-              boxShadow: effectiveTab === t.id ? "0 1px 2px rgba(0,0,0,0.05)" : "none",
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        <div className="mb-4">
+          <PageTabs
+            tabs={filterTabs(tabs).map((t) => ({
+              id: t.id,
+              label: t.label,
+            })) as PageTabItem<typeof activeTab>[]}
+            activeTab={(effectiveTab ?? "overview") as typeof activeTab}
+            onChange={(id) => setActiveTab(id)}
+          />
+        </div>
       )}
 
       {/* Tab content */}

@@ -1,8 +1,7 @@
-﻿import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
+import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { Percent, ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import { Percent } from "lucide-react";
 import { getTaxSummary } from "@/app/actions/tax-summary";
 import { TaxSummaryClient } from "./TaxSummaryClient";
 
@@ -28,15 +27,6 @@ export default async function TaxSummaryPage({ searchParams }: PageProps) {
 
   return (
     <div>
-      <div className="mb-4">
-        <Link
-          href="/admin/accounts"
-          className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800 transition"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Accounts
-        </Link>
-      </div>
-
       <PageHeader
         title="Tax & ITR Summary"
         subtitle="Consolidated financial year statement for accounting and tax audits"

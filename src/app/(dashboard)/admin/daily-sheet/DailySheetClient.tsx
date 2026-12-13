@@ -36,6 +36,7 @@ import {
 import { toast } from "sonner";
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import {
@@ -316,41 +317,25 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
     });
   }, [allPendingCustomers, customerSearch]);
 
-  return (
-    <div className="space-y-6">
-      {/* ── TOP ACTION & MULTI-TAB NAVIGATION BAR ───────────────────────────── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-        {/* Multi-Tab Selector */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 w-full sm:w-fit backdrop-blur-xs">
-          {/* Tab 1: Calculator */}
-          {isTabAllowed("calculator") && (
-            <button
-              onClick={() => setActiveTab("calculator")}
-              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "calculator"
-                  ? "bg-white text-blue-600 shadow-xs border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Calculator className="w-4 h-4" />
-              <span>1. Cylinder Calculator</span>
-            </button>
-          )}
-
-          {/* Tab 2: Delivery Boys & Vehicles (Sheet 2) */}
-          {isTabAllowed("deliveryBoys") && (
-            <button
-              onClick={() => setActiveTab("deliveryBoys")}
-              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "deliveryBoys"
-                  ? "bg-white text-emerald-600 shadow-xs border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              <span>2. Delivery Boy Records</span>
+  const dailySheetTabs: PageTabItem<"calculator" | "deliveryBoys" | "customerPending" | "notes">[] = [
+    ...(isTabAllowed("calculator")
+      ? [{
+          id: "calculator" as const,
+          label: "1. Cylinder Calculator",
+          icon: <Calculator className="w-4 h-4" />,
+          activeClassName: "text-blue-600 dark:text-blue-400",
+        }]
+      : []),
+    ...(isTabAllowed("deliveryBoys")
+      ? [{
+          id: "deliveryBoys" as const,
+          label: "2. Delivery Boy Records",
+          icon: <Truck className="w-4 h-4" />,
+          activeClassName: "text-emerald-600 dark:text-emerald-400",
+          badge: (
+            <>
               {deliveryBoyReconciliations && deliveryBoyReconciliations.length > 0 && (
-                <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                   {deliveryBoyReconciliations.length}
                 </span>
               )}
@@ -359,58 +344,44 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                   {summary.totalBoyShortage} Short
                 </span>
               )}
-            </button>
-          )}
+            </>
+          ),
+        }]
+      : []),
+    ...(isTabAllowed("customerPending")
+      ? [{
+          id: "customerPending" as const,
+          label: "3. Customer Pending",
+          icon: <Users className="w-4 h-4" />,
+          activeClassName: "text-amber-600 dark:text-amber-400",
+          badge:
+            allPendingCustomers && allPendingCustomers.length > 0 ? (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                {allPendingCustomers.length}
+              </span>
+            ) : undefined,
+        }]
+      : []),
+    ...(isTabAllowed("notes")
+      ? [{
+          id: "notes" as const,
+          label: "4. Closing & Notes",
+          icon: <FileSpreadsheet className="w-4 h-4" />,
+          activeClassName: "text-purple-600 dark:text-purple-400",
+        }]
+      : []),
+  ];
 
-          {/* Tab 3: Customer Pending Empties */}
-          {isTabAllowed("customerPending") && (
-            <button
-              onClick={() => setActiveTab("customerPending")}
-              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "customerPending"
-                  ? "bg-white text-amber-600 shadow-xs border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>3. Customer Pending</span>
-              {allPendingCustomers && allPendingCustomers.length > 0 && (
-                <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                  {allPendingCustomers.length}
-                </span>
-              )}
-            </button>
-          )}
-
-          {/* Tab 4: Audit & Closing Notes */}
-          {isTabAllowed("notes") && (
-            <button
-              onClick={() => setActiveTab("notes")}
-              className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold transition-all duration-200 ${
-                effectiveTab === "notes"
-                  ? "bg-white text-purple-600 shadow-xs border border-slate-200/50"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-              }`}
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>4. Closing &amp; Notes</span>
-            </button>
-          )}
-
-          {/* Extensibility Tag: Ready for future tabs */}
-          <div
-            title="Modular architecture: New customer tabs can be added here"
-            className="hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold text-slate-400 border border-dashed border-slate-200"
-          >
-            <PlusCircle className="w-3 h-3" />
-            <span>+ Custom Tab</span>
-          </div>
-        </div>
-
-        {/* Date Selector & Action Buttons */}
-        <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-between sm:justify-end border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Date:</span>
+  return (
+    <div className="space-y-6">
+      {/* ── TOP ACTION & MULTI-TAB NAVIGATION BAR ───────────────────────────── */}
+      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3">
+        {/* Row 1: Date Navigator & Actions */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+              Date:
+            </span>
             <DateNavigationHeader selectedDate={selectedDate} />
           </div>
 
@@ -418,18 +389,37 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
             <ExportActions
               onExportPDF={handleExportPDF}
               onExportExcel={handleExportExcel}
+              size="md"
             />
 
             <button
               onClick={handleSaveSheet}
               disabled={isPending}
               type="button"
-              className="btn btn-primary text-xs font-bold py-1.5 px-3.5 flex items-center gap-1.5 shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isPending ? "Saving..." : "Save Sheet"}</span>
             </button>
           </div>
+        </div>
+
+        {/* Row 2: Single-Row Segmented Tabs */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <PageTabs
+            tabs={dailySheetTabs}
+            activeTab={effectiveTab as "calculator" | "deliveryBoys" | "customerPending" | "notes"}
+            onChange={(id) => setActiveTab(id)}
+            rightSlot={
+              <div
+                title="Modular architecture: New customer tabs can be added here"
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-[10px] font-bold text-slate-400 border border-dashed border-slate-200 dark:border-slate-700"
+              >
+                <PlusCircle className="w-3 h-3" />
+                <span>+ Custom Tab</span>
+              </div>
+            }
+          />
         </div>
       </div>
 

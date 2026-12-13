@@ -34,6 +34,7 @@ import { firstError } from "@/lib/validation/common";
 import type { Customer, Product } from "@/generated/prisma";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
@@ -573,38 +574,32 @@ export function CommercialSalesClient({
 
   return (
     <>
-      {/* Premium Segmented Tab Selector */}
+      {/* Unified Segmented Tab Selector */}
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Commercial Sales" />
       ) : (
-      <div className="flex bg-slate-100 p-1.5 rounded-2xl w-fit mb-6 border border-slate-200/40">
-        {isTabAllowed("sales") && (
-          <button
-            onClick={() => setActiveTab("sales")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
-              effectiveTab === "sales"
-                ? "bg-white text-slate-800 shadow-sm"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <ShoppingCart className="w-4 h-4" />
-            Sales Operations
-          </button>
-        )}
-        {isTabAllowed("cylinders") && (
-          <button
-            onClick={() => setActiveTab("cylinders")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-200 ${
-              effectiveTab === "cylinders"
-                ? "bg-white text-slate-800 shadow-sm"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            Customer Cylinder Info
-          </button>
-        )}
-      </div>
+        <div className="mb-6">
+          <PageTabs
+            tabs={[
+              ...(isTabAllowed("sales")
+                ? [{
+                    id: "sales" as const,
+                    label: "Sales Operations",
+                    icon: <ShoppingCart className="w-4 h-4" />,
+                  }]
+                : []),
+              ...(isTabAllowed("cylinders")
+                ? [{
+                    id: "cylinders" as const,
+                    label: "Customer Cylinder Info",
+                    icon: <Users className="w-4 h-4" />,
+                  }]
+                : []),
+            ] as PageTabItem<TabType>[]}
+            activeTab={(effectiveTab ?? "sales") as TabType}
+            onChange={(id) => setActiveTab(id)}
+          />
+        </div>
       )}
 
       {!noTabsPermitted && effectiveTab === "sales" ? (

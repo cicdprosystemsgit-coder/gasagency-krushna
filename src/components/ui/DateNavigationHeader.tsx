@@ -3,18 +3,32 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CalendarPicker } from "./CalendarPicker";
-import { addDays, subDays, format, parseISO, setMonth, setYear, isToday, isYesterday, isTomorrow } from "date-fns";
+import {
+  addDays,
+  subDays,
+  format,
+  parseISO,
+  isToday,
+  isValid,
+} from "date-fns";
 
 interface DateNavigationHeaderProps {
   selectedDate: string; // YYYY-MM-DD
   onChange?: (date: string) => void;
 }
 
+/**
+ * Simple, mobile-friendly date navigator: [ < | 📅 13 Dec 2026 ▾ | > ] + Today pill.
+ * Month/Year selection sits cleanly inside the CalendarPicker popover so the bar fits
+ * on small mobile viewports and at any browser zoom level without wrapping or clipping.
+ */
 export function DateNavigationHeader({ selectedDate, onChange }: DateNavigationHeaderProps) {
   const router = useRouter();
-  const dateObj = parseISO(selectedDate);
+  const parsed = selectedDate ? parseISO(selectedDate) : new Date();
+  const dateObj = isValid(parsed) ? parsed : new Date();
 
   const handleDateChange = (newDate: string) => {
+    if (!newDate) return;
     if (onChange) {
       onChange(newDate);
     } else {
@@ -23,94 +37,61 @@ export function DateNavigationHeader({ selectedDate, onChange }: DateNavigationH
   };
 
   const handlePrevDay = () => {
-    const newDate = subDays(dateObj, 1);
-    handleDateChange(format(newDate, "yyyy-MM-dd"));
+    handleDateChange(format(subDays(dateObj, 1), "yyyy-MM-dd"));
   };
 
   const handleNextDay = () => {
-    const newDate = addDays(dateObj, 1);
-    handleDateChange(format(newDate, "yyyy-MM-dd"));
+    handleDateChange(format(addDays(dateObj, 1), "yyyy-MM-dd"));
   };
 
   const handleToday = () => {
     handleDateChange(format(new Date(), "yyyy-MM-dd"));
   };
 
-  const handleMonthSelect = (m: number) => {
-    const newDate = setMonth(dateObj, m);
-    handleDateChange(format(newDate, "yyyy-MM-dd"));
-  };
-
-  const handleYearSelect = (y: number) => {
-    const newDate = setYear(dateObj, y);
-    handleDateChange(format(newDate, "yyyy-MM-dd"));
-  };
-
-  const getLabel = () => {
-    if (isToday(dateObj)) return "Today";
-    if (isYesterday(dateObj)) return "Yesterday";
-    if (isTomorrow(dateObj)) return "Tomorrow";
-    return format(dateObj, "dd MMM");
-  };
+  const todaySelected = isToday(dateObj);
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {/* Day Navigation: < DynamicLabel > */}
-      <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm">
+    <div className="inline-flex items-center gap-1.5 flex-wrap max-w-full">
+      {/* Compact Unified Capsule: < [Date Picker] > */}
+      <div className="inline-flex items-center h-9 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-xl p-0.5 shadow-2xs max-w-full">
         <button
           type="button"
           onClick={handlePrevDay}
-          className="p-1.5 hover:bg-slate-50 rounded-lg text-slate-600 transition cursor-pointer border-0 bg-transparent flex items-center justify-center"
+          aria-label="Previous day"
+          className="h-7 w-7 sm:w-8 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition cursor-pointer border-0 bg-transparent flex items-center justify-center shrink-0"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
-        <button
-          type="button"
-          onClick={handleToday}
-          className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg transition cursor-pointer border-0 bg-transparent min-w-[64px] text-center"
-        >
-          {getLabel()}
-        </button>
+
+        <CalendarPicker
+          value={format(dateObj, "yyyy-MM-dd")}
+          onChange={handleDateChange}
+          align="right"
+          buttonClassName="h-7 border-0 shadow-none bg-transparent dark:bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg px-2 sm:px-2.5 min-w-[122px] sm:min-w-[136px] focus:ring-0"
+        />
+
         <button
           type="button"
           onClick={handleNextDay}
-          className="p-1.5 hover:bg-slate-50 rounded-lg text-slate-600 transition cursor-pointer border-0 bg-transparent flex items-center justify-center"
+          aria-label="Next day"
+          className="h-7 w-7 sm:w-8 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition cursor-pointer border-0 bg-transparent flex items-center justify-center shrink-0"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Month Dropdown */}
-      <select
-        value={dateObj.getMonth()}
-        onChange={(e) => handleMonthSelect(parseInt(e.target.value))}
-        className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl shadow-sm outline-none cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+      {/* Quick Today Pill */}
+      <button
+        type="button"
+        onClick={handleToday}
+        className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+          todaySelected
+            ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30"
+            : "bg-white dark:bg-[#0F172A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+        }`}
       >
-        {Array.from({ length: 12 }, (_, i) => (
-          <option key={i} value={i}>
-            {format(new Date(2020, i, 1), "MMMM")}
-          </option>
-        ))}
-      </select>
-
-      {/* Year Dropdown */}
-      <select
-        value={dateObj.getFullYear()}
-        onChange={(e) => handleYearSelect(parseInt(e.target.value))}
-        className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl shadow-sm outline-none cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-      >
-        {Array.from({ length: 21 }, (_, i) => {
-          const year = new Date().getFullYear() - 10 + i;
-          return (
-            <option key={year} value={year}>
-              {year}
-            </option>
-          );
-        })}
-      </select>
-
-      {/* Popover Calendar Grid Trigger */}
-      <CalendarPicker value={selectedDate} onChange={handleDateChange} align="right" />
+        Today
+      </button>
     </div>
   );
 }

@@ -98,6 +98,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Surface - Sleek Deep Space Dark Blue/Grey */
   --color-bg:          #0B0F19; 
   --color-surface:     #111827; 
@@ -202,6 +203,14 @@ html {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 /* ─── Mobile Table & Filter Scroll Fixes ──────────────────── */
@@ -561,6 +570,27 @@ select.input {
   padding: 14px 10px 4px;
 }
 
+.sidebar-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sidebar-nav-scroll:hover {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+.sidebar-nav-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+}
+
 /* ─── Page animations ────────────────────────────────────────── */
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(6px); }
@@ -676,6 +706,8 @@ body {
   [style*="#f3f4f6" i],
   [style*="#f1f5f9" i],
   [style*="#f2f2f2" i],
+  [style*="#e4e4e7" i],
+  [style*="#e2e8f0" i],
   [style*="rgb(248, 250, 252)"],
   [style*="rgb(248,250,252)"],
   [style*="rgb(249, 250, 251)"],
@@ -694,6 +726,11 @@ body {
     background: var(--color-bg) !important;
   }
 
+  [style*="#eef2ff" i], [style*="#f0f9ff" i], [style*="#ecfdf5" i], [style*="#fff1f2" i], [style*="#fef2f2" i] {
+    background-color: rgba(30, 41, 59, 0.85) !important;
+    background: rgba(30, 41, 59, 0.85) !important;
+  }
+
   /* Tailwind Standard Utility Overrides (Zinc, Slate, Gray) */
   .bg-white,
   .bg-zinc-50,
@@ -709,9 +746,41 @@ body {
   }
 
   /* Translucent/Nested Containers & Headers */
+  .bg-white\/95:not([class*="dark:bg-"]),
+  .bg-white\/90:not([class*="dark:bg-"]),
+  .bg-white\/88:not([class*="dark:bg-"]),
+  .bg-white\/85:not([class*="dark:bg-"]),
+  .bg-white\/80:not([class*="dark:bg-"]),
+  .bg-white\/75:not([class*="dark:bg-"]),
+  .bg-white\/70:not([class*="dark:bg-"]),
+  .bg-white\/60:not([class*="dark:bg-"]),
+  .bg-white\/50:not([class*="dark:bg-"]),
+  .bg-white\/40:not([class*="dark:bg-"]) {
+    background-color: rgba(17, 24, 39, 0.86) !important;
+  }
+
+  .bg-zinc-50\/30, .bg-slate-50\/20, .bg-slate-50\/30,
+  .bg-zinc-50\/40, .bg-slate-50\/40,
   .bg-zinc-50\/50, .bg-slate-50\/50, .bg-gray-50\/50,
-  .bg-zinc-100\/50, .bg-slate-100\/50, .bg-gray-100\/50 {
-    background-color: rgba(31, 41, 55, 0.5) !important;
+  .bg-zinc-50\/60, .bg-slate-50\/60, .bg-gray-50\/60,
+  .bg-zinc-50\/70, .bg-slate-50\/70, .bg-gray-50\/70,
+  .bg-zinc-50\/80, .bg-slate-50\/80, .bg-gray-50\/80,
+  .bg-zinc-50\/90, .bg-slate-50\/90, .bg-gray-50\/90 {
+    background-color: rgba(31, 41, 55, 0.55) !important;
+  }
+
+  .bg-zinc-100\/50, .bg-slate-100\/50, .bg-gray-100\/50,
+  .bg-zinc-100\/70, .bg-slate-100\/70,
+  .bg-zinc-100\/75,
+  .bg-zinc-100\/80, .bg-slate-100\/80, .bg-gray-100\/80,
+  .bg-zinc-100\/90, .bg-slate-100\/90 {
+    background-color: var(--color-surface-2) !important;
+  }
+
+  .bg-zinc-200\/60, .bg-slate-200\/60,
+  .bg-zinc-200\/70, .bg-slate-200\/70,
+  .bg-zinc-200\/80, .bg-slate-200\/80 {
+    background-color: #1e293b !important;
   }
 
   /* Card content sections or smaller boxes in cards (e.g. Type, Assigned To) */
@@ -728,16 +797,21 @@ body {
   }
 
   /* Hover states */
-  .hover\:bg-zinc-50:hover,
-  .hover\:bg-slate-50:hover,
-  .hover\:bg-gray-50:hover,
-  .hover\:bg-zinc-100:hover,
-  .hover\:bg-slate-100:hover,
-  .hover\:bg-gray-100:hover {
+  .hover\:bg-white:hover,
+  .hover\:bg-white\/70:hover,
+  .hover\:bg-zinc-50:hover, .hover\:bg-slate-50:hover, .hover\:bg-gray-50:hover,
+  .hover\:bg-zinc-50\/30:hover, .hover\:bg-zinc-50\/50:hover, .hover\:bg-zinc-50\/60:hover, .hover\:bg-zinc-50\/70:hover, .hover\:bg-zinc-50\/80:hover,
+  .hover\:bg-slate-50\/20:hover, .hover\:bg-slate-50\/30:hover, .hover\:bg-slate-50\/40:hover, .hover\:bg-slate-50\/50:hover, .hover\:bg-slate-50\/55:hover, .hover\:bg-slate-50\/60:hover, .hover\:bg-slate-50\/70:hover, .hover\:bg-slate-50\/80:hover,
+  .hover\:bg-gray-50\/50:hover, .hover\:bg-gray-50\/70:hover,
+  .hover\:bg-zinc-100:hover, .hover\:bg-zinc-100\/60:hover,
+  .hover\:bg-slate-100:hover, .hover\:bg-gray-100:hover,
+  .hover\:bg-zinc-200:hover, .hover\:bg-zinc-200\/60:hover, .hover\:bg-zinc-200\/70:hover,
+  .hover\:bg-slate-200:hover, .hover\:bg-slate-200\/50:hover, .hover\:bg-slate-200\/60:hover, .hover\:bg-slate-200\/70:hover, .hover\:bg-slate-200\/80:hover {
     background-color: var(--color-surface-2) !important;
   }
 
   /* Text Color Overrides (Zinc, Slate, Gray, Black) */
+  .text-zinc-950, .text-slate-950, .text-gray-950,
   .text-zinc-900, .text-slate-900, .text-gray-900,
   .text-zinc-800, .text-slate-800, .text-gray-800,
   .text-zinc-700, .text-slate-700, .text-gray-700,
@@ -942,6 +1016,194 @@ body {
   [style*="rgb(253, 186, 116)"], [style*="rgb(253,186,116)"] {
     border-color: var(--color-badge-pending-border) !important;
   }
+
+  /* ── Comprehensive Pastel Card, Translucent Tint & Gradient Overrides ───────── */
+  /* Blue / Sky / Cyan */
+  .bg-blue-50\/10, .bg-blue-50\/20, .bg-blue-50\/25, .bg-blue-50\/30, .bg-blue-50\/40,
+  .bg-sky-50\/25, .bg-sky-50\/40 {
+    background-color: rgba(59, 130, 246, 0.1) !important;
+  }
+  .bg-blue-50\/50, .bg-blue-50\/60, .bg-blue-50\/70, .bg-blue-50\/80, .bg-blue-50\/90,
+  .bg-blue-100, .bg-blue-100\/60, .bg-blue-100\/70, .bg-blue-100\/80,
+  .bg-blue-200, .bg-blue-200\/70,
+  .bg-sky-50, .bg-sky-50\/50, .bg-sky-100,
+  .bg-cyan-50, .bg-cyan-50\/50, .bg-cyan-100 {
+    background-color: rgba(59, 130, 246, 0.16) !important;
+  }
+  .hover\:bg-blue-50:hover, .hover\:bg-blue-50\/30:hover, .hover\:bg-blue-50\/50:hover, .hover\:bg-blue-50\/80:hover,
+  .hover\:bg-sky-100\/70:hover {
+    background-color: rgba(59, 130, 246, 0.22) !important;
+  }
+  .text-blue-800, .text-blue-900, .text-blue-950,
+  .text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900,
+  .text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900 {
+    color: #93c5fd !important;
+  }
+  .border-sky-100, .border-sky-200, .border-cyan-100, .border-cyan-200,
+  .border-blue-100\/50, .border-blue-200\/70, .border-blue-200\/80 {
+    border-color: rgba(59, 130, 246, 0.28) !important;
+  }
+
+  /* Indigo / Violet / Purple */
+  .bg-indigo-50\/10, .bg-indigo-50\/20, .bg-indigo-50\/30, .bg-indigo-50\/40,
+  .bg-purple-50\/20, .bg-purple-50\/30, .bg-purple-50\/40 {
+    background-color: rgba(99, 102, 241, 0.1) !important;
+  }
+  .bg-indigo-50, .bg-indigo-50\/50, .bg-indigo-50\/60, .bg-indigo-50\/70, .bg-indigo-50\/80,
+  .bg-indigo-100, .bg-indigo-100\/50, .bg-indigo-100\/70, .bg-indigo-100\/80,
+  .bg-violet-50, .bg-violet-50\/50, .bg-violet-100,
+  .bg-purple-50\/50, .bg-purple-50\/60, .bg-purple-50\/70, .bg-purple-50\/80,
+  .bg-purple-100, .bg-purple-100\/50, .bg-purple-100\/70 {
+    background-color: rgba(99, 102, 241, 0.16) !important;
+  }
+  .hover\:bg-indigo-50:hover, .hover\:bg-indigo-50\/30:hover, .hover\:bg-indigo-50\/50:hover,
+  .hover\:bg-indigo-100:hover, .hover\:bg-indigo-100\/60:hover,
+  .hover\:bg-purple-50:hover, .hover\:bg-purple-50\/30:hover, .hover\:bg-purple-100\/70:hover,
+  .hover\:bg-violet-100:hover {
+    background-color: rgba(99, 102, 241, 0.24) !important;
+  }
+  .text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900,
+  .text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900,
+  .text-purple-800, .text-purple-900 {
+    color: #a5b4fc !important;
+  }
+  .text-indigo-950, .text-violet-950, .text-purple-950 {
+    color: #e0e7ff !important;
+  }
+  .border-indigo-100, .border-indigo-100\/50, .border-indigo-200,
+  .border-violet-100, .border-violet-200 {
+    border-color: rgba(99, 102, 241, 0.28) !important;
+  }
+
+  /* Emerald / Green / Teal */
+  .bg-emerald-50\/10, .bg-emerald-50\/20, .bg-emerald-50\/30, .bg-emerald-50\/40 {
+    background-color: rgba(16, 185, 129, 0.1) !important;
+  }
+  .bg-emerald-50\/50, .bg-emerald-50\/60, .bg-emerald-50\/70, .bg-emerald-50\/80, .bg-emerald-50\/85, .bg-emerald-50\/90,
+  .bg-emerald-100, .bg-emerald-100\/50, .bg-emerald-100\/60, .bg-emerald-100\/80, .bg-emerald-100\/90,
+  .bg-emerald-200,
+  .bg-green-50\/50, .bg-green-50\/80, .bg-green-100, .bg-green-100\/50,
+  .bg-teal-50, .bg-teal-50\/50, .bg-teal-100 {
+    background-color: rgba(16, 185, 129, 0.16) !important;
+  }
+  .hover\:bg-emerald-50:hover, .hover\:bg-emerald-50\/35:hover, .hover\:bg-emerald-100\/70:hover, .hover\:bg-emerald-200:hover,
+  .hover\:bg-green-50:hover {
+    background-color: rgba(16, 185, 129, 0.24) !important;
+  }
+  .text-emerald-800, .text-emerald-900, .text-green-800, .text-green-900,
+  .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900 {
+    color: #6ee7b7 !important;
+  }
+  .text-emerald-950, .text-green-950, .text-teal-950 {
+    color: #d1fae5 !important;
+  }
+  .border-teal-100, .border-teal-200, .border-emerald-100\/50, .border-emerald-300 {
+    border-color: rgba(16, 185, 129, 0.3) !important;
+  }
+
+  /* Rose / Red / Pink */
+  .bg-rose-50\/20, .bg-rose-50\/30, .bg-rose-50\/40,
+  .bg-red-50\/30, .bg-red-50\/40 {
+    background-color: rgba(244, 63, 94, 0.1) !important;
+  }
+  .bg-rose-50, .bg-rose-50\/50, .bg-rose-50\/60, .bg-rose-50\/70, .bg-rose-50\/80,
+  .bg-rose-100, .bg-rose-100\/50, .bg-rose-200,
+  .bg-red-50\/50, .bg-red-50\/60, .bg-red-50\/70, .bg-red-50\/80,
+  .bg-red-100, .bg-red-100\/50, .bg-red-100\/90,
+  .bg-pink-50, .bg-pink-50\/50, .bg-pink-100 {
+    background-color: rgba(244, 63, 94, 0.16) !important;
+  }
+  .hover\:bg-rose-50:hover, .hover\:bg-rose-100:hover,
+  .hover\:bg-red-50:hover, .hover\:bg-red-100\/70:hover,
+  .hover\:bg-pink-100:hover {
+    background-color: rgba(244, 63, 94, 0.24) !important;
+  }
+  .text-rose-500, .text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900,
+  .text-red-800, .text-red-900, .text-pink-600, .text-pink-700, .text-pink-800 {
+    color: #fda4af !important;
+  }
+  .text-rose-950, .text-red-950, .text-pink-950 {
+    color: #ffe4e6 !important;
+  }
+  .border-rose-100, .border-rose-100\/50, .border-rose-200, .border-pink-100, .border-pink-200 {
+    border-color: rgba(244, 63, 94, 0.28) !important;
+  }
+
+  /* Amber / Yellow / Orange */
+  .bg-amber-50\/10, .bg-amber-50\/20, .bg-amber-50\/25, .bg-amber-50\/30, .bg-amber-50\/40 {
+    background-color: rgba(245, 158, 11, 0.1) !important;
+  }
+  .bg-amber-50\/50, .bg-amber-50\/60, .bg-amber-50\/70, .bg-amber-50\/80, .bg-amber-50\/90,
+  .bg-amber-100, .bg-amber-100\/50, .bg-amber-100\/80, .bg-amber-200, .bg-amber-200\/80,
+  .bg-yellow-50\/50, .bg-yellow-100,
+  .bg-orange-50\/50, .bg-orange-100 {
+    background-color: rgba(245, 158, 11, 0.16) !important;
+  }
+  .hover\:bg-amber-50:hover, .hover\:bg-amber-50\/40:hover, .hover\:bg-amber-100\/70:hover, .hover\:bg-amber-200:hover,
+  .hover\:bg-yellow-50:hover {
+    background-color: rgba(245, 158, 11, 0.24) !important;
+  }
+  .text-amber-800, .text-amber-900, .text-yellow-800, .text-yellow-900,
+  .text-orange-800, .text-orange-900 {
+    color: #fcd34d !important;
+  }
+  .text-amber-950, .text-yellow-950, .text-orange-950 {
+    color: #fef3c7 !important;
+  }
+  .border-amber-100, .border-amber-200, .border-amber-200\/80,
+  .border-yellow-100, .border-yellow-200, .border-orange-100, .border-orange-200 {
+    border-color: rgba(245, 158, 11, 0.28) !important;
+  }
+
+  /* Light Gradient Card Overrides (eliminates white/pastel gradients in dark mode) */
+  [class*="bg-gradient-"][class*="from-emerald-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-green-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-teal-50"]:not([class*="dark:from-"]) {
+    background-image: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(17, 24, 39, 0.96)) !important;
+  }
+
+  [class*="bg-gradient-"][class*="from-rose-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-red-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-pink-50"]:not([class*="dark:from-"]) {
+    background-image: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(17, 24, 39, 0.96)) !important;
+  }
+
+  [class*="bg-gradient-"][class*="from-indigo-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-violet-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-purple-50"]:not([class*="dark:from-"]) {
+    background-image: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(17, 24, 39, 0.96)) !important;
+  }
+
+  [class*="bg-gradient-"][class*="from-blue-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-sky-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-cyan-50"]:not([class*="dark:from-"]) {
+    background-image: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(17, 24, 39, 0.96)) !important;
+  }
+
+  [class*="bg-gradient-"][class*="from-amber-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-yellow-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-orange-50"]:not([class*="dark:from-"]) {
+    background-image: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(17, 24, 39, 0.96)) !important;
+  }
+
+  [class*="bg-gradient-"][class*="from-white"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-slate-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-zinc-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="from-gray-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="to-white"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="via-indigo-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="via-pink-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="via-teal-50"]:not([class*="dark:from-"]),
+  [class*="bg-gradient-"][class*="to-blue-50"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-blue-100"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-emerald-50"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-emerald-100"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-indigo-50"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-indigo-100"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-rose-100"]:not([class*="dark:to-"]),
+  [class*="bg-gradient-"][class*="to-teal-50"]:not([class*="dark:to-"]) {
+    background-image: linear-gradient(135deg, var(--color-surface), var(--color-bg)) !important;
+  }
 }
 
 
@@ -997,18 +1259,12 @@ html body { top: 0 !important; }
   min-width: 44px;
 }
 
-/* Safe-area insets for both iOS (env()) and Android (JS-injected via MainActivity).
-   --safe-area-top / --safe-area-bottom are set either by JS (Android) or via @supports (iOS).
-   --app-header-height always derives from --safe-area-top so both paths work. */
-@supports (-webkit-touch-callout: none) {
-  /* iOS Safari / WKWebView: use env() */
-  :root {
-    --safe-area-top: env(safe-area-inset-top, 0px);
-    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
-  }
-}
-/* Recalculate header/nav heights whenever --safe-area-* change (applies on BOTH iOS and Android) */
+/* Safe-area insets for mobile browsers, standalone PWAs, and iOS/Android WebViews.
+   Inside Android MainActivity, system bar insets are consumed natively so env() is 0px.
+   In standalone PWAs / iOS Safari with viewport-fit=cover, env() supplies the exact inset. */
 :root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --app-header-height: calc(52px + var(--safe-area-top));
   --app-bottom-nav-height: calc(60px + var(--safe-area-bottom));
 }
@@ -1195,5 +1451,153 @@ html body { top: 0 !important; }
 .animate-cylinder-glow {
   animation: cylinderGlowPulse 2.4s ease-in-out infinite;
 }
+
+/* Circular Infinite Showcase Strip, Progress Ring & Window Header Text Roll */
+@keyframes circularMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes headerTextRoll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes headerTextSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes circularRingFill {
+  from {
+    stroke-dashoffset: 69.115;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.circular-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: circularMarquee 34s linear infinite;
+  will-change: transform;
+}
+
+.header-text-roll-enter {
+  animation: headerTextSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.header-text-roll-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  animation: headerTextRoll 16s linear infinite;
+  will-change: transform;
+}
+
+.circular-marquee-viewport:hover .circular-marquee-track,
+.circular-marquee-viewport:focus-within .circular-marquee-track,
+.mac-window-frame:hover .header-text-roll-track,
+.mac-window-frame:focus-within .header-text-roll-track {
+  animation-play-state: paused;
+}
+
+.circular-ring-progress {
+  stroke-dasharray: 69.115;
+  stroke-dashoffset: 69.115;
+  animation: circularRingFill 4.8s linear forwards;
+}
+
+.circular-ring-paused {
+  animation-play-state: paused;
+}
+
+/* 3D Frosted Card Deck Animation & Progress Beam */
+@keyframes deck3DFloat {
+  0%,
+  100% {
+    transform: perspective(1100px) rotateY(-12deg) rotateX(6deg) translate3d(0, -3px, 0);
+  }
+  50% {
+    transform: perspective(1100px) rotateY(-8deg) rotateX(3deg) translate3d(0, 3px, 0);
+  }
+}
+
+@keyframes deckCardSwap3D {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, -16px) rotateX(14deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg);
+  }
+}
+
+@keyframes deckBeamProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.deck-3d-stage {
+  transform-style: preserve-3d;
+  animation: deck3DFloat 8s ease-in-out infinite;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.deck-3d-wrapper:hover .deck-3d-stage {
+  animation-play-state: paused;
+  transform: perspective(1100px) rotateY(-4deg) rotateX(2deg) translate3d(0, -2px, 12px);
+}
+
+.deck-card-enter-3d {
+  transform-origin: 50% 60% -14px;
+  animation: deckCardSwap3D 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.deck-beam-fill {
+  transform-origin: left center;
+  animation: deckBeamProgress 4.8s linear forwards;
+}
+
+.deck-3d-wrapper:hover .deck-beam-fill,
+.deck-beam-paused {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circular-marquee-track,
+  .header-text-roll-track,
+  .header-text-roll-enter,
+  .circular-ring-progress,
+  .deck-3d-stage,
+  .deck-card-enter-3d,
+  .deck-beam-fill {
+    animation: none;
+    stroke-dashoffset: 0;
+    transform: none;
+  }
+}
+
 
 

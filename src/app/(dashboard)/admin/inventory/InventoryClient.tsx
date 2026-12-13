@@ -32,6 +32,7 @@ import {
 } from "recharts";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 
@@ -1226,65 +1227,66 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
   return (
     <>
       {/* Category Tabs */}
-      <div className="flex items-center justify-between gap-3 border-b border-gray-200 mb-6 flex-wrap">
-      <div className="flex overflow-x-auto">
-        {isTabAllowed("dashboard") && (
-          <button
-            onClick={() => { setActiveTab("dashboard"); setSelected(new Set()); }}
-            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "dashboard"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-          >
-            📊 Inventory Analysis
-          </button>
-        )}
-        {isTabAllowed("cylinders") && (
-          <button
-            onClick={() => { setActiveTab("cylinders"); setSelected(new Set()); }}
-            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "cylinders"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-          >
-            🔥 Gas Cylinders
-          </button>
-        )}
-        {isTabAllowed("external") && (
-          <button
-            onClick={() => { setActiveTab("external"); setSelected(new Set()); }}
-            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all ${effectiveTab === "external"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-          >
-            📦 External Accessories
-          </button>
-        )}
-        {isTabAllowed("deleted") && (
-          <button
-            onClick={() => { setActiveTab("deleted"); setSelected(new Set()); }}
-            className={`py-2 px-4 text-[13px] font-semibold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${effectiveTab === "deleted"
-                ? "border-red-600 text-red-600"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-              }`}
-          >
-            🗑️ Deleted Items
-            {deletedProducts.length > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${effectiveTab === "deleted" ? "bg-red-100 text-red-700" : "bg-zinc-200 text-zinc-600"
-                }`}>
-                {deletedProducts.length}
-              </span>
-            )}
-          </button>
-        )}
-      </div>
-      <div className="pb-2">
-        <ExportActions
-          onExportPDF={handleExportInventoryPDF}
-          onExportExcel={handleExportInventoryExcel}
+      <div className="mb-5">
+        <PageTabs
+          tabs={[
+            ...(isTabAllowed("dashboard")
+              ? [{
+                  id: "dashboard" as const,
+                  label: "Inventory Analysis",
+                  icon: <BarChart2 className="w-4 h-4" />,
+                  activeClassName: "text-blue-600 dark:text-blue-400",
+                }]
+              : []),
+            ...(isTabAllowed("cylinders")
+              ? [{
+                  id: "cylinders" as const,
+                  label: "Gas Cylinders",
+                  icon: <Package className="w-4 h-4" />,
+                  activeClassName: "text-orange-600 dark:text-orange-400",
+                }]
+              : []),
+            ...(isTabAllowed("external")
+              ? [{
+                  id: "external" as const,
+                  label: "External Accessories",
+                  icon: <Boxes className="w-4 h-4" />,
+                  activeClassName: "text-emerald-600 dark:text-emerald-400",
+                }]
+              : []),
+            ...(isTabAllowed("deleted")
+              ? [{
+                  id: "deleted" as const,
+                  label: "Deleted Items",
+                  icon: <Trash2 className="w-4 h-4" />,
+                  activeClassName: "text-rose-600 dark:text-rose-400",
+                  badge:
+                    deletedProducts.length > 0 ? (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                          effectiveTab === "deleted"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                        }`}
+                      >
+                        {deletedProducts.length}
+                      </span>
+                    ) : undefined,
+                }]
+              : []),
+          ] as PageTabItem<"dashboard" | "cylinders" | "external" | "deleted">[]}
+          activeTab={(effectiveTab ?? "dashboard") as "dashboard" | "cylinders" | "external" | "deleted"}
+          onChange={(id) => {
+            setActiveTab(id);
+            setSelected(new Set());
+          }}
+          rightSlot={
+            <ExportActions
+              onExportPDF={handleExportInventoryPDF}
+              onExportExcel={handleExportInventoryExcel}
+            />
+          }
         />
-      </div>
       </div>
 
       {/* Success banner */}

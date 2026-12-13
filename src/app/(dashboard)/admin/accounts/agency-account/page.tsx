@@ -2,8 +2,7 @@ import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ArrowLeft, Building2 } from "lucide-react";
-import Link from "next/link";
+import { Building2 } from "lucide-react";
 import { AgencyAccountClient } from "./AgencyAccountClient";
 
 export default async function AgencyAccountPage() {
@@ -62,15 +61,6 @@ export default async function AgencyAccountPage() {
 
   return (
     <div>
-      <div className="mb-4">
-        <Link
-          href="/admin/accounts"
-          className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800 transition"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Accounts
-        </Link>
-      </div>
-
       <PageHeader
         title="Agency Accounts Dashboard"
         subtitle="Manage official bank accounts synced with LPG agency operations, salary payouts, and oil company transactions"

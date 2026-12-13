@@ -464,6 +464,18 @@ export function Sidebar({
   const sections = filterSections(getNavSections(role, base, customRolePermissions), enabledFeatures);
   const t = useTranslations();
 
+  // Pick only the single most-specific (longest) matching route so parent routes like
+  // /admin/accounts do not stay highlighted alongside child routes like /admin/accounts/agency-account.
+  const activeHref =
+    sections
+      .flatMap((section) => section.items.map((item) => item.href))
+      .filter((href) => {
+        const cleanHref = href.split("?")[0];
+        if (pathname === cleanHref) return true;
+        return cleanHref !== base && pathname.startsWith(`${cleanHref}/`);
+      })
+      .sort((a, b) => b.split("?")[0].length - a.split("?")[0].length)[0] ?? null;
+
   useEffect(() => {
     if (!mobileOpen || !onCloseMobile) return;
     const onBack = () => onCloseMobile();
@@ -532,6 +544,7 @@ export function Sidebar({
       "Finance Dashboard": "finance_dashboard",
       "Personal Accounts": "personal_accounts",
       "Agency Account": "agency_account",
+      "Agency Accounts": "agency_account",
       "Fund Transfer": "fund_transfer",
       "Tax & ITR Summary": "tax_itr_summary",
       "Regulator Ledger": "regulator_ledger",
@@ -569,8 +582,8 @@ export function Sidebar({
         <div
           className="flex items-center justify-between flex-shrink-0"
           style={{
-            height: mobileOpen ? "calc(52px + env(safe-area-inset-top, 0px))" : 52,
-            paddingTop: mobileOpen ? "env(safe-area-inset-top, 0px)" : undefined,
+            height: mobileOpen ? "calc(52px + var(--safe-area-top, 0px))" : 52,
+            paddingTop: mobileOpen ? "var(--safe-area-top, 0px)" : undefined,
             paddingLeft: collapsed && !mobileOpen ? 14 : 16,
             paddingRight: collapsed && !mobileOpen ? 14 : 16,
             borderBottom: "1px solid var(--color-sidebar-border)",
@@ -593,7 +606,7 @@ export function Sidebar({
               </div>
             )}
             {(!collapsed || mobileOpen) && (
-              <span className="ml-2.5 text-[14px] font-semibold text-zinc-900 tracking-tight truncate">
+              <span className="ml-2.5 text-[14px] font-semibold text-zinc-900 dark:text-white tracking-tight truncate">
                 {agencyName ?? "GasAgency"}
               </span>
             )}
@@ -613,7 +626,10 @@ export function Sidebar({
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-3" style={{ padding: collapsed && !mobileOpen ? "12px 6px" : "12px 8px" }}>
+        <nav
+          className="flex-1 overflow-y-auto sidebar-nav-scroll py-3"
+          style={{ padding: collapsed && !mobileOpen ? "12px 6px" : "12px 8px" }}
+        >
           {sections.map((section, si) => (
             <div key={si} className={si > 0 ? "mt-4" : ""}>
               {section.label && (!collapsed || mobileOpen) && (
@@ -623,9 +639,9 @@ export function Sidebar({
                     : section.label}
                 </p>
               )}
-              {section.items.map((item) => {
-                const isActive = pathname === item.href ||
-                  (item.href !== base && pathname.startsWith(item.href));
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const isActive = item.href === activeHref;
                 const translatedLabel = t.has(`nav.${getTranslationKey(item.label)}`)
                   ? t(`nav.${getTranslationKey(item.label)}`)
                   : item.label;
@@ -647,8 +663,9 @@ export function Sidebar({
                     <span className="nav-icon flex-shrink-0">{item.icon}</span>
                     {(!collapsed || mobileOpen) && <span className="truncate">{translatedLabel}</span>}
                   </Link>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           ))}
         </nav>
@@ -660,7 +677,7 @@ export function Sidebar({
             borderTop: "1px solid var(--color-sidebar-border)",
             paddingTop: 8,
             paddingRight: collapsed && !mobileOpen ? 6 : 8,
-            paddingBottom: mobileOpen ? "max(16px, env(safe-area-inset-bottom, 16px))" : 8,
+            paddingBottom: mobileOpen ? "max(16px, var(--safe-area-bottom, 16px))" : 8,
             paddingLeft: collapsed && !mobileOpen ? 6 : 8,
           }}
         >
@@ -673,8 +690,8 @@ export function Sidebar({
                 {userName.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-medium text-zinc-900 truncate leading-none mb-0.5">{userName}</p>
-                <p className="text-[11px] leading-none truncate font-medium text-blue-600 mt-0.5" title={customRoleName || undefined}>
+                <p className="text-[12px] font-medium text-zinc-900 dark:text-white truncate leading-none mb-0.5">{userName}</p>
+                <p className="text-[11px] leading-none truncate font-medium text-blue-600 dark:text-blue-400 mt-0.5" title={customRoleName || undefined}>
                   {customRoleName || (t.has(`roles.${role}`) ? t(`roles.${role}`) : (ROLE_LABELS[role] || role))}
                 </p>
               </div>

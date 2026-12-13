@@ -22,10 +22,16 @@ import InteractiveLandingCockpit from "./InteractiveLandingCockpit";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 antialiased selection:bg-blue-600 selection:text-white">
+    <div
+      className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 antialiased selection:bg-blue-600 selection:text-white"
+      style={{ paddingBottom: "var(--safe-area-bottom, 0px)" }}
+    >
 
       {/* ── 1. Top Announcement Bar ─────────────────────────────────────────── */}
-      <div className="bg-zinc-900 dark:bg-black text-zinc-300 text-xs py-2 px-4 border-b border-zinc-800">
+      <div
+        className="bg-zinc-900 dark:bg-black text-zinc-300 text-xs py-2 px-4 border-b border-zinc-800"
+        style={{ paddingTop: "calc(0.5rem + var(--safe-area-top, 0px))" }}
+      >
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -43,7 +49,10 @@ export default function LandingPage() {
       </div>
 
       {/* ── 2. Sticky Header ─────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80">
+      <header
+        className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80"
+        style={{ top: "var(--safe-area-top, 0px)" }}
+      >
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           {/* Logo & Brand */}
           <Link href="/" className="flex items-center gap-3 group">

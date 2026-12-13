@@ -39,6 +39,7 @@ import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-clien
 import { formatDate } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { TeamHeatmap } from "@/components/attendance/TeamHeatmap";
 import { AttendanceCalendarAdmin } from "@/components/attendance/AttendanceCalendarAdmin";
 import { StreakBadge } from "@/components/attendance/StreakBadge";
@@ -557,89 +558,79 @@ export function AttendancePageClient({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 gap-3">
-        <div>
-          <h1 className="text-[17px] font-semibold tracking-tight text-zinc-900">
-            Attendance Center
-          </h1>
-          <p className="text-[13px] mt-0.5 text-zinc-500">
-            Monitor and manage employee locations, shifts, &amp; hours
-          </p>
+      {/* Unified Header & Calendar + Tabs Toolbar */}
+      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white">
+              Attendance Center
+            </h1>
+            <p className="text-[13px] mt-0.5 text-slate-500 dark:text-slate-400">
+              Monitor and manage employee locations, shifts, &amp; hours
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+              View Date:
+            </span>
+            <DateNavigationHeader selectedDate={selectedDate} />
+          </div>
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span className="text-xs font-semibold text-zinc-500 whitespace-nowrap">View Date:</span>
-          <DateNavigationHeader selectedDate={selectedDate} />
-        </div>
-      </div>
 
-      {/* Tabs list */}
-      {noTabsPermitted ? (
-        <NoTabsPermittedBanner pageName="Staff Attendance" />
-      ) : (
-      <div className="flex border-b border-zinc-200 overflow-x-auto">
-        {isTabAllowed("summary") && (
-          <button
-            onClick={() => setActiveTab("summary")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              effectiveTab === "summary"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <List className="w-4 h-4" /> Today&apos;s Summary
-          </button>
-        )}
-        {isTabAllowed("map") && (
-          <button
-            onClick={() => setActiveTab("map")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              effectiveTab === "map"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <MapIcon className="w-4 h-4" /> Live Map View
-          </button>
-        )}
-        {isTabAllowed("heatmap") && (
-          <button
-            onClick={() => setActiveTab("heatmap")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              effectiveTab === "heatmap"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <Grid className="w-4 h-4" /> Calendar &amp; Heatmap
-          </button>
-        )}
-        {isTabAllowed("shifts") && (
-          <button
-            onClick={() => setActiveTab("shifts")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              effectiveTab === "shifts"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <Settings className="w-4 h-4" /> Shifts &amp; Regularization
-          </button>
-        )}
-        {isTabAllowed("reports") && (
-          <button
-            onClick={() => setActiveTab("reports")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all whitespace-nowrap ${
-              effectiveTab === "reports"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <FileText className="w-4 h-4" /> Analytics &amp; Reports
-          </button>
-        )}
+        {/* Single-Row Segmented Tabs */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          {noTabsPermitted ? (
+            <NoTabsPermittedBanner pageName="Staff Attendance" />
+          ) : (
+            <PageTabs
+              tabs={[
+                ...(isTabAllowed("summary")
+                  ? [{
+                      id: "summary" as const,
+                      label: "Today's Summary",
+                      icon: <List className="w-4 h-4" />,
+                      activeClassName: "text-blue-600 dark:text-blue-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("map")
+                  ? [{
+                      id: "map" as const,
+                      label: "Live Map View",
+                      icon: <MapIcon className="w-4 h-4" />,
+                      activeClassName: "text-emerald-600 dark:text-emerald-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("heatmap")
+                  ? [{
+                      id: "heatmap" as const,
+                      label: "Calendar & Heatmap",
+                      icon: <Grid className="w-4 h-4" />,
+                      activeClassName: "text-indigo-600 dark:text-indigo-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("shifts")
+                  ? [{
+                      id: "shifts" as const,
+                      label: "Shifts & Regularization",
+                      icon: <Settings className="w-4 h-4" />,
+                      activeClassName: "text-amber-600 dark:text-amber-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("reports")
+                  ? [{
+                      id: "reports" as const,
+                      label: "Analytics & Reports",
+                      icon: <FileText className="w-4 h-4" />,
+                      activeClassName: "text-purple-600 dark:text-purple-400",
+                    }]
+                  : []),
+              ] as PageTabItem<AttendanceTab>[]}
+              activeTab={(effectiveTab ?? "summary") as AttendanceTab}
+              onChange={(id) => setActiveTab(id)}
+            />
+          )}
+        </div>
       </div>
-      )}
 
       {/* Message banners */}
       {msg && (

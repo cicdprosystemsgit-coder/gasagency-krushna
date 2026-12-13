@@ -488,7 +488,7 @@ export async function getMonthlyMasterSheet(
     const specialPoints: DriverDistributionRow[] = [
       {
         driverId: "pt-godown",
-        driverName: "गोडाऊन (Direct Godown)",
+        driverName: "Direct Godown",
         isSpecialPoint: true,
         cylinder14Qty: godown14,
         cylinder19Qty: godown19,
@@ -498,7 +498,7 @@ export async function getMonthlyMasterSheet(
       },
       {
         driverId: "pt-office",
-        driverName: "कार्यालय / काउंटर (Office Counter)",
+        driverName: "Office / Counter",
         isSpecialPoint: true,
         cylinder14Qty: office14,
         cylinder19Qty: office19,
@@ -893,16 +893,16 @@ export async function getMonthlyMasterSheet(
     };
 
     const digitalCollections: DigitalCollectionRow[] = [
-      makeDigitalRow("Paytm", "पेटीएम (Paytm QR)"),
+      makeDigitalRow("Paytm", "Paytm QR"),
       makeDigitalRow("SAP", "SAP / Company Portal"),
-      makeDigitalRow("PhonePe", "फोन पे / जी-पे (PhonePe / GPay)"),
-      makeDigitalRow("Cheque/Bank", "चेक / बँक (Cheques)"),
+      makeDigitalRow("PhonePe", "PhonePe / GPay"),
+      makeDigitalRow("Cheque/Bank", "Cheque / Bank"),
     ];
     if ((recordedByChannel.Paybook || 0) > 0 || (receivedByChannel.Paybook || 0) > 0) {
-      digitalCollections.push(makeDigitalRow("Paybook", "पेबुक (Paybook)"));
+      digitalCollections.push(makeDigitalRow("Paybook", "Paybook"));
     }
     if ((recordedByChannel.Other || 0) > 0 || (receivedByChannel.Other || 0) > 0) {
-      digitalCollections.push(makeDigitalRow("Other", "इतर ऑनलाइन (Other UPI / Apps)"));
+      digitalCollections.push(makeDigitalRow("Other", "Other Online (UPI / Apps)"));
     }
 
     // ── 8. Block 8: बँक तपशील (Agency Bank Account Balances) ───────────────

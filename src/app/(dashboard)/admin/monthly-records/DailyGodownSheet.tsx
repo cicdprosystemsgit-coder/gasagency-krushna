@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -210,13 +209,13 @@ export default function DailyGodownSheet({
       </div>
 
       {/* Day tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-1 print:hidden">
+      <div className="flex gap-1 overflow-x-auto touch-scroll-x scrollbar-none pb-1 print:hidden">
         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
           <button
             key={d}
             onClick={() => onDayChange(d)}
             disabled={isLoading}
-            className={`flex h-7 min-w-[28px] flex-shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-medium transition disabled:cursor-not-allowed ${
+            className={`flex h-8 min-w-[32px] flex-shrink-0 items-center justify-center rounded-md px-2 text-xs font-medium transition cursor-pointer disabled:cursor-not-allowed ${
               d === day
                 ? "bg-blue-600 text-white shadow-sm"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600"
@@ -233,21 +232,21 @@ export default function DailyGodownSheet({
   const KpiRow = () => {
     const kpis = [
       {
-        label: "एकूण संकलन (Total Collection)",
+        label: "Total Collection",
         value: `₹${inr(data.totalDailyCollection)}`,
         icon: IndianRupee,
         color: "text-blue-600 dark:text-blue-400",
         bg: "bg-blue-50 dark:bg-blue-900/20",
       },
       {
-        label: "एकूण डिलिव्हरी (Total Deliveries)",
+        label: "Total Deliveries",
         value: `${data.totalDailyDeliveries}`,
         icon: Truck,
         color: "text-indigo-600 dark:text-indigo-400",
         bg: "bg-indigo-50 dark:bg-indigo-900/20",
       },
       {
-        label: "रोख शिल्लक (Cash in Safe)",
+        label: "Cash in Safe",
         value: `₹${inr(data.totalCountedCash)}`,
         icon: Package,
         color: "text-emerald-600 dark:text-emerald-400",
@@ -255,7 +254,7 @@ export default function DailyGodownSheet({
         extra: <VarianceBadge value={data.cashVariance} />,
       },
       {
-        label: "गोडाऊन खर्च (Godown Expenses)",
+        label: "Godown Expenses",
         value: `₹${inr(data.totalGodownExpenses)}`,
         icon: AlertTriangle,
         color: "text-orange-600 dark:text-orange-400",
@@ -304,20 +303,20 @@ export default function DailyGodownSheet({
 
   // ── Card A: Cash Counter ──────────────────────────────────────────────────
   const CashCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
       <SectionHeader
         icon={IndianRupee}
-        title="गोडाऊन रोख, नोटा व चिल्लर (Cash Counter)"
+        title="Godown Cash & Denomination Counter"
       />
 
       {/* Denominations Table */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto touch-scroll-x">
         <table className="w-full border-collapse">
           <thead>
             <tr>
-              <TH>नोट (Denomination)</TH>
-              <TH right>संख्या (Count)</TH>
-              <TH right>रक्कम (Amount)</TH>
+              <TH>Denomination</TH>
+              <TH right>Count</TH>
+              <TH right>Amount</TH>
             </tr>
           </thead>
           <tbody>
@@ -350,7 +349,7 @@ export default function DailyGodownSheet({
             })()}
             {/* Total */}
             <tr className="border-t-2 border-slate-200 dark:border-slate-600">
-              <TFoot>एकूण (Total)</TFoot>
+              <TFoot>Total</TFoot>
               <TFoot right></TFoot>
               <TFoot right>₹{inr(data.totalCountedCash)}</TFoot>
             </tr>
@@ -360,11 +359,11 @@ export default function DailyGodownSheet({
 
       {/* Counter Sales */}
       <div className="mt-3 rounded-lg bg-slate-50 p-2 dark:bg-slate-700/40">
-        <div className="flex justify-between text-xs">
+        <div className="flex justify-between gap-2 text-xs">
           <span className="text-slate-500 dark:text-slate-400">
-            काउंटर विक्री (Counter Sales)
+            Counter Sales
           </span>
-          <span className="font-semibold text-slate-700 dark:text-slate-200">
+          <span className="font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
             {data.counterSalesQty} × ₹{inr(data.counterSalesRate)} ={" "}
             <span className="text-blue-600 dark:text-blue-400">
               ₹{inr(data.counterSalesAmount)}
@@ -372,9 +371,9 @@ export default function DailyGodownSheet({
           </span>
         </div>
         {/* Variance */}
-        <div className="mt-1 flex justify-between text-xs">
+        <div className="mt-1 flex justify-between gap-2 text-xs">
           <span className="text-slate-500 dark:text-slate-400">
-            तफावत (Cash Variance)
+            Cash Variance
           </span>
           <VarianceBadge value={data.cashVariance} />
         </div>
@@ -407,13 +406,13 @@ export default function DailyGodownSheet({
           </span>
         </div>
         <div className="rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs dark:border-green-800 dark:bg-green-900/20">
-          <span className="text-slate-400">उधारी मिळाली (Received):</span>{" "}
+          <span className="text-slate-500 dark:text-slate-400">Credit Received:</span>{" "}
           <span className="font-semibold text-green-700 dark:text-green-400">
             ₹{inr(data.udhariReceived)}
           </span>
         </div>
         <div className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs dark:border-red-800 dark:bg-red-900/20">
-          <span className="text-slate-400">उधारी दिली (Given):</span>{" "}
+          <span className="text-slate-500 dark:text-slate-400">Credit Given:</span>{" "}
           <span className="font-semibold text-red-700 dark:text-red-400">
             ₹{inr(data.udhariGiven)}
           </span>
@@ -424,8 +423,8 @@ export default function DailyGodownSheet({
 
   // ── Card B: Godown Expenses ───────────────────────────────────────────────
   const ExpensesCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
-      <SectionHeader icon={AlertTriangle} title="गोडाऊन खर्च (Godown Expenses)" />
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+      <SectionHeader icon={AlertTriangle} title="Godown Expenses" />
 
       {/* Expense rows */}
       {data.godownExpenses.length === 0 ? (
@@ -435,12 +434,12 @@ export default function DailyGodownSheet({
           {data.godownExpenses.map((exp) => (
             <div
               key={exp.id}
-              className="flex justify-between rounded-lg bg-slate-50 px-2 py-1.5 text-xs dark:bg-slate-700/40"
+              className="flex justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-xs dark:bg-slate-700/40"
             >
               <span className="text-slate-600 dark:text-slate-300">
                 {exp.description}
               </span>
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
+              <span className="font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
                 ₹{inr(exp.amount)}
               </span>
             </div>
@@ -454,14 +453,14 @@ export default function DailyGodownSheet({
           <div className="mb-2 flex items-center gap-1">
             <Truck size={12} className="text-slate-400" />
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              वाहन गॅस (Vehicle Gas)
+              Vehicle Gas
             </span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto touch-scroll-x">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <TH>वाहन (Vehicle)</TH>
+                  <TH>Vehicle</TH>
                   <TH right>Qty</TH>
                   <TH right>Rate</TH>
                   <TH right>Total</TH>
@@ -492,11 +491,11 @@ export default function DailyGodownSheet({
       )}
 
       {/* Grand Total */}
-      <div className="mt-3 flex justify-between rounded-lg bg-orange-50 px-3 py-2 dark:bg-orange-900/20">
+      <div className="mt-3 flex justify-between gap-2 rounded-lg bg-orange-50 px-3 py-2 dark:bg-orange-900/20">
         <span className="text-xs font-semibold text-orange-700 dark:text-orange-400">
-          एकूण खर्च (Total Expenses)
+          Total Expenses
         </span>
-        <span className="text-sm font-bold text-orange-700 dark:text-orange-400">
+        <span className="text-sm font-bold text-orange-700 dark:text-orange-400 whitespace-nowrap">
           ₹{inr(data.totalGodownExpenses)}
         </span>
       </div>
@@ -505,10 +504,10 @@ export default function DailyGodownSheet({
 
   // ── Card C: Vehicle Dispatches ────────────────────────────────────────────
   const DispatchCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
-      <SectionHeader icon={Truck} title="मालाचा तपशील (Vehicle Dispatches)" />
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+      <SectionHeader icon={Truck} title="Vehicle Dispatches" />
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto touch-scroll-x">
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -527,8 +526,8 @@ export default function DailyGodownSheet({
                 key={v.vehicleId}
                 className="border-b border-slate-100 dark:border-slate-700"
               >
-                <TD className="font-medium">{v.vehicleNo}</TD>
-                <TD>{v.driverName}</TD>
+                <TD className="font-medium whitespace-nowrap">{v.vehicleNo}</TD>
+                <TD className="whitespace-nowrap">{v.driverName}</TD>
                 <TD right>{v.cylinder14Full}</TD>
                 <TD right>{v.cylinder14Empty}</TD>
                 <TD right>{v.cylinder19Full}</TD>
@@ -550,7 +549,7 @@ export default function DailyGodownSheet({
             )}
             {data.vehicleDispatches.length > 0 && (
               <tr className="border-t-2 border-slate-200 dark:border-slate-600">
-                <TFoot>एकूण (Total)</TFoot>
+                <TFoot>Total</TFoot>
                 <TFoot right></TFoot>
                 <TFoot right>{data.totalDispatched14Full}</TFoot>
                 <TFoot right>{data.totalDispatched14Empty}</TFoot>
@@ -569,10 +568,10 @@ export default function DailyGodownSheet({
           <div className="mb-2 flex items-center gap-1">
             <Layers size={12} className="text-blue-500" />
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              आजचे प्लांट लोड (Plant Loads Today)
+              Plant Loads Today
             </span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto touch-scroll-x">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -608,10 +607,10 @@ export default function DailyGodownSheet({
 
   // ── Card D: Daily Stock Movement ──────────────────────────────────────────
   const StockMovementCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
-      <SectionHeader icon={Layers} title="स्टॉक हालचाल (Daily Stock Movement)" />
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+      <SectionHeader icon={Layers} title="Daily Stock Movement" />
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto touch-scroll-x">
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -632,7 +631,7 @@ export default function DailyGodownSheet({
                 key={idx}
                 className="border-b border-slate-100 dark:border-slate-700"
               >
-                <TD className="font-medium">{row.productName}</TD>
+                <TD className="font-medium whitespace-nowrap">{row.productName}</TD>
                 <TD right>{row.openingFull}</TD>
                 <TD right>{row.openingEmpty}</TD>
                 <TD right>{row.loadFull}</TD>
@@ -665,13 +664,13 @@ export default function DailyGodownSheet({
 
   // ── Card E: Physical vs Computer Stock ────────────────────────────────────
   const PhysicalStockCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
       <SectionHeader
         icon={CheckCircle2}
-        title="प्रत्यक्ष vs सिस्टम शिल्लक (Physical vs Computer Stock)"
+        title="Physical vs Computer Stock"
       />
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto touch-scroll-x">
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -690,7 +689,7 @@ export default function DailyGodownSheet({
                 key={idx}
                 className="border-b border-slate-100 dark:border-slate-700"
               >
-                <TD className="font-medium">{row.productName}</TD>
+                <TD className="font-medium whitespace-nowrap">{row.productName}</TD>
                 <TD right>{row.physicalFull}</TD>
                 <TD right>{row.physicalEmpty}</TD>
                 <TD right>{row.computerFull}</TD>
@@ -734,10 +733,10 @@ export default function DailyGodownSheet({
 
   // ── Card F: Driver Empty Cylinder Dues ────────────────────────────────────
   const DriverDuesCard = () => (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
+    <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs dark:border-slate-700 dark:bg-slate-800">
       <SectionHeader
         icon={Users}
-        title="खाली सिलेंडर जमा व बाकी (Driver Empty Cylinder Dues)"
+        title="Driver Empty Cylinder Dues"
       />
 
       {data.driverEmptyDues.length === 0 ? (
@@ -745,15 +744,15 @@ export default function DailyGodownSheet({
           No driver data for this day
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto touch-scroll-x">
           <table className="w-full border-collapse">
             <thead>
               <tr>
                 <TH>Driver Name</TH>
-                <TH right>14.2 जमा (Returned)</TH>
-                <TH right>14.2 बाकी (Due)</TH>
-                <TH right>19 जमा (Returned)</TH>
-                <TH right>19 बाकी (Due)</TH>
+                <TH right>14.2 Returned</TH>
+                <TH right>14.2 Due</TH>
+                <TH right>19 Returned</TH>
+                <TH right>19 Due</TH>
                 <TH right>Pending Cust.</TH>
               </tr>
             </thead>
@@ -769,7 +768,7 @@ export default function DailyGodownSheet({
                         : ""
                     }`}
                   >
-                    <TD className={hasDue ? "font-semibold" : ""}>
+                    <TD className={`whitespace-nowrap ${hasDue ? "font-semibold" : ""}`}>
                       {row.driverName}
                       {hasDue && (
                         <AlertTriangle
@@ -806,7 +805,7 @@ export default function DailyGodownSheet({
               })}
               {/* Totals */}
               <tr className="border-t-2 border-slate-200 dark:border-slate-600">
-                <TFoot>एकूण (Total)</TFoot>
+                <TFoot>Total</TFoot>
                 <TFoot right></TFoot>
                 <TFoot right>{data.totalDue14}</TFoot>
                 <TFoot right></TFoot>
@@ -824,10 +823,10 @@ export default function DailyGodownSheet({
   return (
     <div className="space-y-4">
       {/* Day Navigation */}
-      <DayNav />
+      {DayNav()}
 
       {/* KPI Row */}
-      <KpiRow />
+      {KpiRow()}
 
       {isLoading ? (
         <>
@@ -846,19 +845,19 @@ export default function DailyGodownSheet({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Left column */}
             <div className="flex flex-col gap-4">
-              <CashCard />
-              <ExpensesCard />
+              {CashCard()}
+              {ExpensesCard()}
             </div>
             {/* Right column */}
             <div className="flex flex-col gap-4">
-              <DispatchCard />
+              {DispatchCard()}
             </div>
           </div>
 
           {/* Full-width bottom cards */}
-          <StockMovementCard />
-          <PhysicalStockCard />
-          <DriverDuesCard />
+          {StockMovementCard()}
+          {PhysicalStockCard()}
+          {DriverDuesCard()}
         </>
       )}
     </div>

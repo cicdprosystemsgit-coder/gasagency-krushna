@@ -58,7 +58,10 @@ export function Modal({
   if (!isModalOpen || !isMounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
+      style={{ paddingTop: "var(--safe-area-top, 0px)" }}
+    >
       {/* Backdrop */}
       <div
         className="absolute inset-0 animate-fade-in"
@@ -72,10 +75,10 @@ export function Modal({
 
       {/* Dialog — flex column so header + footer never scroll, only body does */}
       <div
-        className={`relative w-full flex flex-col animate-fade-up rounded-t-2xl sm:rounded-2xl border overflow-hidden shadow-2xl bg-[var(--color-surface)] dark:bg-zinc-900 pb-[env(safe-area-inset-bottom)] sm:pb-0 ${className || ""}`}
+        className={`relative w-full flex flex-col animate-fade-up rounded-t-2xl sm:rounded-2xl border overflow-hidden shadow-2xl bg-[var(--color-surface)] dark:bg-zinc-900 pb-[var(--safe-area-bottom,0px)] sm:pb-0 ${className || ""}`}
         style={{
           maxWidth: widths[size],
-          maxHeight: "calc(100dvh - 1rem)",
+          maxHeight: "calc(100dvh - 1rem - var(--safe-area-top, 0px))",
           borderColor: "var(--color-border)",
           boxShadow:
             "0 25px 50px -12px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.04)",

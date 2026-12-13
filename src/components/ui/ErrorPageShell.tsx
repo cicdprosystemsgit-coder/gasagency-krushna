@@ -65,13 +65,18 @@ export function ErrorPageShell({
   return (
     <div
       className="min-h-screen flex flex-col"
-      style={{ background: "#f8fafc", fontFamily: "'Inter', 'Segoe UI', sans-serif" }}
+      style={{
+        background: "#f8fafc",
+        fontFamily: "'Inter', 'Segoe UI', sans-serif",
+        paddingBottom: "var(--safe-area-bottom, 0px)",
+      }}
     >
       {/* ── Navbar ── */}
       <nav
         className="w-full flex items-center justify-between px-6 md:px-10"
         style={{
-          height: 56,
+          height: "calc(56px + var(--safe-area-top, 0px))",
+          paddingTop: "var(--safe-area-top, 0px)",
           background: "#ffffff",
           borderBottom: "1px solid #e2e8f0",
           position: "sticky",

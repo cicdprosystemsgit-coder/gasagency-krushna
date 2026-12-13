@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { format, parseISO, addDays, subDays } from "date-fns";
+import { format, parseISO } from "date-fns";
 import {
   Truck, CheckCircle2, Clock, AlertCircle, Fuel, Plus, Trash2,
-  Eye, RefreshCw, X, ShieldAlert, Sparkles, User, Calendar, ChevronLeft, ChevronRight
+  Eye, RefreshCw, X, ShieldAlert, Sparkles, User, Calendar
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { CalendarPicker } from "@/components/ui/CalendarPicker";
+import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { toast } from "sonner";
 import {
   reviewDeliveryCountRequest,
@@ -321,72 +322,30 @@ export function DeliveryRequestsClient({
         </div>
       </div>
 
-      {/* Calendar & Day-Wise Summary Bar */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Unified Day-Wise Filter & Tab Switcher Card */}
+      <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 whitespace-nowrap">
               <Calendar className="w-3.5 h-3.5 text-emerald-600" />
               Day-Wise Filter:
             </span>
 
-            <div className="flex items-center bg-zinc-50 border border-zinc-200 rounded-xl p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const prev = format(subDays(parseISO(selectedDate), 1), "yyyy-MM-dd");
-                  setSelectedDate(prev);
-                  setDateFilterMode("DAY");
-                }}
-                title="Previous Day"
-                className="p-1.5 text-zinc-600 hover:bg-white hover:text-zinc-900 rounded-lg transition"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <CalendarPicker
-                value={selectedDate}
-                onChange={(val) => {
-                  setSelectedDate(val);
-                  setDateFilterMode("DAY");
-                }}
-                align="left"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const next = format(addDays(parseISO(selectedDate), 1), "yyyy-MM-dd");
-                  setSelectedDate(next);
-                  setDateFilterMode("DAY");
-                }}
-                title="Next Day"
-                className="p-1.5 text-zinc-600 hover:bg-white hover:text-zinc-900 rounded-lg transition"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDate(todayKey);
+            <DateNavigationHeader
+              selectedDate={selectedDate}
+              onChange={(val) => {
+                setSelectedDate(val);
                 setDateFilterMode("DAY");
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                dateFilterMode === "DAY" && selectedDate === todayKey
-                  ? "bg-emerald-600 text-white border-emerald-600"
-                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
-              }`}
-            >
-              Today
-            </button>
+            />
 
             <button
               type="button"
               onClick={() => setDateFilterMode("ALL")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+              className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 dateFilterMode === "ALL"
-                  ? "bg-zinc-900 text-white border-zinc-900"
-                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                  ? "bg-slate-900 dark:bg-blue-600 text-white border-slate-900 dark:border-blue-600 shadow-xs"
+                  : "bg-white dark:bg-[#0F172A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50"
               }`}
             >
               All Dates ({initialRequests.length})
@@ -397,7 +356,7 @@ export function DeliveryRequestsClient({
             <button
               type="button"
               onClick={() => setDateFilterMode("ALL")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition self-start md:self-auto"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition self-start lg:self-auto cursor-pointer"
             >
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
               {otherDateActiveCount} pending/ready on other dates — View All
@@ -405,8 +364,62 @@ export function DeliveryRequestsClient({
           )}
         </div>
 
+        {/* Row 2: Unified Segmented Tabs */}
+        {!noTabsPermitted && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <PageTabs
+              tabs={[
+                ...(isTabAllowed("APPROVED")
+                  ? [{
+                      id: "APPROVED" as const,
+                      label: `Ready to Load (${approvedList.length})`,
+                      icon: <Truck className="w-4 h-4" />,
+                      activeClassName: "text-blue-600 dark:text-blue-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("PENDING")
+                  ? [{
+                      id: "PENDING" as const,
+                      label: `Pending Requests (${pendingList.length})`,
+                      icon: <Clock className="w-4 h-4" />,
+                      activeClassName: "text-amber-600 dark:text-amber-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("FULFILLED")
+                  ? [{
+                      id: "FULFILLED" as const,
+                      label: `Loaded History (${fulfilledList.length})`,
+                      icon: <CheckCircle2 className="w-4 h-4" />,
+                      activeClassName: "text-emerald-600 dark:text-emerald-400",
+                    }]
+                  : []),
+              ] as PageTabItem<"APPROVED" | "PENDING" | "FULFILLED">[]}
+              activeTab={(effectiveTab ?? "APPROVED") as "APPROVED" | "PENDING" | "FULFILLED"}
+              onChange={(id) => setActiveTab(id)}
+              rightSlot={
+                <div className="flex items-center gap-2">
+                  {effectiveTab === "PENDING" && pendingList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBulkApprove}
+                      disabled={isPending}
+                      className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Accept All ({pendingList.length})
+                    </button>
+                  )}
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
+                    Showing {displayedRequests.length} record{displayedRequests.length !== 1 ? "s" : ""}
+                  </span>
+                </div>
+              }
+            />
+          </div>
+        )}
+
         {/* Day-Wise Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-zinc-100 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/70">
             <span className="text-[10px] font-bold uppercase text-zinc-400 block">
               {dateFilterMode === "DAY" ? format(parseISO(selectedDate), "dd MMM yyyy") : "All Dates"}
@@ -450,72 +463,11 @@ export function DeliveryRequestsClient({
         )}
       </div>
 
-      {/* Tabs */}
+      {/* Tab Content */}
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Vehicle Loading Requests" />
       ) : (
       <>
-      <div className="flex items-center justify-between border-b border-zinc-200 pb-2 flex-wrap gap-2">
-        <div className="flex gap-2 flex-wrap items-center">
-          {isTabAllowed("APPROVED") && (
-            <button
-              onClick={() => setActiveTab("APPROVED")}
-              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-                effectiveTab === "APPROVED"
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              Ready to Load ({approvedList.length})
-            </button>
-          )}
-
-          {isTabAllowed("PENDING") && (
-            <button
-              onClick={() => setActiveTab("PENDING")}
-              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-                effectiveTab === "PENDING"
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-              }`}
-            >
-              <Clock className="w-4 h-4" />
-              Pending Requests ({pendingList.length})
-            </button>
-          )}
-
-          {isTabAllowed("FULFILLED") && (
-            <button
-              onClick={() => setActiveTab("FULFILLED")}
-              className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition ${
-                effectiveTab === "FULFILLED"
-                  ? "bg-zinc-900 text-white shadow-sm"
-                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              Loaded History ({fulfilledList.length})
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {effectiveTab === "PENDING" && pendingList.length > 0 && (
-            <button
-              onClick={handleBulkApprove}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-xs disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Accept All ({pendingList.length})
-            </button>
-          )}
-          <span className="text-xs text-zinc-500 font-medium">
-            Showing {displayedRequests.length} record{displayedRequests.length !== 1 ? "s" : ""}
-          </span>
-        </div>
-      </div>
 
       {/* Requests List */}
       {displayedRequests.length === 0 ? (

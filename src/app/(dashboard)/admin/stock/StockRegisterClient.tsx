@@ -4,25 +4,17 @@ import React, { useState, useTransition, useEffect, Fragment } from "react";
 import Link from "next/link";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Save,
-  RotateCcw,
   Truck,
-  Building2,
-  Package,
   Layers,
   Banknote,
   AlertTriangle,
   CheckCircle2,
   TrendingDown,
-  TrendingUp,
   Receipt,
   User,
   History,
-  FileSpreadsheet,
   ArrowUpRight,
   ArrowDownLeft,
   Search,
@@ -31,6 +23,8 @@ import {
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import { exportStockRegisterPDF, exportStockRegisterExcel } from "@/lib/exports/stock-export";
 import {
   saveDailyStockAudit,
@@ -60,6 +54,17 @@ interface ExpenseItem {
   addedByName: string;
 }
 
+interface ProductHistoryStats {
+  totalLoadedIn: number;
+  totalDelivered: number;
+  totalReturnedEmpties: number;
+  totalEmptiesToPlant: number;
+  totalCancelled: number;
+  totalOfficeSales: number;
+  currentNetBalance: number;
+  currentEmptyBalance: number;
+}
+
 interface StockRegisterClientProps {
   initialDate: string;
   initialData: {
@@ -67,7 +72,9 @@ interface StockRegisterClientProps {
     staffBalances: StaffStockBalance[];
     cashNotes: Record<string, number>;
     expenses: ExpenseItem[];
-    registerRecord: any;
+    registerRecord: {
+      physicalStock?: Record<string, { full?: number; empty?: number }>;
+    } | null;
     deliveryBoyUdhariSummary?: DeliveryBoyUdhariRecord[];
   };
   products: ProductItem[];
@@ -85,14 +92,9 @@ export function StockRegisterClient({
   const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("stock");
   const SR_TABS = ["summary", "staff", "cash", "delivery_udhari", "product_history"] as const;
   const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, SR_TABS);
-  useEffect(() => {
-    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
-      setActiveTab(effectiveTab);
-    }
-  }, [noTabsPermitted, effectiveTab, activeTab]);
   const [categories, setCategories] = useState(initialData.categories);
-  const [staffBalances, setStaffBalances] = useState(initialData.staffBalances);
-  const [expenses, setExpenses] = useState(initialData.expenses);
+  const staffBalances = initialData.staffBalances;
+  const expenses = initialData.expenses;
   const deliveryBoyUdhariList = initialData.deliveryBoyUdhariSummary || [];
   const totalShortageToday = deliveryBoyUdhariList.reduce((sum, d) => sum + (d.shortageAmount || 0), 0);
   const totalUdhariBooked = deliveryBoyUdhariList
@@ -149,10 +151,19 @@ export function StockRegisterClient({
 
   // Product History Tab state
   const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id || "");
-  const [productEvents, setProductEvents] = useState<ProductStockHistoryEvent[]>([]);
-  const [productStats, setProductStats] = useState<any>(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyResult, setHistoryResult] = useState<{
+    productId: string;
+    events: ProductStockHistoryEvent[];
+    stats: ProductHistoryStats | null;
+    error?: string;
+  } | null>(null);
   const [historySearch, setHistorySearch] = useState("");
+  const historyLoading =
+    effectiveTab === "product_history" &&
+    Boolean(selectedProductId) &&
+    historyResult?.productId !== selectedProductId;
+  const productEvents = historyResult?.productId === selectedProductId ? historyResult.events : [];
+  const productStats = historyResult?.productId === selectedProductId ? historyResult.stats : null;
 
   // Calculate Cash Total
   const cashTotal =
@@ -165,39 +176,45 @@ export function StockRegisterClient({
     (cashNotes.n10 || 0) * 10 +
     (cashNotes.coins || 0);
 
-  // Quick Date Navigation
-  const changeDateBy = (days: number) => {
-    const cur = new Date(selectedDate);
-    cur.setDate(cur.getDate() + days);
-    const nextDate = cur.toISOString().slice(0, 10);
-    window.location.href = `?date=${nextDate}`;
-  };
-
-  // Fetch product movement history
+  // Fetch product movement history when viewing history tab or changing product
   useEffect(() => {
-    if (!selectedProductId || activeTab !== "product_history") return;
+    if (!selectedProductId || effectiveTab !== "product_history") return;
     let active = true;
-    setHistoryLoading(true);
 
     getProductStockMovementHistory(selectedProductId)
       .then((res) => {
         if (!active) return;
         if (res.error) {
           setErrorMsg(res.error);
+          setHistoryResult({
+            productId: selectedProductId,
+            events: [],
+            stats: null,
+            error: res.error,
+          });
         } else {
-          setProductEvents(res.events || []);
-          setProductStats(res.stats || null);
+          setHistoryResult({
+            productId: selectedProductId,
+            events: res.events || [],
+            stats: res.stats || null,
+          });
         }
-        setHistoryLoading(false);
       })
       .catch(() => {
-        if (active) setHistoryLoading(false);
+        if (active) {
+          setHistoryResult({
+            productId: selectedProductId,
+            events: [],
+            stats: null,
+            error: "Failed to load product movement history",
+          });
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [selectedProductId, activeTab]);
+  }, [selectedProductId, effectiveTab]);
 
   // Agency Owner Stock Limits State
   const isOwner = ["ADMIN", "MANAGER"].includes(userRole);
@@ -216,9 +233,6 @@ export function StockRegisterClient({
   const lowStockCategories = categories.filter(
     (c) => c.minStock !== undefined && c.minStock > 0 && c.closingFull < c.minStock
   );
-  const overStockCategories = categories.filter(
-    (c) => c.maxStock !== undefined && c.maxStock > 0 && c.closingFull > c.maxStock
-  );
 
   const handleSaveStockLimits = () => {
     setErrorMsg("");
@@ -229,7 +243,7 @@ export function StockRegisterClient({
       if (res.error) {
         setErrorMsg(res.error);
       } else {
-        setSuccessMsg("Agency stock limits updated successfully! (साठा मर्यादा यशस्वीरित्या जतन करण्यात आल्या)");
+        setSuccessMsg("Agency stock limits updated successfully!");
         setIsLimitsModalOpen(false);
 
         setCategories((prev) =>
@@ -298,232 +312,201 @@ export function StockRegisterClient({
   });
 
   return (
-    <div className="space-y-6">
-      {/* Top Controls Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-zinc-200/90 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-xs">
-            <ClipboardCheck className="w-5 h-5" />
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      {/* Unified Top Controls Bar: Calendar + Actions + Segmented Tabs */}
+      <div className="bg-white dark:bg-[#0F172A] p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3 min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                Daily Stock &amp; Cylinder Tally Register
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                  Live Daily Reconciliation
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Complete physical vs. computer stock balance, staff cylinder ledger, and daily cash denominations.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
-              Daily Stock &amp; Cylinder Tally Register
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Live Daily Reconciliation
-              </span>
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Complete physical vs. computer stock balance, staff cylinder ledger, and daily cash denominations.
-            </p>
+
+          {/* Date Selector & Action buttons */}
+          <div className="flex items-center gap-2 flex-wrap w-full xl:w-auto xl:justify-end border-t xl:border-t-0 pt-3 xl:pt-0 border-slate-100 dark:border-slate-800">
+            <DateNavigationHeader
+              selectedDate={selectedDate}
+              onChange={(newDate) => {
+                setSelectedDate(newDate);
+                window.location.href = `?date=${newDate}`;
+              }}
+            />
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setIsLimitsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 hover:bg-slate-50 shadow-2xs transition cursor-pointer shrink-0"
+                title="Set Minimum & Maximum Stock Limits"
+              >
+                <Sliders className="w-3.5 h-3.5 text-blue-600" />
+                <span>Stock Limits</span>
+              </button>
+            )}
+
+            <ExportActions
+              size="md"
+              onExportPDF={() =>
+                exportStockRegisterPDF({
+                  selectedDate,
+                  categories,
+                  staffBalances,
+                  expenses,
+                  deliveryBoyUdhariList,
+                  cashNotes,
+                  cashTotal,
+                  physicalCounts,
+                })
+              }
+              onExportExcel={() =>
+                exportStockRegisterExcel({
+                  selectedDate,
+                  categories,
+                  staffBalances,
+                  expenses,
+                  deliveryBoyUdhariList,
+                  cashNotes,
+                  cashTotal,
+                  physicalCounts,
+                })
+              }
+            />
+
+            <button
+              type="button"
+              onClick={handleSaveAudit}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {isPending ? "Saving..." : "Save Daily Tally"}
+            </button>
           </div>
         </div>
 
-        {/* Date Selector & Action buttons */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center bg-zinc-50 border border-zinc-200 rounded-xl p-1 shadow-2xs">
-            <button
-              onClick={() => changeDateBy(-1)}
-              className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200 rounded-lg transition"
-              title="Previous Day"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                if (e.target.value) {
-                  window.location.href = `?date=${e.target.value}`;
-                }
-              }}
-              className="bg-transparent border-none text-xs font-bold text-zinc-800 px-2.5 py-1 focus:outline-none"
+        {/* Row 2: Unified Single-Row Segmented Tabs */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 w-full min-w-0">
+          {noTabsPermitted ? (
+            <NoTabsPermittedBanner pageName="Daily Stock Register" />
+          ) : (
+            <PageTabs
+              tabs={[
+                ...(isTabAllowed("summary")
+                  ? [{
+                      id: "summary" as const,
+                      label: "1. Cylinder Stock Balance",
+                      icon: <Layers className="w-4 h-4" />,
+                      activeClassName: "text-blue-600 dark:text-blue-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("staff")
+                  ? [{
+                      id: "staff" as const,
+                      label: "2. Staff Empty & Short",
+                      icon: <User className="w-4 h-4" />,
+                      activeClassName: "text-indigo-600 dark:text-indigo-400",
+                      badge:
+                        staffBalances.length > 0 ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              staffShortCount > 0 ? "bg-rose-100 text-rose-800" : "bg-blue-100 text-blue-800"
+                            }`}
+                          >
+                            {staffShortCount > 0 ? `${staffShortCount} Short` : staffBalances.length}
+                          </span>
+                        ) : undefined,
+                    }]
+                  : []),
+                ...(isTabAllowed("cash")
+                  ? [{
+                      id: "cash" as const,
+                      label: "3. Cash & Expenses",
+                      icon: <Banknote className="w-4 h-4" />,
+                      activeClassName: "text-emerald-600 dark:text-emerald-400",
+                    }]
+                  : []),
+                ...(isTabAllowed("delivery_udhari")
+                  ? [{
+                      id: "delivery_udhari" as const,
+                      label: "4. Delivery Boy Cash & Udhari",
+                      icon: <Receipt className="w-4 h-4" />,
+                      activeClassName: "text-amber-600 dark:text-amber-400",
+                      badge:
+                        deliveryBoyUdhariList.length > 0 ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              hasShortages ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"
+                            }`}
+                          >
+                            {deliveryBoyUdhariList.length}
+                          </span>
+                        ) : undefined,
+                    }]
+                  : []),
+                ...(isTabAllowed("product_history")
+                  ? [{
+                      id: "product_history" as const,
+                      label: "5. Movement History",
+                      icon: <History className="w-4 h-4" />,
+                      activeClassName: "text-purple-600 dark:text-purple-400",
+                    }]
+                  : []),
+              ] as PageTabItem<"summary" | "staff" | "cash" | "delivery_udhari" | "product_history">[]}
+              activeTab={(effectiveTab ?? "summary") as "summary" | "staff" | "cash" | "delivery_udhari" | "product_history"}
+              onChange={(id) => setActiveTab(id)}
             />
-            <button
-              onClick={() => changeDateBy(1)}
-              className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200 rounded-lg transition"
-              title="Next Day"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {isOwner && (
-            <button
-              onClick={() => setIsLimitsModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 shadow-2xs transition cursor-pointer"
-              title="Set Minimum & Maximum Stock Limits"
-            >
-              <Sliders className="w-3.5 h-3.5 text-blue-600" />
-              <span>Stock Limits (साठा मर्यादा)</span>
-            </button>
           )}
-
-          <ExportActions
-            onExportPDF={() =>
-              exportStockRegisterPDF({
-                selectedDate,
-                categories,
-                staffBalances,
-                expenses,
-                deliveryBoyUdhariList,
-                cashNotes,
-                cashTotal,
-                physicalCounts,
-              })
-            }
-            onExportExcel={() =>
-              exportStockRegisterExcel({
-                selectedDate,
-                categories,
-                staffBalances,
-                expenses,
-                deliveryBoyUdhariList,
-                cashNotes,
-                cashTotal,
-                physicalCounts,
-              })
-            }
-          />
-
-          <button
-            onClick={handleSaveAudit}
-            disabled={isPending}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {isPending ? "Saving..." : "Save Daily Tally"}
-          </button>
         </div>
       </div>
 
       {/* Success & Error Banners */}
       {successMsg && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center justify-between">
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200 text-xs rounded-xl flex items-center justify-between gap-2">
           <span className="font-semibold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             {successMsg}
           </span>
-          <button onClick={() => setSuccessMsg("")} className="text-emerald-800 font-bold">
+          <button type="button" onClick={() => setSuccessMsg("")} className="text-emerald-800 dark:text-emerald-300 font-bold cursor-pointer">
             ✕
           </button>
         </div>
       )}
       {errorMsg && (
-        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center justify-between">
+        <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 text-xs rounded-xl flex items-center justify-between gap-2">
           <span className="font-semibold flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             {errorMsg}
           </span>
-          <button onClick={() => setErrorMsg("")} className="text-rose-800 font-bold">
+          <button type="button" onClick={() => setErrorMsg("")} className="text-rose-800 dark:text-rose-300 font-bold cursor-pointer">
             ✕
           </button>
         </div>
       )}
 
-      {/* Tabs Bar */}
-      {noTabsPermitted ? (
-        <NoTabsPermittedBanner pageName="Daily Stock Register" />
-      ) : (
-      <div className="flex border-b border-zinc-200 gap-1 overflow-x-auto">
-        {isTabAllowed("summary") && (
-          <button
-            onClick={() => setActiveTab("summary")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-              effectiveTab === "summary"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            1. Cylinder Stock Balance (दैनिक गोषवारा)
-          </button>
-        )}
-        {isTabAllowed("staff") && (
-          <button
-            onClick={() => setActiveTab("staff")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-              effectiveTab === "staff"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <User className="w-4 h-4" />
-            2. Staff Empty &amp; Short Balance (जमा बाकी व शॉर्ट)
-            {staffBalances.length > 0 && (
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                  staffShortCount > 0 ? "bg-rose-100 text-rose-800" : "bg-blue-100 text-blue-800"
-                }`}
-              >
-                {staffShortCount > 0 ? `${staffShortCount} Short` : staffBalances.length}
-              </span>
-            )}
-          </button>
-        )}
-        {isTabAllowed("cash") && (
-          <button
-            onClick={() => setActiveTab("cash")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-              effectiveTab === "cash"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <Banknote className="w-4 h-4" />
-            3. Cash Denominations &amp; Expenses (रोकड व खर्च)
-          </button>
-        )}
-        {isTabAllowed("delivery_udhari") && (
-          <button
-            onClick={() => setActiveTab("delivery_udhari")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-              effectiveTab === "delivery_udhari"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <Receipt className="w-4 h-4" />
-            4. Delivery Boy Udhari &amp; Cash (डिलिव्हरी बॉय रोख व उधारी)
-            {deliveryBoyUdhariList.length > 0 && (
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                  hasShortages ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"
-                }`}
-              >
-                {deliveryBoyUdhariList.length}
-              </span>
-            )}
-          </button>
-        )}
-        {isTabAllowed("product_history") && (
-          <button
-            onClick={() => setActiveTab("product_history")}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all flex items-center gap-1.5 ${
-              effectiveTab === "product_history"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            <History className="w-4 h-4" />
-            5. Per-Product Movement History (उत्पादन इतिहास व लेजर)
-          </button>
-        )}
-      </div>
-      )}
-
-      {/* TAB 1: CYLINDER STOCK BALANCE SUMMARY (EXCEL SHEET 1 & 2 REPLICA) */}
+      {/* TAB 1: CYLINDER STOCK BALANCE SUMMARY */}
       {!noTabsPermitted && effectiveTab === "summary" && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Vehicle Short / Customer Pending Cylinder Alert Strip */}
           {(totalVehicleShortToday > 0 || totalCustomerPendingToday > 0) && (
-            <div className="p-4 bg-amber-50/80 border border-amber-200 text-amber-950 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-100 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start sm:items-center gap-3">
-                <div className="p-2.5 bg-amber-100 text-rose-700 rounded-xl shrink-0">
+                <div className="p-2.5 bg-amber-100 dark:bg-amber-500/20 text-rose-700 dark:text-rose-300 rounded-xl shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-amber-950 flex items-center gap-2 flex-wrap">
-                    Delivery Reconciliation Notice (डिलिव्हरी शॉर्ट व बाकी सिलेंडर)
+                  <h4 className="text-xs font-bold text-amber-950 dark:text-amber-100 flex items-center gap-2 flex-wrap">
+                    Delivery Reconciliation Notice
                     {totalVehicleShortToday > 0 && (
                       <span className="text-[10px] bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full font-bold">
                         {totalVehicleShortToday} Short Cylinder{totalVehicleShortToday > 1 ? "s" : ""}
@@ -535,7 +518,7 @@ export function StockRegisterClient({
                       </span>
                     )}
                   </h4>
-                  <p className="text-[11px] text-amber-800 mt-0.5">
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
                     {categories
                       .filter((c) => (c.shortCylindersToday ?? 0) > 0 || (c.customerPendingToday ?? 0) > 0)
                       .map((c) => `${c.label}: ${c.shortCylindersToday ?? 0} Short, ${c.customerPendingToday ?? 0} Cust Pending`)
@@ -547,7 +530,7 @@ export function StockRegisterClient({
                 <button
                   type="button"
                   onClick={() => setActiveTab("staff")}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-[11px] font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 text-[11px] font-bold cursor-pointer"
                 >
                   View Staff Ledger
                 </button>
@@ -562,25 +545,26 @@ export function StockRegisterClient({
           )}
           {/* Low Stock Warning Banner */}
           {lowStockCategories.length > 0 && (
-            <div className="p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-100 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-rose-100 text-rose-700 rounded-xl">
+                <div className="p-2.5 bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 rounded-xl shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-rose-950 flex items-center gap-2">
-                    Low Stock Alert (कमी साठा इशारा)
+                  <h4 className="text-xs font-bold text-rose-950 dark:text-rose-100 flex items-center gap-2 flex-wrap">
+                    Low Stock Alert
                     <span className="text-[10px] bg-rose-200 text-rose-800 px-2 py-0.5 rounded-full font-bold">
                       {lowStockCategories.length} {lowStockCategories.length === 1 ? "Category" : "Categories"} below limit
                     </span>
                   </h4>
-                  <p className="text-[11px] text-rose-800 mt-0.5">
+                  <p className="text-[11px] text-rose-800 dark:text-rose-300 mt-0.5">
                     {lowStockCategories.map((c) => `${c.label}: Current Full ${c.closingFull} (Min Limit: ${c.minStock})`).join(" • ")}
                   </p>
                 </div>
               </div>
               {isOwner && (
                 <button
+                  type="button"
                   onClick={() => setIsLimitsModalOpen(true)}
                   className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer shrink-0"
                 >
@@ -590,80 +574,186 @@ export function StockRegisterClient({
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs">
-            <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
               <div>
-                <h3 className="text-sm font-bold text-zinc-850">
-                  Cylinder Stock Balance &amp; Audit Sheet (माळाचा तपशील व गोषवारा)
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100">
+                  Cylinder Stock Balance &amp; Audit Sheet
                 </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">
                   Opening stock, truck receipts, deliveries, NC/TV, returned empties, and closing balance.
                 </p>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-mono font-bold text-zinc-700 bg-white px-3 py-1.5 rounded-lg border border-zinc-200">
+              <div className="text-right shrink-0">
+                <span className="text-xs font-mono font-bold text-zinc-700 dark:text-slate-200 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-slate-700 whitespace-nowrap">
                   Date: {selectedDate}
                 </span>
               </div>
             </div>
 
-            {/* Mobile Vertical Category Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
-              {categories.map((c) => (
-                <div key={`mob-sr-${c.categoryKey}`} className="p-3.5 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100">{c.label}</span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700">
-                      Closing: {c.closingFull} Full / {c.closingEmpty} MT
-                    </span>
+            {/* Mobile Vertical Category Cards (< 768px) with full editable audit fields */}
+            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-slate-800">
+              {categories.map((c) => {
+                const cur = physicalCounts[c.categoryKey] || { full: "", empty: "" };
+                const diffFull = cur.full ? parseInt(cur.full, 10) - c.closingFull : 0;
+                const diffEmpty = c.isCylinder && cur.empty ? parseInt(cur.empty, 10) - c.closingEmpty : 0;
+                const isLow = c.minStock !== undefined && c.minStock > 0 && c.closingFull < c.minStock;
+                const isOver = c.maxStock !== undefined && c.maxStock > 0 && c.closingFull > c.maxStock;
+                const hasLimits = (c.minStock && c.minStock > 0) || (c.maxStock && c.maxStock > 0);
+                const sh = c.shortCylindersToday ?? 0;
+
+                return (
+                  <div key={`mob-sr-${c.categoryKey}`} className="p-3.5 space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-zinc-900 dark:text-slate-100">{c.label}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isLow ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                            LOW
+                          </span>
+                        ) : isOver ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            OVER
+                          </span>
+                        ) : hasLimits ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            OPTIMAL
+                          </span>
+                        ) : null}
+                        <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                          Comp: {c.closingFull} F{c.isCylinder ? ` / ${c.closingEmpty} MT` : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 bg-zinc-50/70 dark:bg-slate-900/60 p-2.5 rounded-xl border border-zinc-200/70 dark:border-slate-800">
+                      <div>
+                        <p className="text-[10px] text-zinc-400">Opening Stock</p>
+                        <p className="font-semibold text-zinc-800 dark:text-slate-200">{c.openingFull} Full{c.isCylinder ? ` / ${c.openingEmpty} MT` : ""}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400">Plant Inward / Ret</p>
+                        <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          +{c.loadReceivedFull} Full{c.isCylinder ? ` / -${c.loadReceivedEmpty} MT` : ""}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400">Delivered / NC-TV</p>
+                        <p className="font-semibold text-rose-600 dark:text-rose-400">
+                          -{c.deliveredQty} Del · -{c.ncTvQty} NC/TV
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-400">Empties Ret / Short</p>
+                        <p className="font-semibold text-blue-600 dark:text-blue-400">
+                          {c.isCylinder ? `+${c.emptiesReceived} MT` : "—"} ·{" "}
+                          <span className={sh > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}>
+                            {sh > 0 ? `-${sh} Short` : "0 Balanced"}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Editable Physical Count & Variance on Mobile */}
+                    <div className="grid grid-cols-3 gap-2 items-center bg-amber-50/40 dark:bg-amber-950/25 p-2.5 rounded-xl border border-amber-200/70 dark:border-amber-800/40">
+                      <div>
+                        <label className="block text-[10px] font-bold text-amber-900 dark:text-amber-300 mb-1">
+                          Phys Full
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder={String(c.closingFull)}
+                          value={cur.full}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPhysicalCounts((prev) => ({
+                              ...prev,
+                              [c.categoryKey]: { ...(prev[c.categoryKey] || { empty: "" }), full: val },
+                            }));
+                          }}
+                          className="w-full px-2 py-1 text-center text-xs font-bold border border-amber-300 dark:border-amber-700 rounded-lg bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-amber-900 dark:text-amber-300 mb-1">
+                          Phys MT
+                        </label>
+                        {c.isCylinder ? (
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder={String(c.closingEmpty)}
+                            value={cur.empty}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPhysicalCounts((prev) => ({
+                                ...prev,
+                                [c.categoryKey]: { ...(prev[c.categoryKey] || { full: "" }), empty: val },
+                              }));
+                            }}
+                            className="w-full px-2 py-1 text-center text-xs font-bold border border-amber-300 dark:border-amber-700 rounded-lg bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                          />
+                        ) : (
+                          <div className="py-1 text-center text-zinc-400 font-semibold">—</div>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[10px] font-bold text-zinc-500 dark:text-slate-400 mb-1">Variance</span>
+                        <span className={`font-extrabold ${
+                          diffFull < 0 || diffEmpty < 0
+                            ? "text-rose-600 dark:text-rose-400"
+                            : diffFull > 0 || diffEmpty > 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-zinc-500 dark:text-slate-400"
+                        }`}>
+                          {diffFull > 0 ? `+${diffFull}` : diffFull} F
+                          {c.isCylinder ? ` / ${diffEmpty > 0 ? `+${diffEmpty}` : diffEmpty} MT` : ""}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Opening</p><p className="font-semibold">{c.openingFull} Full{c.isCylinder ? ` / ${c.openingEmpty} MT` : ""}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Plant Inward</p><p className="font-semibold text-emerald-700">+{c.loadReceivedFull} Full{c.isCylinder && c.loadReceivedEmpty > 0 ? ` / -${c.loadReceivedEmpty} MT out` : ""}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Delivered</p><p className="font-semibold text-rose-600">-{c.deliveredQty} Full</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Empties Ret.</p><p className="font-semibold text-blue-600">{c.isCylinder ? `+${c.emptiesReceived} MT` : "—"}</p></div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto touch-scroll-x">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-zinc-100/75 border-b border-zinc-200 text-zinc-600 font-bold uppercase tracking-wider text-[11px]">
-                    <th className="px-4 py-3 min-w-[160px]">Particulars (तपशील)</th>
+                  <tr className="bg-zinc-100/75 dark:bg-slate-800/80 border-b border-zinc-200 dark:border-slate-700 text-zinc-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                    <th className="px-4 py-3 min-w-[210px] whitespace-nowrap">Particulars</th>
                     {categories.map((c) => (
-                      <th key={c.categoryKey} colSpan={2} className="px-3 py-2 text-center border-l border-zinc-200">
+                      <th key={c.categoryKey} colSpan={2} className="px-3 py-2 text-center border-l border-zinc-200 dark:border-slate-700 whitespace-nowrap">
                         {c.label}
                       </th>
                     ))}
                   </tr>
-                  <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold text-[10px]">
-                    <th className="px-4 py-2">Movement Category</th>
+                  <tr className="bg-zinc-50 dark:bg-slate-900/60 border-b border-zinc-200 dark:border-slate-700 text-zinc-500 dark:text-slate-400 font-bold text-[10px]">
+                    <th className="px-4 py-2 whitespace-nowrap">Movement Category</th>
                     {categories.map((c) => (
                       <Fragment key={`sub-${c.categoryKey}`}>
-                        <th className="px-2 py-1 text-center border-l border-zinc-200 bg-blue-50/50 text-blue-900">
-                          Full (फुल)
+                        <th className="px-2 py-1 text-center border-l border-zinc-200 dark:border-slate-700 bg-blue-50/50 dark:bg-blue-950/30 text-blue-900 dark:text-blue-300 whitespace-nowrap">
+                          Full
                         </th>
-                        <th className="px-2 py-1 text-center bg-zinc-100 text-zinc-700">
-                          MT / Empty (खाली)
+                        <th className="px-2 py-1 text-center bg-zinc-100 dark:bg-slate-800 text-zinc-700 dark:text-slate-300 whitespace-nowrap">
+                          MT / Empty
                         </th>
                       </Fragment>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200 text-zinc-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-slate-800 text-zinc-800 dark:text-slate-200">
                   {/* Row 1: Opening Stock */}
-                  <tr className="hover:bg-zinc-50/80 font-medium">
-                    <td className="px-4 py-3 font-semibold text-zinc-900">
-                      Opening Stock (सुरवातीचा माल)
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 font-medium">
+                    <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-slate-100">
+                      Opening Stock
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`open-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center font-bold text-blue-700 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center font-bold text-blue-700 dark:text-blue-400 border-l border-zinc-200 dark:border-slate-800">
                           {c.openingFull}
                         </td>
-                        <td className="px-3 py-2 text-center font-semibold text-zinc-600">
+                        <td className="px-3 py-2 text-center font-semibold text-zinc-600 dark:text-slate-300">
                           {c.isCylinder ? c.openingEmpty : "—"}
                         </td>
                       </Fragment>
@@ -671,14 +761,16 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 2: Truck Load Received (Filled Inward) */}
-                  <tr className="hover:bg-zinc-50/80 bg-emerald-50/30">
-                    <td className="px-4 py-3 font-semibold text-emerald-800 flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-emerald-600" />
-                      Plant Truck Inward / Load (लोड)
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 bg-emerald-50/30 dark:bg-emerald-950/15">
+                    <td className="px-4 py-3 font-semibold text-emerald-800 dark:text-emerald-300">
+                      <div className="flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>Plant Truck Inward / Load</span>
+                      </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`load-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center font-bold text-emerald-700 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center font-bold text-emerald-700 dark:text-emerald-400 border-l border-zinc-200 dark:border-slate-800">
                           +{c.loadReceivedFull}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-400">
@@ -689,14 +781,16 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 3: Deliveries / Outflow */}
-                  <tr className="hover:bg-zinc-50/80">
-                    <td className="px-4 py-3 font-semibold text-orange-850 flex items-center gap-1.5">
-                      <ArrowUpRight className="w-3.5 h-3.5 text-orange-600" />
-                      Dispatched / Delivered (वाटप तपशील)
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-semibold text-orange-850 dark:text-orange-300">
+                      <div className="flex items-center gap-1.5">
+                        <ArrowUpRight className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
+                        <span>Dispatched / Delivered</span>
+                      </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`del-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center font-bold text-rose-600 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center font-bold text-rose-600 dark:text-rose-400 border-l border-zinc-200 dark:border-slate-800">
                           -{c.deliveredQty}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-400">
@@ -707,13 +801,13 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 4: New Connections & TV Out */}
-                  <tr className="hover:bg-zinc-50/80">
-                    <td className="px-4 py-3 font-semibold text-purple-900">
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-semibold text-purple-900 dark:text-purple-300">
                       New Connections &amp; TV Out (NC / TV)
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`nctv-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center font-bold text-purple-700 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center font-bold text-purple-700 dark:text-purple-400 border-l border-zinc-200 dark:border-slate-800">
                           -{c.ncTvQty}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-400">
@@ -724,17 +818,19 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 5: Empties Received */}
-                  <tr className="hover:bg-zinc-50/80 bg-blue-50/20">
-                    <td className="px-4 py-3 font-semibold text-blue-900 flex items-center gap-1.5">
-                      <ArrowDownLeft className="w-3.5 h-3.5 text-blue-600" />
-                      Empties Received / Deposited (जमा)
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 bg-blue-50/20 dark:bg-blue-950/15">
+                    <td className="px-4 py-3 font-semibold text-blue-900 dark:text-blue-300">
+                      <div className="flex items-center gap-1.5">
+                        <ArrowDownLeft className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span>Empties Received / Deposited</span>
+                      </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`ret-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center text-zinc-400 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center text-zinc-400 border-l border-zinc-200 dark:border-slate-800">
                           —
                         </td>
-                        <td className="px-3 py-2 text-center font-bold text-blue-700">
+                        <td className="px-3 py-2 text-center font-bold text-blue-700 dark:text-blue-400">
                           {c.isCylinder ? `+${c.emptiesReceived}` : "—"}
                         </td>
                       </Fragment>
@@ -742,17 +838,19 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 5b: Empties Returned to Oil Company Plant */}
-                  <tr className="hover:bg-zinc-50/80 bg-amber-50/25">
-                    <td className="px-4 py-3 font-semibold text-amber-900 flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-amber-600" />
-                      Empties Returned to Plant (प्लांटला परत खाली)
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 bg-amber-50/25 dark:bg-amber-950/15">
+                    <td className="px-4 py-3 font-semibold text-amber-900 dark:text-amber-300">
+                      <div className="flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span>Empties Returned to Plant</span>
+                      </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`plant-ret-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center text-zinc-400 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center text-zinc-400 border-l border-zinc-200 dark:border-slate-800">
                           —
                         </td>
-                        <td className="px-3 py-2 text-center font-bold text-amber-700">
+                        <td className="px-3 py-2 text-center font-bold text-amber-700 dark:text-amber-400">
                           {c.isCylinder ? `-${c.loadReceivedEmpty}` : "—"}
                         </td>
                       </Fragment>
@@ -760,26 +858,28 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 5c: Vehicle Unsold Full Returned & Customer Pending / Short Cylinders */}
-                  <tr className="hover:bg-zinc-50/80 bg-sky-50/25">
-                    <td className="px-4 py-3 font-semibold text-sky-900">
-                      Vehicle Unsold Full Returned (परत फुल) / Cust Pending Empty
+                  <tr className="hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 bg-sky-50/25 dark:bg-sky-950/15">
+                    <td className="px-4 py-3 font-semibold text-sky-900 dark:text-sky-300">
+                      Vehicle Unsold Full Returned / Cust Pending Empty
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`veh-unsold-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center font-bold text-sky-700 border-l border-zinc-200">
+                        <td className="px-3 py-2 text-center font-bold text-sky-700 dark:text-sky-400 border-l border-zinc-200 dark:border-slate-800">
                           {c.vehicleUnsoldReturnedToday ? `+${c.vehicleUnsoldReturnedToday}` : "0"}
                         </td>
-                        <td className="px-3 py-2 text-center font-bold text-amber-700">
+                        <td className="px-3 py-2 text-center font-bold text-amber-700 dark:text-amber-400">
                           {c.isCylinder ? (c.customerPendingToday ?? 0) : "—"}
                         </td>
                       </Fragment>
                     ))}
                   </tr>
 
-                  <tr className={`hover:bg-zinc-50/80 ${totalVehicleShortToday > 0 ? "bg-rose-50/40" : ""}`}>
-                    <td className="px-4 py-3 font-bold text-rose-900 flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                      Delivery Short Cylinders (डिलिव्हरी शॉर्ट सिलेंडर)
+                  <tr className={`hover:bg-zinc-50/80 dark:hover:bg-slate-800/40 ${totalVehicleShortToday > 0 ? "bg-rose-50/40 dark:bg-rose-950/20" : ""}`}>
+                    <td className="px-4 py-3 font-bold text-rose-900 dark:text-rose-300">
+                      <div className="flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>Delivery Short Cylinders</span>
+                      </div>
                     </td>
                     {categories.map((c) => {
                       const sh = c.shortCylindersToday ?? 0;
@@ -788,7 +888,7 @@ export function StockRegisterClient({
                         <Fragment key={`veh-short-${c.categoryKey}`}>
                           <td
                             colSpan={2}
-                            className="px-3 py-2 text-center border-l border-zinc-200 font-bold"
+                            className="px-3 py-2 text-center border-l border-zinc-200 dark:border-slate-800 font-bold"
                           >
                             {sh > 0 ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px]">
@@ -799,7 +899,7 @@ export function StockRegisterClient({
                                 +{Math.abs(sh)} Surplus
                               </span>
                             ) : (
-                              <span className="text-emerald-700 text-[11px]">
+                              <span className="text-emerald-700 dark:text-emerald-400 text-[11px]">
                                 0 Balanced{dmg > 0 ? ` (${dmg} Dmg)` : ""}
                               </span>
                             )}
@@ -810,16 +910,16 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 6: Computer Calculated Closing Stock */}
-                  <tr className="bg-zinc-100/90 font-bold border-t-2 border-zinc-300">
-                    <td className="px-4 py-3 font-bold text-zinc-900">
-                      Computer Stock (सिस्टम शिल्लक)
+                  <tr className="bg-zinc-100/90 dark:bg-slate-800/80 font-bold border-t-2 border-zinc-300 dark:border-slate-700">
+                    <td className="px-4 py-3 font-bold text-zinc-900 dark:text-slate-100">
+                      Computer Stock
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`comp-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center text-blue-900 border-l border-zinc-300 font-extrabold text-[13px]">
+                        <td className="px-3 py-2 text-center text-blue-900 dark:text-blue-300 border-l border-zinc-300 dark:border-slate-700 font-extrabold text-[13px]">
                           {c.closingFull}
                         </td>
-                        <td className="px-3 py-2 text-center text-zinc-800 font-extrabold text-[13px]">
+                        <td className="px-3 py-2 text-center text-zinc-800 dark:text-slate-200 font-extrabold text-[13px]">
                           {c.isCylinder ? c.closingEmpty : "—"}
                         </td>
                       </Fragment>
@@ -827,15 +927,15 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 7: Physical Stock Input */}
-                  <tr className="bg-amber-50/40">
-                    <td className="px-4 py-3 font-bold text-amber-900">
-                      Physical Count (प्रत्यक्ष शिल्लक)
+                  <tr className="bg-amber-50/40 dark:bg-amber-950/20">
+                    <td className="px-4 py-3 font-bold text-amber-900 dark:text-amber-300">
+                      Physical Count
                     </td>
                     {categories.map((c) => {
                       const cur = physicalCounts[c.categoryKey] || { full: "", empty: "" };
                       return (
                         <Fragment key={`phys-${c.categoryKey}`}>
-                          <td className="px-2 py-1.5 text-center border-l border-zinc-200">
+                          <td className="px-2 py-1.5 text-center border-l border-zinc-200 dark:border-slate-800">
                             <input
                               type="number"
                               min="0"
@@ -848,7 +948,7 @@ export function StockRegisterClient({
                                   [c.categoryKey]: { ...(prev[c.categoryKey] || { empty: "" }), full: val },
                                 }));
                               }}
-                              className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 rounded bg-white text-zinc-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 dark:border-amber-700/80 rounded bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
                             />
                           </td>
                           <td className="px-2 py-1.5 text-center">
@@ -865,7 +965,7 @@ export function StockRegisterClient({
                                     [c.categoryKey]: { ...(prev[c.categoryKey] || { full: "" }), empty: val },
                                   }));
                                 }}
-                                className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 rounded bg-white text-zinc-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                className="w-16 px-1.5 py-1 text-center text-xs font-bold border border-amber-300 dark:border-amber-700/80 rounded bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
                               />
                             ) : (
                               <span className="text-zinc-400">—</span>
@@ -877,9 +977,9 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 8: Difference / Shortage */}
-                  <tr className="bg-zinc-50 font-bold border-t border-zinc-200">
-                    <td className="px-4 py-3 font-semibold text-zinc-700">
-                      Difference / Audit Variance (तफावत)
+                  <tr className="bg-zinc-50 dark:bg-slate-900/50 font-bold border-t border-zinc-200 dark:border-slate-800">
+                    <td className="px-4 py-3 font-semibold text-zinc-700 dark:text-slate-300">
+                      Difference / Audit Variance
                     </td>
                     {categories.map((c) => {
                       const phys = physicalCounts[c.categoryKey];
@@ -888,8 +988,8 @@ export function StockRegisterClient({
                       return (
                         <Fragment key={`diff-${c.categoryKey}`}>
                           <td
-                            className={`px-3 py-2 text-center border-l border-zinc-200 ${
-                              diffFull < 0 ? "text-rose-600" : diffFull > 0 ? "text-emerald-600" : "text-zinc-400"
+                            className={`px-3 py-2 text-center border-l border-zinc-200 dark:border-slate-800 ${
+                              diffFull < 0 ? "text-rose-600 dark:text-rose-400" : diffFull > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"
                             }`}
                           >
                             {diffFull > 0 ? `+${diffFull}` : diffFull}
@@ -899,9 +999,9 @@ export function StockRegisterClient({
                               !c.isCylinder
                                 ? "text-zinc-400"
                                 : diffEmpty < 0
-                                  ? "text-rose-600"
+                                  ? "text-rose-600 dark:text-rose-400"
                                   : diffEmpty > 0
-                                    ? "text-emerald-600"
+                                    ? "text-emerald-600 dark:text-emerald-400"
                                     : "text-zinc-400"
                             }`}
                           >
@@ -913,16 +1013,16 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 9: Minimum Stock Limit (Set by Agency Owner) */}
-                  <tr className="bg-blue-50/25 font-semibold border-t border-zinc-200">
-                    <td className="px-4 py-2.5 text-zinc-700">
-                      <div className="flex items-center justify-between">
-                        <span>Min Stock Limit (किमान साठा मर्यादा)</span>
+                  <tr className="bg-blue-50/25 dark:bg-blue-950/15 font-semibold border-t border-zinc-200 dark:border-slate-800">
+                    <td className="px-4 py-2.5 text-zinc-700 dark:text-slate-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Min Stock Limit</span>
                         <span className="text-[10px] text-zinc-400 font-normal">Reorder alert</span>
                       </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`min-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center border-l border-zinc-200 font-bold text-blue-900">
+                        <td className="px-3 py-2 text-center border-l border-zinc-200 dark:border-slate-800 font-bold text-blue-900 dark:text-blue-300">
                           {c.minStock !== undefined && c.minStock > 0 ? c.minStock : "—"}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-400 text-[11px]">
@@ -933,16 +1033,16 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 10: Maximum Stock Limit (Set by Agency Owner) */}
-                  <tr className="bg-blue-50/25 font-semibold">
-                    <td className="px-4 py-2.5 text-zinc-700">
-                      <div className="flex items-center justify-between">
-                        <span>Max Stock Limit (कमाल साठा मर्यादा)</span>
+                  <tr className="bg-blue-50/25 dark:bg-blue-950/15 font-semibold">
+                    <td className="px-4 py-2.5 text-zinc-700 dark:text-slate-300">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Max Stock Limit</span>
                         <span className="text-[10px] text-zinc-400 font-normal">Storage limit</span>
                       </div>
                     </td>
                     {categories.map((c) => (
                       <Fragment key={`max-${c.categoryKey}`}>
-                        <td className="px-3 py-2 text-center border-l border-zinc-200 font-bold text-blue-900">
+                        <td className="px-3 py-2 text-center border-l border-zinc-200 dark:border-slate-800 font-bold text-blue-900 dark:text-blue-300">
                           {c.maxStock !== undefined && c.maxStock > 0 ? c.maxStock : "—"}
                         </td>
                         <td className="px-3 py-2 text-center text-zinc-400 text-[11px]">
@@ -953,11 +1053,11 @@ export function StockRegisterClient({
                   </tr>
 
                   {/* Row 11: Stock Health & Alert Status */}
-                  <tr className="bg-zinc-50/90 font-bold border-t border-zinc-200">
-                    <td className="px-4 py-2.5 text-zinc-800">
+                  <tr className="bg-zinc-50/90 dark:bg-slate-900/60 font-bold border-t border-zinc-200 dark:border-slate-800">
+                    <td className="px-4 py-2.5 text-zinc-800 dark:text-slate-200">
                       <div className="flex items-center gap-1.5">
-                        <ShieldAlert className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Stock Health Status (साठा स्थिती)</span>
+                        <ShieldAlert className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span>Stock Health Status</span>
                       </div>
                     </td>
                     {categories.map((c) => {
@@ -966,21 +1066,21 @@ export function StockRegisterClient({
                       const hasLimits = (c.minStock && c.minStock > 0) || (c.maxStock && c.maxStock > 0);
 
                       return (
-                        <td key={`status-${c.categoryKey}`} colSpan={2} className="px-2 py-2 text-center border-l border-zinc-200">
+                        <td key={`status-${c.categoryKey}`} colSpan={2} className="px-2 py-2 text-center border-l border-zinc-200 dark:border-slate-800">
                           {isLow ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200 shadow-2xs">
                               <AlertTriangle className="w-3 h-3 text-rose-600" />
-                              LOW (कमी साठा)
+                              LOW
                             </span>
                           ) : isOver ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs">
                               <AlertTriangle className="w-3 h-3 text-amber-600" />
-                              OVER (जास्त साठा)
+                              OVER
                             </span>
                           ) : hasLimits ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
                               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              OPTIMAL (योग्य)
+                              OPTIMAL
                             </span>
                           ) : (
                             <span className="text-zinc-400 text-[11px]">—</span>
@@ -996,15 +1096,15 @@ export function StockRegisterClient({
         </div>
       )}
 
-      {/* TAB 2: STAFF EMPTY & SHORT CYLINDER TALLY LEDGER (SHEET 1 LEFT REPLICA) */}
+      {/* TAB 2: STAFF EMPTY & SHORT CYLINDER TALLY LEDGER */}
       {!noTabsPermitted && effectiveTab === "staff" && (
-        <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs space-y-4">
-          <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs space-y-4">
+          <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                Staff Empty &amp; Short Cylinder Tally Ledger (खाली व शॉर्ट सिलेंडर जमा बाकी)
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
+                Staff Empty &amp; Short Cylinder Tally Ledger
               </h3>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">
                 Synced with Trips, Customer Deliveries &amp; Cylinder Closing: Short = Loaded − (Unsold Full + Empty Ret + Customer Pending + Damaged).
               </p>
             </div>
@@ -1017,18 +1117,18 @@ export function StockRegisterClient({
               </Link>
               <Link
                 href={`${rolePrefix}/daily-sheet?date=${encodeURIComponent(selectedDate)}`}
-                className="px-3 py-1.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-100 text-zinc-800 text-xs font-bold"
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-zinc-300 dark:border-slate-700 hover:bg-zinc-100 text-zinc-800 dark:text-slate-200 text-xs font-bold"
               >
                 Manage Daily Sheet
               </Link>
             </div>
           </div>
 
-          <div className="p-4">
+          <div className="p-3.5 sm:p-4">
             {staffBalances.length === 0 ? (
-              <div className="py-12 text-center text-zinc-400 border border-dashed border-zinc-200 rounded-xl bg-zinc-50">
+              <div className="py-12 text-center text-zinc-400 border border-dashed border-zinc-200 dark:border-slate-800 rounded-xl bg-zinc-50 dark:bg-slate-900/40">
                 <User className="w-8 h-8 mx-auto mb-2 opacity-40 text-zinc-400" />
-                <p className="text-xs font-bold text-zinc-700">No staff deliveries logged for {selectedDate}</p>
+                <p className="text-xs font-bold text-zinc-700 dark:text-slate-300">No staff deliveries logged for {selectedDate}</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
                   Deliveries made via mobile field app or office entries will automatically reflect here.
                 </p>
@@ -1043,14 +1143,16 @@ export function StockRegisterClient({
                       <div
                         key={`mob-sb-${sb.staffId}`}
                         className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
-                          shortVal > 0 ? "border-rose-300 bg-rose-50/30" : "border-zinc-200 bg-white"
+                          shortVal > 0
+                            ? "border-rose-300 dark:border-rose-800/60 bg-rose-50/30 dark:bg-rose-950/20"
+                            : "border-zinc-200 dark:border-slate-800 bg-white dark:bg-slate-900/40"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div>
-                            <p className="font-bold text-zinc-900 text-sm">{sb.staffName}</p>
+                            <p className="font-bold text-zinc-900 dark:text-slate-100 text-sm">{sb.staffName}</p>
                             {sb.closingStatus && (
-                              <span className="text-[10px] font-semibold text-indigo-700">
+                              <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-400">
                                 Closing: {sb.closingStatus.replace(/_/g, " ")}
                               </span>
                             )}
@@ -1069,13 +1171,13 @@ export function StockRegisterClient({
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-3 gap-2 text-center bg-zinc-50 rounded-lg p-2">
-                          <div><span className="block text-[10px] text-zinc-400">Issued</span><strong className="text-blue-700">{sb.cylindersIssuedToday}</strong></div>
-                          <div><span className="block text-[10px] text-zinc-400">Delivered</span><strong className="text-emerald-700">{sb.cylindersDeliveredToday}</strong></div>
-                          <div><span className="block text-[10px] text-zinc-400">Unsold Full</span><strong className="text-sky-700">{sb.fullReturnedToday ?? 0}</strong></div>
-                          <div><span className="block text-[10px] text-zinc-400">Empties Ret</span><strong className="text-purple-700">{sb.emptiesReturnedToday}</strong></div>
-                          <div><span className="block text-[10px] text-zinc-400">Cust Pending</span><strong className="text-amber-700">{sb.customerPendingToday ?? 0}</strong></div>
-                          <div><span className="block text-[10px] text-zinc-400">Short</span><strong className={shortVal > 0 ? "text-rose-700" : "text-emerald-700"}>{shortVal}</strong></div>
+                        <div className="grid grid-cols-3 gap-2 text-center bg-zinc-50 dark:bg-slate-900 rounded-lg p-2">
+                          <div><span className="block text-[10px] text-zinc-400">Issued</span><strong className="text-blue-700 dark:text-blue-400">{sb.cylindersIssuedToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Delivered</span><strong className="text-emerald-700 dark:text-emerald-400">{sb.cylindersDeliveredToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Unsold Full</span><strong className="text-sky-700 dark:text-sky-400">{sb.fullReturnedToday ?? 0}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Empties Ret</span><strong className="text-purple-700 dark:text-purple-400">{sb.emptiesReturnedToday}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Cust Pending</span><strong className="text-amber-700 dark:text-amber-400">{sb.customerPendingToday ?? 0}</strong></div>
+                          <div><span className="block text-[10px] text-zinc-400">Short</span><strong className={shortVal > 0 ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}>{shortVal}</strong></div>
                         </div>
                       </div>
                     );
@@ -1083,18 +1185,18 @@ export function StockRegisterClient({
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden md:block overflow-x-auto touch-scroll-x">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-zinc-100 text-zinc-600 font-bold uppercase tracking-wider text-[11px]">
-                        <th className="px-4 py-3">Staff Name (नाव)</th>
-                        <th className="px-3 py-3 text-center">Loaded (लोड)</th>
-                        <th className="px-3 py-3 text-center">Delivered (वाटप)</th>
-                        <th className="px-3 py-3 text-center">Unsold Full (परत फुल)</th>
-                        <th className="px-3 py-3 text-center">Empties Ret (जमा खाली)</th>
-                        <th className="px-3 py-3 text-center">Cust Pending (ग्राहक बाकी)</th>
-                        <th className="px-3 py-3 text-center">Short Cylinders (शॉर्ट)</th>
-                        <th className="px-3 py-3 text-center">Status &amp; Sheet</th>
+                      <tr className="bg-zinc-100 dark:bg-slate-800/80 text-zinc-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                        <th className="px-4 py-3 whitespace-nowrap">Staff Name</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Loaded</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Delivered</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Unsold Full</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Empties Ret</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Cust Pending</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Short Cylinders</th>
+                        <th className="px-3 py-3 text-center whitespace-nowrap">Status &amp; Sheet</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200">
@@ -1195,34 +1297,34 @@ export function StockRegisterClient({
         </div>
       )}
 
-      {/* TAB 3: CASH DENOMINATIONS & GODOWN EXPENSES (SHEET 2 REPLICA) */}
+      {/* TAB 3: CASH DENOMINATIONS & GODOWN EXPENSES */}
       {!noTabsPermitted && effectiveTab === "cash" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* Left: Cash Notes Denomination Calculator */}
-          <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                  <Banknote className="w-4 h-4 text-emerald-600" />
-                  Cash Denominations Tally (रोकड तक्ता)
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
+                  <Banknote className="w-4 h-4 text-emerald-600 shrink-0" />
+                  Cash Denominations Tally
                 </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">Count of currency notes collected at closing</p>
+                <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">Count of currency notes collected at closing</p>
               </div>
-              <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap shrink-0">
                 Total: {formatCurrency(cashTotal)}
               </span>
             </div>
 
-            <div className="border border-zinc-200 rounded-xl overflow-hidden">
+            <div className="border border-zinc-200 dark:border-slate-800 rounded-xl overflow-x-auto touch-scroll-x">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-500">
-                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider">Denomination</th>
-                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-center">Count</th>
-                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">Amount</th>
+                  <tr className="bg-zinc-50 dark:bg-slate-800/80 border-b border-zinc-200 dark:border-slate-700 text-zinc-500 dark:text-slate-400">
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Denomination</th>
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-center whitespace-nowrap">Count</th>
+                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right whitespace-nowrap">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-zinc-100 dark:divide-slate-800">
                   {[
                     { label: "₹2,000 Notes", key: "n2000", multiplier: 2000 },
                     { label: "₹500 Notes", key: "n500", multiplier: 500 },
@@ -1231,13 +1333,13 @@ export function StockRegisterClient({
                     { label: "₹50 Notes", key: "n50", multiplier: 50 },
                     { label: "₹20 Notes", key: "n20", multiplier: 20 },
                     { label: "₹10 Notes", key: "n10", multiplier: 10 },
-                    { label: "Coins / चिल्लर", key: "coins", multiplier: 1 },
+                    { label: "Coins", key: "coins", multiplier: 1 },
                   ].map((note) => {
                     const count = cashNotes[note.key] || 0;
                     const lineTotal = count * note.multiplier;
                     return (
-                      <tr key={note.key} className={count > 0 ? "bg-emerald-50/30" : ""}>
-                        <td className="py-2 px-3 font-semibold text-zinc-700">{note.label}</td>
+                      <tr key={note.key} className={count > 0 ? "bg-emerald-50/30 dark:bg-emerald-950/15" : ""}>
+                        <td className="py-2 px-3 font-semibold text-zinc-700 dark:text-slate-200 whitespace-nowrap">{note.label}</td>
                         <td className="py-2 px-3 text-center">
                           <input
                             type="number"
@@ -1248,10 +1350,10 @@ export function StockRegisterClient({
                               const val = parseInt(e.target.value || "0", 10);
                               setCashNotes((prev) => ({ ...prev, [note.key]: Math.max(0, val) }));
                             }}
-                            className="w-24 text-center font-bold px-2 py-1 border border-zinc-200 rounded-lg text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            className="w-20 sm:w-24 text-center font-bold px-2 py-1 border border-zinc-200 dark:border-slate-700 rounded-lg text-xs bg-zinc-50 dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                           />
                         </td>
-                        <td className="py-2 px-3 font-mono font-bold text-zinc-900 text-right">
+                        <td className="py-2 px-3 font-mono font-bold text-zinc-900 dark:text-slate-100 text-right whitespace-nowrap">
                           {formatCurrency(lineTotal)}
                         </td>
                       </tr>
@@ -1261,52 +1363,52 @@ export function StockRegisterClient({
               </table>
             </div>
 
-            <div className="pt-3 border-t border-zinc-200 flex items-center justify-between">
-              <span className="font-bold text-sm text-zinc-900">Grand Total Cash (एकूण रोकड):</span>
-              <span className="font-extrabold text-base text-emerald-700 font-mono">
+            <div className="pt-3 border-t border-zinc-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span className="font-bold text-sm text-zinc-900 dark:text-slate-100">Grand Total Cash:</span>
+              <span className="font-extrabold text-base text-emerald-700 dark:text-emerald-400 font-mono whitespace-nowrap">
                 {formatCurrency(cashTotal)}
               </span>
             </div>
           </div>
 
           {/* Right: Daily Godown & Loading Expenses */}
-          <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-orange-600" />
-                  Daily Godown &amp; Field Expenses (गोडाऊन खर्च)
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-orange-600 shrink-0" />
+                  Daily Godown &amp; Field Expenses
                 </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">Hamali truck loading/unloading, local tempo fuel, etc.</p>
+                <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">Loading/unloading labour, local tempo fuel, and daily site costs.</p>
               </div>
             </div>
 
             {expenses.length === 0 ? (
-              <div className="py-12 text-center text-zinc-400 border border-dashed border-zinc-200 rounded-xl bg-zinc-50">
+              <div className="py-12 text-center text-zinc-400 border border-dashed border-zinc-200 dark:border-slate-800 rounded-xl bg-zinc-50 dark:bg-slate-900/40">
                 <Receipt className="w-8 h-8 mx-auto mb-2 opacity-40 text-zinc-400" />
-                <p className="text-xs font-bold text-zinc-700">No field expenses recorded for {selectedDate}</p>
+                <p className="text-xs font-bold text-zinc-700 dark:text-slate-300">No field expenses recorded for {selectedDate}</p>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
                   Logged expenses under Finance ➔ Expenses will display here automatically.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-zinc-100 text-xs">
+              <div className="divide-y divide-zinc-100 dark:divide-slate-800 text-xs">
                 {expenses.map((exp) => (
-                  <div key={exp.id} className="py-2.5 flex items-center justify-between">
+                  <div key={exp.id} className="py-2.5 flex items-center justify-between gap-2">
                     <div>
-                      <p className="font-bold text-zinc-900">{exp.description}</p>
+                      <p className="font-bold text-zinc-900 dark:text-slate-100">{exp.description}</p>
                       <span className="text-[10px] text-zinc-400 font-medium">
                         Category: {exp.category} · Logged by: {exp.addedByName}
                       </span>
                     </div>
-                    <span className="font-mono font-bold text-rose-600">
+                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap shrink-0">
                       -{formatCurrency(exp.amount)}
                     </span>
                   </div>
                 ))}
-                <div className="pt-3 flex items-center justify-between font-bold">
+                <div className="pt-3 flex items-center justify-between font-bold text-zinc-900 dark:text-slate-100">
                   <span>Total Day Expenses:</span>
-                  <span className="text-rose-700 font-mono text-sm">
+                  <span className="text-rose-700 dark:text-rose-400 font-mono text-sm whitespace-nowrap">
                     {formatCurrency(expenses.reduce((s, e) => s + e.amount, 0))}
                   </span>
                 </div>
@@ -1318,49 +1420,49 @@ export function StockRegisterClient({
 
       {/* TAB 4: DELIVERY BOY CASH & UDHARI RECONCILIATION */}
       {!noTabsPermitted && effectiveTab === "delivery_udhari" && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* KPI Header Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-zinc-200/90 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold shrink-0">
                 <TrendingDown className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Today's Cash Shortage</p>
-                <p className="text-lg font-extrabold text-rose-600">{formatCurrency(totalShortageToday)}</p>
-                <p className="text-[10px] text-zinc-400">एकूण रोख तूट</p>
+                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Today&apos;s Cash Shortage</p>
+                <p className="text-lg font-extrabold text-rose-600 dark:text-rose-400">{formatCurrency(totalShortageToday)}</p>
+                <p className="text-[10px] text-zinc-400">Total cash shortage</p>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-zinc-200/90 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold shrink-0">
                 <Receipt className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Added to Delivery Udhari</p>
-                <p className="text-lg font-extrabold text-amber-600">{formatCurrency(totalUdhariBooked)}</p>
-                <p className="text-[10px] text-zinc-400">उधारी खात्यात जमा</p>
+                <p className="text-lg font-extrabold text-amber-600 dark:text-amber-400">{formatCurrency(totalUdhariBooked)}</p>
+                <p className="text-[10px] text-zinc-400">Booked to udhari ledger</p>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-zinc-200/90 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold shrink-0">
                 <User className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Total Staff Udhari Balance</p>
-                <p className="text-lg font-extrabold text-purple-700">{formatCurrency(totalOutstandingUdhariSum)}</p>
-                <p className="text-[10px] text-zinc-400">एकूण बाकी उधारी</p>
+                <p className="text-lg font-extrabold text-purple-700 dark:text-purple-400">{formatCurrency(totalOutstandingUdhariSum)}</p>
+                <p className="text-[10px] text-zinc-400">Total outstanding udhari</p>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-zinc-200/90 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Active Closings</p>
-                <p className="text-lg font-extrabold text-blue-700">
+                <p className="text-lg font-extrabold text-blue-700 dark:text-blue-400">
                   {deliveryBoyUdhariList.filter((d) => d.submissionStatus === "APPROVED").length} / {deliveryBoyUdhariList.length}
                 </p>
                 <p className="text-[10px] text-zinc-400">Approved by Admin</p>
@@ -1369,49 +1471,75 @@ export function StockRegisterClient({
           </div>
 
           {/* Table */}
-          <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs">
-            <div className="p-4 bg-zinc-50 border-b border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-zinc-900">
-                  Delivery Boy Cash Reconciliation &amp; Udhari Register (डिलिव्हरी बॉय रोख ताळमेळ व उधारी नोंद)
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100">
+                  Delivery Boy Cash Reconciliation &amp; Udhari Register
                 </h3>
-                <p className="text-xs text-zinc-500 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">
                   Tracks actual cash submitted to manager, automatically transfers shortages into delivery boy udhari, and records manager &amp; admin verification.
                 </p>
               </div>
             </div>
 
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-slate-800">
               {deliveryBoyUdhariList.length === 0 ? (
                 <div className="px-4 py-10 text-center text-xs text-zinc-400">
                   No delivery boy closings submitted for this date yet.
                 </div>
               ) : deliveryBoyUdhariList.map((row) => (
-                <div key={`mob-dbu-${row.id}`} className="p-3.5 space-y-2 text-xs">
+                <div key={`mob-dbu-${row.id}`} className="p-3.5 space-y-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-zinc-900 dark:text-zinc-100">{row.deliveryBoyName}</p>
+                      <p className="font-semibold text-zinc-900 dark:text-slate-100 text-sm">{row.deliveryBoyName}</p>
                       {row.deliveryBoyPhone && <p className="text-[11px] text-zinc-400">{row.deliveryBoyPhone}</p>}
                     </div>
                     {row.shortageAmount > 0 ? (
-                      <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg">-{formatCurrency(row.shortageAmount)}</span>
+                      <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg shrink-0">-{formatCurrency(row.shortageAmount)}</span>
                     ) : row.excessAmount > 0 ? (
-                      <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg">+{formatCurrency(row.excessAmount)}</span>
+                      <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg shrink-0">+{formatCurrency(row.excessAmount)}</span>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-600">Balanced</span>
+                      <span className="text-xs font-semibold text-emerald-600 shrink-0">Balanced</span>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Del / Ret</p><p className="font-bold text-blue-600">{row.totalDelivered} / {row.returnedQty}</p></div>
+                  <div className="grid grid-cols-3 gap-2 bg-zinc-50/70 dark:bg-slate-900/50 rounded-xl p-2">
+                    <div><p className="text-[10px] text-zinc-400">Del / Ret</p><p className="font-bold text-blue-600 dark:text-blue-400">{row.totalDelivered} / {row.returnedQty}</p></div>
                     <div><p className="text-[10px] text-zinc-400">Expected</p><p className="font-bold">{formatCurrency(row.expectedCash)}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Given</p><p className="font-black text-blue-700">{formatCurrency(row.actualCashGiven)}</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Given</p><p className="font-black text-blue-700 dark:text-blue-400">{formatCurrency(row.actualCashGiven)}</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Online</p><p className="font-semibold text-purple-700 dark:text-purple-400">{formatCurrency(row.onlineAmount)}</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Cust Udhari</p><p className="font-semibold text-amber-700 dark:text-amber-400">{formatCurrency(row.customerUdhari)}</p></div>
+                    <div><p className="text-[10px] text-zinc-400">Staff Udhari</p><p className="font-bold text-purple-700 dark:text-purple-400">{formatCurrency(row.totalOutstandingUdhari)}</p></div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {row.shortageAmount > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                        <Receipt className="w-3 h-3 text-amber-600" />
+                        Added to Udhari ({formatCurrency(row.shortageAmount)})
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-zinc-400">No shortage transferred</span>
+                    )}
+                    {row.submissionStatus === "APPROVED" ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        ✓ Confirmed by Admin
+                      </span>
+                    ) : row.submissionStatus === "VERIFIED_BY_MANAGER" ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                        2/3 Manager Verified
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                        1/3 Submitted by Boy
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto touch-scroll-x">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-zinc-100/70 border-b border-zinc-200 text-zinc-600 font-bold uppercase text-[10px] tracking-wider">
@@ -1519,29 +1647,29 @@ export function StockRegisterClient({
 
       {/* TAB 5: PER-PRODUCT MOVEMENT HISTORY AUDIT */}
       {!noTabsPermitted && effectiveTab === "product_history" && (
-        <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs space-y-5 p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs space-y-4 sm:space-y-5 p-3.5 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-zinc-100 dark:border-slate-800 pb-4">
             <div>
-              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                <History className="w-4 h-4 text-blue-600" />
-                Per-Product Movement Ledger (उत्पादन इतिहास व लेजर)
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
+                <History className="w-4 h-4 text-blue-600 shrink-0" />
+                Per-Product Movement Ledger
               </h3>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-slate-400 mt-0.5">
                 Inspect every addition (+) and deduction (-) for any cylinder or accessory product.
               </p>
             </div>
 
             {/* Product dropdown selector */}
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <label className="text-xs font-bold text-zinc-600 whitespace-nowrap">Select Product:</label>
+              <label className="text-xs font-bold text-zinc-600 dark:text-slate-300 whitespace-nowrap">Select Product:</label>
               <select
                 value={selectedProductId}
                 onChange={(e) => setSelectedProductId(e.target.value)}
-                className="w-full sm:w-64 text-xs font-semibold px-3 py-2 border border-zinc-300 rounded-xl bg-white text-zinc-850 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full sm:w-64 text-xs font-semibold px-3 py-2 border border-zinc-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.isCylinder ? "🔥 Cylinder" : "📦 Accessory"})
+                    {p.name} ({p.isCylinder ? "Cylinder" : "Accessory"})
                   </option>
                 ))}
               </select>
@@ -1551,29 +1679,29 @@ export function StockRegisterClient({
           {/* Product Stats Summary Pills */}
           {productStats && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-blue-700 block">Filled Loaded In</span>
-                <span className="text-base font-extrabold text-blue-900">+{productStats.totalLoadedIn}</span>
+              <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/50 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Filled Loaded In</span>
+                <span className="text-base font-extrabold text-blue-900 dark:text-blue-200">+{productStats.totalLoadedIn}</span>
               </div>
-              <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-emerald-700 block">Delivered / Sold</span>
-                <span className="text-base font-extrabold text-emerald-900">-{productStats.totalDelivered}</span>
+              <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">Delivered / Sold</span>
+                <span className="text-base font-extrabold text-emerald-900 dark:text-emerald-200">-{productStats.totalDelivered}</span>
               </div>
-              <div className="p-3 bg-purple-50/70 border border-purple-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-purple-700 block">Counter OTC Sales</span>
-                <span className="text-base font-extrabold text-purple-900">-{productStats.totalOfficeSales}</span>
+              <div className="p-3 bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/50 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-purple-700 dark:text-purple-300 block">Counter OTC Sales</span>
+                <span className="text-base font-extrabold text-purple-900 dark:text-purple-200">-{productStats.totalOfficeSales}</span>
               </div>
-              <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-amber-700 block">Empties Returned</span>
-                <span className="text-base font-extrabold text-amber-900">+{productStats.totalReturnedEmpties}</span>
+              <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-300 block">Empties Returned</span>
+                <span className="text-base font-extrabold text-amber-900 dark:text-amber-200">+{productStats.totalReturnedEmpties}</span>
               </div>
-              <div className="p-3 bg-zinc-100 border border-zinc-200 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-zinc-600 block">Filled Balance</span>
-                <span className="text-base font-extrabold text-zinc-900">{productStats.currentNetBalance}</span>
+              <div className="p-3 bg-zinc-100 dark:bg-slate-800/80 border border-zinc-200 dark:border-slate-700 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-zinc-600 dark:text-slate-400 block">Filled Balance</span>
+                <span className="text-base font-extrabold text-zinc-900 dark:text-slate-100">{productStats.currentNetBalance}</span>
               </div>
-              <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-slate-600 block">Empty Balance</span>
-                <span className="text-base font-extrabold text-slate-900">{productStats.currentEmptyBalance ?? 0}</span>
+              <div className="p-3 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block">Empty Balance</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-slate-100">{productStats.currentEmptyBalance ?? 0}</span>
               </div>
             </div>
           )}
@@ -1586,31 +1714,31 @@ export function StockRegisterClient({
               placeholder="Search movement type, customer, or note..."
               value={historySearch}
               onChange={(e) => setHistorySearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+              className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white dark:bg-slate-900 text-zinc-900 dark:text-slate-100"
             />
           </div>
 
           {/* Chronological Movement Trail Table */}
-          <div className="overflow-x-auto border border-zinc-200 rounded-xl">
+          <div className="overflow-x-auto touch-scroll-x border border-zinc-200 dark:border-slate-800 rounded-xl">
             {historyLoading ? (
               <div className="py-12 text-center text-xs text-zinc-400">Loading product movement history...</div>
             ) : filteredEvents.length === 0 ? (
               <div className="py-12 text-center text-xs text-zinc-400">No stock movements found for this item.</div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full min-w-[600px] text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-zinc-100 text-zinc-600 font-bold uppercase tracking-wider text-[11px]">
-                    <th className="px-4 py-2.5">Date &amp; Time</th>
-                    <th className="px-4 py-2.5">Movement Type</th>
-                    <th className="px-4 py-2.5">Party / Route / Staff</th>
-                    <th className="px-4 py-2.5 text-center">Change Qty</th>
-                    <th className="px-4 py-2.5">Reference / Notes</th>
+                  <tr className="bg-zinc-100 dark:bg-slate-800/80 text-zinc-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                    <th className="px-4 py-2.5 whitespace-nowrap">Date &amp; Time</th>
+                    <th className="px-4 py-2.5 whitespace-nowrap">Movement Type</th>
+                    <th className="px-4 py-2.5 whitespace-nowrap">Party / Route / Staff</th>
+                    <th className="px-4 py-2.5 text-center whitespace-nowrap">Change Qty</th>
+                    <th className="px-4 py-2.5 whitespace-nowrap">Reference / Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200">
+                <tbody className="divide-y divide-zinc-200 dark:divide-slate-800">
                   {filteredEvents.map((ev) => (
-                    <tr key={ev.id} className="hover:bg-zinc-50 font-medium">
-                      <td className="px-4 py-2.5 text-zinc-500 whitespace-nowrap font-mono text-[11px]">
+                    <tr key={ev.id} className="hover:bg-zinc-50 dark:hover:bg-slate-800/40 font-medium">
+                      <td className="px-4 py-2.5 text-zinc-500 dark:text-slate-400 whitespace-nowrap font-mono text-[11px]">
                         {new Date(ev.timestamp).toLocaleDateString()} {new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td className="px-4 py-2.5">
@@ -1637,21 +1765,21 @@ export function StockRegisterClient({
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 font-bold text-zinc-800">{ev.sourceOrParty}</td>
-                      <td className="px-4 py-2.5 text-center">
+                      <td className="px-4 py-2.5 font-bold text-zinc-800 dark:text-slate-100 whitespace-nowrap">{ev.sourceOrParty}</td>
+                      <td className="px-4 py-2.5 text-center whitespace-nowrap">
                         <span
                           className={`font-mono font-bold text-xs ${
                             ev.quantityChange > 0
-                              ? "text-emerald-700"
+                              ? "text-emerald-700 dark:text-emerald-400"
                               : ev.quantityChange < 0
-                              ? "text-rose-600"
+                              ? "text-rose-600 dark:text-rose-400"
                               : "text-zinc-500"
                           }`}
                         >
                           {ev.quantityChange > 0 ? `+${ev.quantityChange}` : ev.quantityChange}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-zinc-500 text-[11px]">{ev.notes}</td>
+                      <td className="px-4 py-2.5 text-zinc-500 dark:text-slate-400 text-[11px]">{ev.notes}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1663,40 +1791,41 @@ export function StockRegisterClient({
 
       {/* Stock Limits Configuration Modal (Agency Owner / Manager) */}
       {isLimitsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-2xl rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#0F172A] w-full max-w-2xl rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
-            <div className="p-5 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+            <div className="p-4 sm:p-5 bg-zinc-50 dark:bg-slate-900/60 border-b border-zinc-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
                   <Sliders className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-zinc-900">
-                    Set Agency Stock Limits (साठा मर्यादा सेटिंग्ज)
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-slate-100">
+                    Set Agency Stock Limits
                   </h3>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-zinc-500 dark:text-slate-400">
                     Agency Owner control: define Minimum safety stock and Maximum godown limit for each cylinder.
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsLimitsModalOpen(false)}
-                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200 flex items-center justify-center font-bold text-sm transition cursor-pointer"
+                className="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-slate-200 hover:bg-zinc-200 dark:hover:bg-slate-800 flex items-center justify-center font-bold text-sm transition cursor-pointer shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="p-5 max-h-[70vh] overflow-y-auto space-y-4">
-              <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl text-blue-900 text-xs flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+            <div className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4">
+              <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 rounded-xl text-blue-900 dark:text-blue-200 text-xs flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">Owner Policy Enforcement</p>
-                  <p className="text-[11px] text-blue-700 mt-0.5">
+                  <p className="text-[11px] text-blue-700 dark:text-blue-300 mt-0.5">
                     <strong>Minimum Limit</strong> triggers low-stock alerts when stock drops below safety margins.
-                    <strong>Maximum Limit</strong> prevents over-ordering and godown congestion.
+                    <strong> Maximum Limit</strong> prevents over-ordering and godown congestion.
                   </p>
                 </div>
               </div>
@@ -1712,22 +1841,22 @@ export function StockRegisterClient({
                   return (
                     <div
                       key={`modal-${c.categoryKey}`}
-                      className="p-3.5 bg-white border border-zinc-200 rounded-xl hover:border-zinc-300 transition-all shadow-2xs space-y-3"
+                      className="p-3.5 bg-white dark:bg-slate-900/50 border border-zinc-200 dark:border-slate-800 rounded-xl hover:border-zinc-300 transition-all shadow-2xs space-y-3"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h4 className="text-xs font-bold text-zinc-900">{c.label}</h4>
-                          <span className="text-[11px] text-zinc-500">
-                            Current Full Closing Stock: <strong className="text-zinc-800">{c.closingFull}</strong>
+                          <h4 className="text-xs font-bold text-zinc-900 dark:text-slate-100">{c.label}</h4>
+                          <span className="text-[11px] text-zinc-500 dark:text-slate-400">
+                            Current Full Closing Stock: <strong className="text-zinc-800 dark:text-slate-200">{c.closingFull}</strong>
                           </span>
                         </div>
                         {isLow ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                            ⚠️ Low Stock Risk
+                            Low Stock Risk
                           </span>
                         ) : isOver ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                            ⚠️ Overstock Warning
+                            Overstock Warning
                           </span>
                         ) : minVal > 0 || maxVal > 0 ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -1736,10 +1865,10 @@ export function StockRegisterClient({
                         ) : null}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
-                          <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
-                            Minimum Stock Limit (किमान साठा)
+                          <label className="block text-[11px] font-semibold text-zinc-700 dark:text-slate-300 mb-1">
+                            Minimum Stock Limit
                           </label>
                           <div className="relative">
                             <input
@@ -1753,7 +1882,7 @@ export function StockRegisterClient({
                                   [c.categoryKey]: { ...(prev[c.categoryKey] || { maxStock: 0 }), minStock: val },
                                 }));
                               }}
-                              className="w-full px-3 py-1.5 text-xs font-bold border border-zinc-300 rounded-lg bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full px-3 pr-16 py-1.5 text-xs font-bold border border-zinc-300 dark:border-slate-700 rounded-lg bg-zinc-50 dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                               placeholder="e.g. 100"
                             />
                             <span className="absolute right-2.5 top-1.5 text-[10px] text-zinc-400 font-medium">cylinders</span>
@@ -1762,8 +1891,8 @@ export function StockRegisterClient({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
-                            Maximum Stock Limit (कमाल साठा)
+                          <label className="block text-[11px] font-semibold text-zinc-700 dark:text-slate-300 mb-1">
+                            Maximum Stock Limit
                           </label>
                           <div className="relative">
                             <input
@@ -1777,7 +1906,7 @@ export function StockRegisterClient({
                                   [c.categoryKey]: { ...(prev[c.categoryKey] || { minStock: 0 }), maxStock: val },
                                 }));
                               }}
-                              className="w-full px-3 py-1.5 text-xs font-bold border border-zinc-300 rounded-lg bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full px-3 pr-16 py-1.5 text-xs font-bold border border-zinc-300 dark:border-slate-700 rounded-lg bg-zinc-50 dark:bg-slate-900 text-zinc-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                               placeholder="e.g. 600"
                             />
                             <span className="absolute right-2.5 top-1.5 text-[10px] text-zinc-400 font-medium">cylinders</span>
@@ -1792,13 +1921,13 @@ export function StockRegisterClient({
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 bg-zinc-50 border-t border-zinc-200 flex items-center justify-end gap-2.5">
+            <div className="p-4 bg-zinc-50 dark:bg-slate-900/60 border-t border-zinc-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setIsLimitsModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-200 rounded-xl transition cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-slate-200 hover:bg-zinc-200 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
               >
-                Cancel (रद्द करा)
+                Cancel
               </button>
               <button
                 type="button"
@@ -1807,7 +1936,7 @@ export function StockRegisterClient({
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                {isPending ? "Saving Limits..." : "Save Stock Limits (मर्यादा जतन करा)"}
+                {isPending ? "Saving Limits..." : "Save Stock Limits"}
               </button>
             </div>
           </div>

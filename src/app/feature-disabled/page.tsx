@@ -17,6 +17,7 @@ export default async function FeatureDisabledPage() {
   return (
     <div style={{
       minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
+      padding: "calc(1rem + var(--safe-area-top, 0px)) 1rem calc(1rem + var(--safe-area-bottom, 0px))",
       background: "var(--color-bg, #F8FAFC)",
     }}>
       <div style={{

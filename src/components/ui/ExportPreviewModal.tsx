@@ -159,8 +159,14 @@ function PdfBlobPreview({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-6xl h-[100dvh] sm:h-[92vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      style={{
+        paddingTop: "var(--safe-area-top, 0px)",
+        paddingBottom: "var(--safe-area-bottom, 0px)",
+      }}
+    >
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-6xl h-full max-h-full sm:h-[92vh] flex flex-col overflow-hidden">
         <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -455,8 +461,14 @@ function PdfBuilderStudio({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[100dvh] sm:h-[93vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      style={{
+        paddingTop: "var(--safe-area-top, 0px)",
+        paddingBottom: "var(--safe-area-bottom, 0px)",
+      }}
+    >
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-full max-h-full sm:h-[93vh] flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
@@ -1032,8 +1044,14 @@ function ExcelBuilderStudio({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-[100dvh] sm:h-[93vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-[100] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
+      style={{
+        paddingTop: "var(--safe-area-top, 0px)",
+        paddingBottom: "var(--safe-area-bottom, 0px)",
+      }}
+    >
+      <div className="bg-white dark:bg-zinc-900 rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-zinc-800 w-full max-w-7xl h-full max-h-full sm:h-[93vh] flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-slate-50 dark:bg-zinc-900 shrink-0">
           <div className="flex items-center justify-between gap-2 min-w-0">

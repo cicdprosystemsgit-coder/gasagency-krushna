@@ -220,7 +220,11 @@ export function PhotoPreviewModal({
     >
       {/* ── Fixed Top Header Bar (Always visible at the top of the viewport) ── */}
       <div
-        className="h-14 px-4 sm:px-6 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between flex-shrink-0 z-30"
+        className="px-4 sm:px-6 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between flex-shrink-0 z-30"
+        style={{
+          minHeight: "calc(3.5rem + var(--safe-area-top, 0px))",
+          paddingTop: "var(--safe-area-top, 0px)",
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 min-w-0 pr-3">
@@ -441,7 +445,11 @@ export function PhotoPreviewModal({
 
       {/* ── Fixed Bottom Helper Bar (Always visible at the bottom of the viewport) ── */}
       <div
-        className="h-10 px-4 sm:px-6 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 flex-shrink-0 z-30"
+        className="px-4 sm:px-6 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 flex-shrink-0 z-30"
+        style={{
+          minHeight: "calc(2.5rem + var(--safe-area-bottom, 0px))",
+          paddingBottom: "var(--safe-area-bottom, 0px)",
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 text-[11px]">

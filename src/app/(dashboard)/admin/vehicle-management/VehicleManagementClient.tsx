@@ -10,6 +10,7 @@ import {
   ChevronRight, Info,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import {
   createDeliveryVehicle,
   updateDeliveryVehicle,
@@ -128,19 +129,6 @@ function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label:
         <p className="text-xs text-gray-500 leading-tight">{label}</p>
       </div>
     </div>
-  );
-}
-
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-4 py-2 text-sm font-medium rounded-lg transition-all ${
-        active ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100"
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -474,31 +462,47 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Delivery Fleet Management" />
       ) : (
-      <div className="flex items-center gap-2 bg-white rounded-xl border border-gray-100 p-1.5">
-        {isTabAllowed("fleet") && (
-          <TabBtn active={effectiveTab === "fleet"} onClick={() => setActiveTab("fleet")}>
-            <span className="flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" />Fleet ({vehicles.length})</span>
-          </TabBtn>
-        )}
-        {isTabAllowed("trips") && (
-          <TabBtn active={effectiveTab === "trips"} onClick={() => setActiveTab("trips")}>
-            <span className="flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />Trip Logs ({tripLogs.length})</span>
-          </TabBtn>
-        )}
-        {isTabAllowed("assignments") && (
-          <TabBtn active={effectiveTab === "assignments"} onClick={() => setActiveTab("assignments")}>
-            <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" />Assignments</span>
-          </TabBtn>
-        )}
-        <div className="ml-auto">
-          {effectiveTab === "fleet" && (
-            <button onClick={openAddModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-              <Plus className="w-3.5 h-3.5" />Add Vehicle
-            </button>
-          )}
+        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2.5 shadow-2xs">
+          <PageTabs
+            tabs={[
+              ...(isTabAllowed("fleet")
+                ? [{
+                    id: "fleet" as const,
+                    label: `Fleet (${vehicles.length})`,
+                    icon: <Truck className="w-4 h-4" />,
+                  }]
+                : []),
+              ...(isTabAllowed("trips")
+                ? [{
+                    id: "trips" as const,
+                    label: `Trip Logs (${tripLogs.length})`,
+                    icon: <Activity className="w-4 h-4" />,
+                  }]
+                : []),
+              ...(isTabAllowed("assignments")
+                ? [{
+                    id: "assignments" as const,
+                    label: "Assignments",
+                    icon: <Users className="w-4 h-4" />,
+                  }]
+                : []),
+            ] as PageTabItem<"fleet" | "trips" | "assignments">[]}
+            activeTab={(effectiveTab ?? "fleet") as "fleet" | "trips" | "assignments"}
+            onChange={(id) => setActiveTab(id)}
+            rightSlot={
+              effectiveTab === "fleet" ? (
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Vehicle
+                </button>
+              ) : undefined
+            }
+          />
         </div>
-      </div>
       )}
 
       {/* ── FLEET TAB ─────────────────────────────────────────────────────────── */}

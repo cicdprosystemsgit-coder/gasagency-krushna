@@ -623,7 +623,7 @@ export async function updateAgencyStockLimits(
   if (!["ADMIN", "MANAGER"].includes(session.role)) {
     return {
       error:
-        "Only agency owner or manager can set stock limits (केवळ एजन्सी मालक किंवा व्यवस्थापक मर्यादा सेट करू शकतात)",
+        "Only agency owner or manager can set stock limits.",
     };
   }
 

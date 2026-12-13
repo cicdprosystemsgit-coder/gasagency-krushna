@@ -24,8 +24,13 @@ export async function GET(req: NextRequest) {
   const nextPath = req.nextUrl.searchParams.get("next") ?? "/";
   const rawRt    = req.cookies.get("rt")?.value;
 
-  const fail = () =>
-    NextResponse.redirect(new URL("/session-expired?reason=inactivity", origin));
+  const fail = () => {
+    const res = NextResponse.redirect(new URL("/session-expired?reason=inactivity", origin));
+    res.cookies.delete("at");
+    res.cookies.delete("rt");
+    res.cookies.delete("last_active_email");
+    return res;
+  };
 
   if (!rawRt) return fail();
 
