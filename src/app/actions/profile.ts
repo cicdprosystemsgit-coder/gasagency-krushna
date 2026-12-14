@@ -143,24 +143,24 @@ export async function getUserProfileData(): Promise<{ profile?: UserProfileData;
       ifscCode: user.ifscCode,
       agency: user.agency
         ? {
-            id: user.agency.id,
-            name: user.agency.name,
-            email: user.agency.email,
-            phone: user.agency.phone,
-            address: user.agency.address,
-          }
+          id: user.agency.id,
+          name: user.agency.name,
+          email: user.agency.email,
+          phone: user.agency.phone,
+          address: user.agency.address,
+        }
         : null,
       activeRequest: activeRequest
         ? {
-            id: activeRequest.id,
-            type: activeRequest.type,
-            status: activeRequest.status,
-            userNote: activeRequest.userNote,
-            adminResponseNote: activeRequest.adminResponseNote,
-            approvalToken: activeRequest.status === "APPROVED" ? activeRequest.approvalToken : null,
-            expiresAt: activeRequest.expiresAt ? activeRequest.expiresAt.toISOString() : null,
-            createdAt: activeRequest.createdAt.toISOString(),
-          }
+          id: activeRequest.id,
+          type: activeRequest.type,
+          status: activeRequest.status,
+          userNote: activeRequest.userNote,
+          adminResponseNote: activeRequest.adminResponseNote,
+          approvalToken: activeRequest.status === "APPROVED" ? activeRequest.approvalToken : null,
+          expiresAt: activeRequest.expiresAt ? activeRequest.expiresAt.toISOString() : null,
+          createdAt: activeRequest.createdAt.toISOString(),
+        }
         : null,
       requestHistory: user.securityRequests.map((r) => ({
         id: r.id,
@@ -233,6 +233,21 @@ const updateProfileSchema = z.object({
   ifscCode: z.string().regex(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/, "Invalid IFSC code").optional().nullable(),
 });
 
+const PROFILE_REVALIDATE_PATHS = [
+  "/admin/profile",
+  "/manager/profile",
+  "/cashier/profile",
+  "/godown-keeper/profile",
+  "/staff/profile",
+  "/delivery-boy/profile",
+] as const;
+
+function revalidateAllProfilePaths() {
+  for (const path of PROFILE_REVALIDATE_PATHS) {
+    revalidatePath(path);
+  }
+}
+
 export async function updateUserProfile(formData: FormData): Promise<{ success?: boolean; error?: string }> {
   const session = await getSession();
   if (!session) return { error: "Unauthorized" };
@@ -262,11 +277,7 @@ export async function updateUserProfile(formData: FormData): Promise<{ success?:
       },
     });
 
-    revalidatePath("/admin/profile");
-    revalidatePath("/manager/profile");
-    revalidatePath("/godown-keeper/profile");
-    revalidatePath("/staff/profile");
-    revalidatePath("/delivery-boy/profile");
+    revalidateAllProfilePaths();
     return { success: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to update profile";
@@ -310,7 +321,7 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<{ u
     if (currentUser?.avatarUrl && currentUser.avatarUrl.includes("cloudinary.com")) {
       const oldPublicId = extractCloudinaryPublicId(currentUser.avatarUrl);
       if (oldPublicId) {
-        deleteFromCloudinary(oldPublicId).catch(() => {});
+        deleteFromCloudinary(oldPublicId).catch(() => { });
       }
     }
 
@@ -320,11 +331,7 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<{ u
       data: { avatarUrl: uploadResult.url },
     });
 
-    revalidatePath("/admin/profile");
-    revalidatePath("/manager/profile");
-    revalidatePath("/godown-keeper/profile");
-    revalidatePath("/staff/profile");
-    revalidatePath("/delivery-boy/profile");
+    revalidateAllProfilePaths();
 
     return { url: uploadResult.url };
   } catch (err: unknown) {
@@ -355,11 +362,7 @@ export async function removeProfileAvatarAction(): Promise<{ success?: boolean; 
       data: { avatarUrl: null, photoBase64: null },
     });
 
-    revalidatePath("/admin/profile");
-    revalidatePath("/manager/profile");
-    revalidatePath("/godown-keeper/profile");
-    revalidatePath("/staff/profile");
-    revalidatePath("/delivery-boy/profile");
+    revalidateAllProfilePaths();
 
     return { success: true };
   } catch (err: unknown) {

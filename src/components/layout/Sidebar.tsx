@@ -11,7 +11,7 @@ import {
   BarChart3, PanelLeftClose, PanelLeft, Flame, Boxes, CreditCard,
   Banknote, CalendarDays, Car, TrendingUp, Clock, FolderOpen, MessageSquarePlus,
   ShieldCheck, Building2, KeyRound, FileDown, Palette, BadgeDollarSign, PieChart,
-  Activity, ArrowRightLeft, Percent, X, User, Calculator, FileSpreadsheet,
+  Activity, ArrowRightLeft, Percent, X, User, Calculator, FileSpreadsheet, ListChecks,
 } from "lucide-react";
 
 
@@ -198,8 +198,9 @@ function getNavSections(
           { label: "Finance Dashboard", href: `${base}/accounts/dashboard`,      icon: <LayoutDashboard className="w-4 h-4" />, featureKey: "finance_dashboard" },
           { label: "Personal Accounts", href: `${base}/accounts`,                icon: <Wallet className="w-4 h-4" />,         featureKey: "personal_accounts" },
           { label: "Agency Accounts",   href: `${base}/accounts/agency-account`, icon: <Activity className="w-4 h-4" />,       featureKey: "agency_account"    },
-          { label: "Fund Transfer",     href: `${base}/accounts/transfer`,       icon: <ArrowRightLeft className="w-4 h-4" />, featureKey: "fund_transfer"     },
-          { label: "Tax & ITR Summary", href: `${base}/accounts/tax-summary`,    icon: <Percent className="w-4 h-4" />,        featureKey: "tax_itr_summary"   },
+          { label: "Fund Transfer",      href: `${base}/accounts/transfer`,       icon: <ArrowRightLeft className="w-4 h-4" />, featureKey: "fund_transfer"     },
+          { label: "Tax & ITR Summary",  href: `${base}/accounts/tax-summary`,    icon: <Percent className="w-4 h-4" />,        featureKey: "tax_itr_summary"   },
+          { label: "Priority Checklist", href: `${base}/accounts/checklist`,      icon: <ListChecks className="w-4 h-4" />,     featureKey: "personal_accounts" },
         ]
       }
     ] : [];
@@ -547,6 +548,7 @@ export function Sidebar({
       "Agency Accounts": "agency_account",
       "Fund Transfer": "fund_transfer",
       "Tax & ITR Summary": "tax_itr_summary",
+      "Priority Checklist": "priority_checklist",
       "Regulator Ledger": "regulator_ledger",
     };
     return map[label] || label;

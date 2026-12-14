@@ -360,6 +360,10 @@ export async function submitRegularizationRequest(data: {
     excludeUserId: session.userId,
   });
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
+  revalidatePath("/admin/attendance");
+  revalidatePath("/manager/attendance");
   return { request };
 }
 
@@ -479,7 +483,10 @@ export async function reviewRegularizationRequest(
     throw e;
   }
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/admin/attendance");
+  revalidatePath("/manager/attendance");
   return { request: result };
 }
 

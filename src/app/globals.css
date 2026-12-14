@@ -1585,6 +1585,104 @@ html body { top: 0 !important; }
   animation-play-state: paused;
 }
 
+/* Enterprise Landing 3D Spatial Hero Stage */
+@keyframes heroSatFloatA {
+  0%,
+  100% {
+    transform: translate3d(0, -4px, 38px);
+  }
+  50% {
+    transform: translate3d(0, 5px, 44px);
+  }
+}
+
+@keyframes heroSatFloatB {
+  0%,
+  100% {
+    transform: translate3d(0, 4px, 46px);
+  }
+  50% {
+    transform: translate3d(0, -5px, 34px);
+  }
+}
+
+.hero-3d-stage {
+  perspective: 1250px;
+}
+
+.hero-3d-frame {
+  transform-style: preserve-3d;
+  transform: rotateY(0deg) rotateX(0deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 1024px) {
+  .hero-3d-frame {
+    transform: rotateY(-7deg) rotateX(3.5deg);
+  }
+
+  .hero-3d-stage:hover .hero-3d-frame {
+    transform: rotateY(-2deg) rotateX(1deg);
+  }
+}
+
+.hero-3d-sat-a {
+  transform: translate3d(0, 0, 38px);
+  animation: heroSatFloatA 7.5s ease-in-out infinite;
+}
+
+.hero-3d-sat-b {
+  transform: translate3d(0, 0, 46px);
+  animation: heroSatFloatB 8.5s ease-in-out infinite;
+}
+
+/* Scroll-Driven 3D Story Diorama, Craft Stop-Motion Stepper & Interactive Tilt */
+@keyframes craftStepPop3D {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 12px) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 40px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 38px) scale(1);
+  }
+}
+
+.story-3d-perspective {
+  perspective: 1200px;
+}
+
+.story-3d-diorama {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.craft-pop-3d {
+  animation: craftStepPop3D 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.tilt-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+  will-change: transform;
+}
+
+.hinge-3d-gate {
+  transform-origin: left center;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease;
+}
+
+@media (hover: hover) and (min-width: 1024px) {
+  .hinge-3d-gate:hover {
+    transform: perspective(900px) rotateY(-4deg) translate3d(2px, -2px, 8px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .circular-marquee-track,
   .header-text-roll-track,
@@ -1592,10 +1690,20 @@ html body { top: 0 !important; }
   .circular-ring-progress,
   .deck-3d-stage,
   .deck-card-enter-3d,
-  .deck-beam-fill {
+  .deck-beam-fill,
+  .hero-3d-sat-a,
+  .hero-3d-sat-b,
+  .craft-pop-3d {
     animation: none;
     stroke-dashoffset: 0;
     transform: none;
+  }
+
+  .story-3d-diorama,
+  .tilt-3d-card,
+  .hinge-3d-gate {
+    transform: none !important;
+    transition: none;
   }
 }
 

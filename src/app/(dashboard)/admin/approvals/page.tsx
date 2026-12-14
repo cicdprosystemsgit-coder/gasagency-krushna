@@ -1,23 +1,35 @@
 import { Suspense } from "react";
 import { getSessionWithFeatures, requireFeature } from "@/lib/feature-gate";
-import { prisma } from "@/lib/prisma";
+import { authorize } from "@/lib/server/guard";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { BookOpen } from "lucide-react";
-import { ApprovalsClient } from "./ApprovalsClient";
+import {
+  ApprovalsClient,
+  type DeliveryCountRequestItem,
+  type EmployeeExpenseItem,
+  type LeaveRequest,
+  type SalaryRequest,
+  type Summary,
+} from "./ApprovalsClient";
 import { getGodownDayEndReports } from "@/app/actions/godown-day-end";
 import { getCashierVerificationReportsList } from "@/app/actions/cashier-verification";
+import type { GodownDayEndReportDTO } from "@/lib/godown-day-end-types";
 
 export const dynamic = "force-dynamic";
 
 export default async function ApprovalsPage() {
-  const session = await getSessionWithFeatures();
-  if (!session || !["ADMIN", "MANAGER"].includes(session.role)) redirect("/login");
-  requireFeature(session, "approvals");
+  const auth = await authorize({ roles: ["ADMIN", "MANAGER"] });
+  if (!auth.ok || !auth.ctx.agencyId) redirect("/login");
+  const { agencyId, role, userId, db } = auth.ctx;
+
+  const featureSession = await getSessionWithFeatures();
+  if (!featureSession) redirect("/login");
+  requireFeature(featureSession, "approvals");
 
   const [summaries, salaryRequests, leaveRequests, employeeExpenses, deliveryRequests, godownDayEnds, cashierReportsRes] = await Promise.all([
-    prisma.dailySummary.findMany({
-      where: { agencyId: session.agencyId! },
+    db.dailySummary.findMany({
+      where: { agencyId },
       orderBy: { createdAt: "desc" },
       include: {
         submittedBy: { select: { name: true, role: true } },
@@ -26,8 +38,8 @@ export default async function ApprovalsPage() {
       },
       take: 100,
     }),
-    prisma.salaryPaymentRequest.findMany({
-      where: { agencyId: session.agencyId! },
+    db.salaryPaymentRequest.findMany({
+      where: { agencyId },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: {
@@ -37,8 +49,8 @@ export default async function ApprovalsPage() {
         managerReviewedBy: { select: { name: true } },
       },
     }),
-    prisma.leaveRequest.findMany({
-      where: { agencyId: session.agencyId! },
+    db.leaveRequest.findMany({
+      where: { agencyId },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: {
@@ -46,8 +58,8 @@ export default async function ApprovalsPage() {
         reviewedBy: { select: { name: true } },
       },
     }),
-    prisma.employeeExpense.findMany({
-      where: { agencyId: session.agencyId! },
+    db.employeeExpense.findMany({
+      where: { agencyId },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: {
@@ -57,8 +69,8 @@ export default async function ApprovalsPage() {
         admin: { select: { name: true } },
       },
     }),
-    prisma.deliveryCountRequest.findMany({
-      where: { agencyId: session.agencyId! },
+    db.deliveryCountRequest.findMany({
+      where: { agencyId },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: {
@@ -80,15 +92,15 @@ export default async function ApprovalsPage() {
       />
       <Suspense fallback={null}>
         <ApprovalsClient
-          initialSummaries={summaries as any}
-          initialSalaryRequests={salaryRequests as any}
-          initialLeaveRequests={leaveRequests as any}
-          initialEmployeeExpenses={employeeExpenses as any}
-          initialDeliveryRequests={deliveryRequests as any}
-          initialGodownDayEnds={godownDayEnds as any}
+          initialSummaries={summaries as unknown as Summary[]}
+          initialSalaryRequests={salaryRequests as unknown as SalaryRequest[]}
+          initialLeaveRequests={leaveRequests as unknown as LeaveRequest[]}
+          initialEmployeeExpenses={employeeExpenses as unknown as EmployeeExpenseItem[]}
+          initialDeliveryRequests={deliveryRequests as unknown as DeliveryCountRequestItem[]}
+          initialGodownDayEnds={godownDayEnds as unknown as GodownDayEndReportDTO[]}
           initialCashierReports={cashierReportsRes.reports}
-          role={session.role}
-          userId={session.userId}
+          role={role}
+          userId={userId}
         />
       </Suspense>
     </div>

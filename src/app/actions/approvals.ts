@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { getAuthorizedSession } from "@/lib/server/guard";
 import { notifyRolesWithLink, notifyUserWithRoleLink } from "@/lib/server/notifications";
@@ -30,6 +31,11 @@ export async function submitDailySummary(formData: FormData) {
     subPath: "/approvals?tab=daily",
     excludeUserId: session.userId,
   });
+
+  revalidatePath("/admin");
+  revalidatePath("/manager");
+  revalidatePath("/admin/approvals");
+  revalidatePath("/manager/approvals");
 
   return { summary };
 }
@@ -81,6 +87,11 @@ export async function approveOrRejectSummary(formData: FormData) {
       ? "/approvals?tab=daily"
       : "/daily-closing",
   });
+
+  revalidatePath("/admin");
+  revalidatePath("/manager");
+  revalidatePath("/admin/approvals");
+  revalidatePath("/manager/approvals");
 
   return { success: true };
 }

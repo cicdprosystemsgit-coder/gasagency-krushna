@@ -68,8 +68,12 @@ export async function receiveGodownStock(
     },
   });
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/godown-keeper/godown");
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper/inventory");
   revalidatePath("/godown-keeper/stock");
   revalidatePath("/admin/godown");
@@ -187,8 +191,12 @@ export async function dispatchToOffice(
     });
   }
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/godown-keeper/godown");
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper/inventory");
   revalidatePath("/godown-keeper/stock");
   revalidatePath("/admin/inventory");
@@ -296,9 +304,13 @@ export async function updateGodownMovement(
   if ("error" in result) return { error: result.error };
   const record = result.updated;
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper/inventory");
   revalidatePath("/godown-keeper/godown");
   revalidatePath("/godown-keeper/stock");
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/admin/inventory");
   revalidatePath("/admin/stock");
@@ -344,9 +356,13 @@ export async function deleteGodownMovement(
   });
   if (blocked) return { error: "Cannot delete: would result in negative stock (dispatched > received)" };
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper/inventory");
   revalidatePath("/godown-keeper/godown");
   revalidatePath("/godown-keeper/stock");
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/admin/inventory");
   revalidatePath("/admin/stock");

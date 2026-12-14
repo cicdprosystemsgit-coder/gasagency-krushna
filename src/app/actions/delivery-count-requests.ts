@@ -114,9 +114,13 @@ export async function submitDeliveryCountRequest(data: {
       },
     });
 
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
     revalidatePath("/delivery-boy");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/admin/approvals");
     revalidatePath("/manager/approvals");
     revalidatePath("/admin/delivery-requests");
@@ -178,9 +182,13 @@ export async function cancelDeliveryCountRequest(id: string) {
     });
     if (removed.count !== 1) return { error: "Request not found or cannot be cancelled" };
 
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
     revalidatePath("/delivery-boy");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/admin/approvals");
     revalidatePath("/manager/approvals");
 
@@ -263,6 +271,8 @@ export async function reviewDeliveryCountRequest(
       },
     });
 
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/admin/approvals");
     revalidatePath("/manager/approvals");
     revalidatePath("/admin/delivery-requests");
@@ -271,9 +281,13 @@ export async function reviewDeliveryCountRequest(
     revalidatePath("/manager/daily-closing");
     revalidatePath("/admin/godown");
     revalidatePath("/manager/godown");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/godown-keeper/delivery-requests");
     revalidatePath("/godown-keeper/godown");
     revalidatePath("/godown-keeper");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
     revalidatePath("/delivery-boy");
@@ -386,15 +400,21 @@ export async function bulkReviewDeliveryCountRequests(
       });
     }
 
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/admin/approvals");
     revalidatePath("/manager/approvals");
     revalidatePath("/admin/delivery-requests");
     revalidatePath("/manager/delivery-requests");
     revalidatePath("/admin/godown");
     revalidatePath("/manager/godown");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/godown-keeper/delivery-requests");
     revalidatePath("/godown-keeper/godown");
     revalidatePath("/godown-keeper");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
     revalidatePath("/delivery-boy");
@@ -625,6 +645,8 @@ export async function fulfillDeliveryCountRequest(
     }, STOCK_TX_OPTIONS);
 
     // Revalidate all pages across BOTH old and new flows
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/godown-keeper/delivery-requests");
     revalidatePath("/godown-keeper/godown");
     revalidatePath("/godown-keeper/stock");
@@ -638,6 +660,8 @@ export async function fulfillDeliveryCountRequest(
     revalidatePath("/manager/vehicle-management");
     revalidatePath("/admin/expenses");
     revalidatePath("/manager/expenses");
+    revalidatePath("/admin");
+    revalidatePath("/manager");
     revalidatePath("/delivery-boy/delivery-count");
     revalidatePath("/delivery-boy/monthly-report");
     revalidatePath("/delivery-boy");

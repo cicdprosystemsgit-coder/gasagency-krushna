@@ -3,7 +3,7 @@
 import { useState, useTransition, useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 import {
   Shield,
   ShieldCheck,
@@ -166,38 +166,36 @@ export function TwoFactorToggle({ variant = "card", onStatusChange }: TwoFactorT
     <>
       {/* ── CARD VARIANT ── */}
       {variant === "card" ? (
-        <div className="rounded-xl border border-zinc-700 bg-zinc-800 p-5 shadow-sm transition-all">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 transition-colors">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${
-                  status.enabled
-                    ? "bg-emerald-900/40 text-emerald-400 border border-emerald-700"
-                    : "bg-zinc-700 text-zinc-400"
-                }`}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border transition-colors ${status.enabled
+                    ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                  }`}
               >
                 {status.enabled ? <ShieldCheck className="w-5 h-5" /> : <Shield className="w-5 h-5" />}
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-white">
-                    Two-Step Verification (Google Authenticator)
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Two-Step Verification (Authenticator App)
                   </h3>
                   <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      status.enabled
-                        ? "bg-emerald-900/40 text-emerald-300"
-                        : "bg-zinc-700 text-zinc-400"
-                    }`}
+                    className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${status.enabled
+                        ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                      }`}
                   >
                     {status.enabled ? "Active" : "Disabled"}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-1 max-w-md">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md leading-relaxed">
                   Protect your account by requiring a 6-digit code from Google Authenticator or Microsoft Authenticator whenever you sign in.
                 </p>
                 {status.enabled && status.backupCodesRemaining > 0 && (
-                  <p className="text-[11px] text-zinc-500 mt-1.5 flex items-center gap-1.5">
+                  <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1.5 flex items-center gap-1.5">
                     <Key className="w-3 h-3" />
                     {status.backupCodesRemaining} backup codes remaining
                   </p>
@@ -206,7 +204,7 @@ export function TwoFactorToggle({ variant = "card", onStatusChange }: TwoFactorT
             </div>
 
             {/* Interactive ON / OFF Switch */}
-            <div className="flex flex-col items-end gap-1.5">
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
               <button
                 type="button"
                 role="switch"
@@ -221,18 +219,16 @@ export function TwoFactorToggle({ variant = "card", onStatusChange }: TwoFactorT
                     handleStartSetup();
                   }
                 }}
-                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-zinc-800 ${
-                  status.enabled ? "bg-emerald-600" : "bg-zinc-600"
-                } ${isPending ? "opacity-60 cursor-not-allowed" : ""}`}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[var(--color-primary,#2563eb)] focus:ring-offset-2 dark:focus:ring-offset-[#0F172A] ${status.enabled ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+                  } ${isPending ? "opacity-60 cursor-not-allowed" : ""}`}
               >
                 <span className="sr-only">Toggle Two-Step Verification</span>
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    status.enabled ? "translate-x-5" : "translate-x-0"
-                  }`}
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${status.enabled ? "translate-x-5" : "translate-x-0"
+                    }`}
                 />
               </button>
-              <span className="text-[11px] font-medium text-zinc-400">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {status.enabled ? "Turn OFF" : "Turn ON"}
               </span>
             </div>
@@ -263,14 +259,12 @@ export function TwoFactorToggle({ variant = "card", onStatusChange }: TwoFactorT
                 handleStartSetup();
               }
             }}
-            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-              status.enabled ? "bg-emerald-600" : "bg-zinc-300 dark:bg-zinc-700"
-            }`}
+            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${status.enabled ? "bg-emerald-600" : "bg-zinc-300 dark:bg-zinc-700"
+              }`}
           >
             <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                status.enabled ? "translate-x-4" : "translate-x-0"
-              }`}
+              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${status.enabled ? "translate-x-4" : "translate-x-0"
+                }`}
             />
           </button>
         </div>
@@ -279,9 +273,9 @@ export function TwoFactorToggle({ variant = "card", onStatusChange }: TwoFactorT
       {/* ── MODAL: SETUP 2FA (QR Code Scanner) ──────────────────────────────── */}
       {showSetupModal && isMounted && createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-700 overflow-hidden">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#0F172A] rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                   <QrCode className="w-4.5 h-4.5" />

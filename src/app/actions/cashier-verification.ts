@@ -860,6 +860,8 @@ export async function submitOrUpdateCashierVerification(payload: CashierSubmitPa
     excludeUserId: session.userId,
   });
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/cashier");
   revalidatePath("/cashier/verification");
   revalidatePath("/manager/daily-closing");
@@ -1050,6 +1052,8 @@ export async function reviewCashierVerificationReport(payload: {
     });
   }
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/cashier");
   revalidatePath("/cashier/verification");
   revalidatePath("/admin/approvals");

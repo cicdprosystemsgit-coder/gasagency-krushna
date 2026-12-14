@@ -113,6 +113,8 @@ export async function createGodownEntry(formData: FormData) {
 }
 
 function revalidateGodownPaths() {
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/godown-keeper/godown");
   revalidatePath("/godown-keeper/stock");

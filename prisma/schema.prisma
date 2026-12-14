@@ -260,6 +260,9 @@ model Agency {
 
   // Per-User RBAC & Tab Overrides
   userPermissions UserPermission[]
+
+  // Personal Finance / Admin Priority Checklist Tasks
+  priorityTasks PriorityTask[]
 }
 
 model User {
@@ -396,6 +399,9 @@ model User {
 
   // Per-User RBAC & Tab Overrides
   userPermissions UserPermission[]
+
+  // Personal Finance / Admin Priority Checklist Tasks
+  createdPriorityTasks PriorityTask[] @relation("PriorityTask_CreatedBy")
 }
 
 model Product {
@@ -2338,4 +2344,39 @@ model KeyShredRequest {
   cancelledAt   DateTime?
 
   @@index([agencyId])
+}
+
+// ─── Admin / Personal Finance Priority Checklist (To-Do Tracker) ─────────────
+
+enum PriorityTaskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum PriorityTaskStatus {
+  PENDING
+  COMPLETED
+}
+
+model PriorityTask {
+  id          String             @id @default(cuid())
+  agencyId    String
+  agency      Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User               @relation("PriorityTask_CreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  category    String             @default("FINANCE")
+  priority    PriorityTaskLevel  @default(MEDIUM)
+  status      PriorityTaskStatus @default(PENDING)
+  dueDate     DateTime?
+  completedAt DateTime?
+  sortOrder   Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([agencyId, status, dueDate])
+  @@index([agencyId, createdById, status])
 }

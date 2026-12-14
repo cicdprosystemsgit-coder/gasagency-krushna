@@ -558,6 +558,8 @@ export async function submitGodownDayEndReport(payload: {
     });
   }
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/godown-keeper/day-end");
   revalidatePath("/godown-keeper/godown");
@@ -656,6 +658,8 @@ export async function reviewGodownDayEndReport(payload: {
         : `/godown?tab=day-end&date=${updated.dateKey}`,
   });
 
+  revalidatePath("/admin");
+  revalidatePath("/manager");
   revalidatePath("/godown-keeper");
   revalidatePath("/godown-keeper/day-end");
   revalidatePath("/godown-keeper/godown");
