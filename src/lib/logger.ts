@@ -19,8 +19,8 @@ import fs from "fs";
 const LOG_DIR = process.env.LOG_DIR ?? path.join(process.cwd(), "logs");
 
 // Ensure directory exists (Docker volume may not create sub-dirs)
-if (!fs.existsSync(LOG_DIR)) {
-  fs.mkdirSync(LOG_DIR, { recursive: true });
+if (!fs.existsSync(/*turbopackIgnore: true*/ LOG_DIR)) {
+  fs.mkdirSync(/*turbopackIgnore: true*/ LOG_DIR, { recursive: true });
 }
 
 // ── Redaction ────────────────────────────────────────────────────────────────
