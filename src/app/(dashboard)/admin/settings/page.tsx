@@ -23,30 +23,28 @@ export default async function SettingsPage() {
 
   if (!agency) {
     return (
-      <div className="p-6 text-center text-zinc-500">
+      <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
         Agency data not found. Please contact support.
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Page Header */}
-      <div className="flex items-center justify-between">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3.5 sm:px-5 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100 shadow-xs">
-            <Palette className="w-5 h-5" style={{ color: "var(--color-primary)" }} />
+          <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center text-blue-600 dark:text-blue-400 border border-blue-200/70 dark:border-blue-800/50 shrink-0">
+            <Palette className="w-4 h-4" />
           </div>
           <div>
-            <h1 className="text-xl font-extrabold text-zinc-900 tracking-tight">System Settings</h1>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <h1 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">System Settings</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Customize portal visuals and default branding parameters.
             </p>
           </div>
         </div>
       </div>
-
-      <div className="divider" />
 
       {/* Form Content */}
       <BrandingConfigForm

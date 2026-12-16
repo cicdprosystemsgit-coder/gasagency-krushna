@@ -8,6 +8,7 @@ import { validatePassword } from "@/lib/passwordPolicy";
 import { getCustomRoles, createCustomRole } from "@/app/actions/staff";
 import { type Role } from "@/generated/prisma";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 
 export type FormState = {
   name: string; email: string; phone: string; role: string; password: string;
@@ -607,11 +608,14 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
               <label className={lbl} style={lblColor}>
                 Effective From Date {form.monthlySalary.trim() && req}
               </label>
-              <input
-                type="date"
+              <CalendarPicker
                 value={form.effectiveFrom}
-                onChange={set("effectiveFrom")}
-                className={inp}
+                onChange={(d) => {
+                  setForm({ ...form, effectiveFrom: d });
+                  setLocalError("");
+                }}
+                allowFuture
+                className="w-full"
               />
             </div>
             <div>
@@ -694,13 +698,12 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
           {/* ── ADD MODE: queue docs, upload after staff is saved ── */}
           {!isEdit && (
             <>
-              <div className="px-3 py-2 rounded-lg text-[12px]"
-                style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E40AF" }}>
-                📎 Select documents below — they will upload automatically after the staff account is created.
+              <div className="px-3 py-2 rounded-md text-xs bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60 text-blue-800 dark:text-blue-200">
+                Select documents below — they will upload automatically after the staff account is created.
               </div>
 
-              <div className="rounded-lg p-4 space-y-3" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
-                <p className="text-[12px] font-semibold" style={{ color: "#18181B" }}>Add Document to Queue</p>
+              <div className="rounded-lg p-4 space-y-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">Add Document to Queue</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={lbl} style={lblColor}>Document Type</label>
@@ -711,8 +714,13 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
                   </div>
                   <div>
                     <label className={lbl} style={lblColor}>Expiry Date (optional)</label>
-                    <input type="date" className={inp} value={docForm.expiryDate}
-                      onChange={(e) => setDocForm({ ...docForm, expiryDate: e.target.value })} />
+                    <CalendarPicker
+                      value={docForm.expiryDate}
+                      onChange={(d) => setDocForm({ ...docForm, expiryDate: d })}
+                      allowFuture
+                      placeholder="No expiry"
+                      className="w-full"
+                    />
                   </div>
                 </div>
 
@@ -786,8 +794,8 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
           {/* ── EDIT MODE: upload directly to Drive ── */}
           {isEdit && (
             <>
-              <div className="rounded-lg p-4 space-y-3" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
-                <p className="text-[12px] font-semibold" style={{ color: "#18181B" }}>Upload New Document</p>
+              <div className="rounded-lg p-4 space-y-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">Upload New Document</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={lbl} style={lblColor}>Document Type</label>
@@ -798,8 +806,13 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
                   </div>
                   <div>
                     <label className={lbl} style={lblColor}>Expiry Date (optional)</label>
-                    <input type="date" className={inp} value={docForm.expiryDate}
-                      onChange={(e) => setDocForm({ ...docForm, expiryDate: e.target.value })} />
+                    <CalendarPicker
+                      value={docForm.expiryDate}
+                      onChange={(d) => setDocForm({ ...docForm, expiryDate: d })}
+                      allowFuture
+                      placeholder="No expiry"
+                      className="w-full"
+                    />
                   </div>
                 </div>
                 <div

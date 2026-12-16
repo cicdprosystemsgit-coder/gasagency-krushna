@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { DEFAULT_PERMISSIONS, getUserTabPermissionsMap } from "@/lib/rbac";
 import { authorizeFromSession } from "@/lib/server/guard";
+import { getAgencyAccess } from "@/lib/server/subscription-lock";
+import type { AgencyAccess } from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
@@ -45,8 +47,11 @@ export async function GET() {
   let agencyName: string | null = null;
   let customRolePermissions: { resource: string; action: string; isAllowed: boolean }[] = [];
   let tabPermissions: Record<string, string[]> | null = null;
+  let subscriptionAccess: AgencyAccess | null = null;
 
   if (session.agencyId) {
+    subscriptionAccess = await getAgencyAccess(session.agencyId);
+
     const agency = await prisma.agency.findUnique({
       where: { id: session.agencyId },
       select: {
@@ -124,6 +129,8 @@ export async function GET() {
       customRoleId: session.customRoleId || null,
       customRolePermissions,
       tabPermissions,
+      // Read-only lock state (docs/SUBSCRIPTION_LOCK_PLAN.md). Null for SYSTEM_ADMIN.
+      subscriptionAccess,
     },
     {
       headers: {

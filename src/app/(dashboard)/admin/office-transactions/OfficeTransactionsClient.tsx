@@ -82,7 +82,7 @@ const CYLINDER_TYPE_OPTIONS: SelectOption[] = [
 function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
   const steps = ["Select Customer", "Transaction Details", "Confirm & Review"];
   return (
-    <div className="flex items-center gap-0 mb-6 px-1">
+    <div className="flex items-center gap-0 mb-5 px-1">
       {steps.map((label, i) => {
         const num = i + 1;
         const done = step > num;
@@ -92,20 +92,24 @@ function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
             <div className="flex flex-col items-center gap-1.5">
               <div
                 className={cn(
-                  "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-sm",
+                  "w-7 h-7 rounded-md flex items-center justify-center text-xs font-mono font-bold transition-colors",
                   done
                     ? "bg-emerald-600 text-white"
                     : active
-                    ? "bg-blue-600 text-white ring-4 ring-blue-50"
-                    : "bg-slate-100 text-slate-400"
+                    ? "bg-blue-600 text-white ring-2 ring-blue-500/20"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                 )}
               >
-                {done ? <Check className="w-4 h-4" /> : num}
+                {done ? <Check className="w-3.5 h-3.5" /> : num}
               </div>
               <span
                 className={cn(
-                  "text-[10px] font-semibold whitespace-nowrap",
-                  active ? "text-blue-600" : done ? "text-emerald-600" : "text-slate-400"
+                  "text-[11px] font-medium whitespace-nowrap",
+                  active
+                    ? "text-blue-600 dark:text-blue-400"
+                    : done
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-500 dark:text-slate-400"
                 )}
               >
                 {label}
@@ -114,8 +118,8 @@ function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
             {i < 2 && (
               <div
                 className={cn(
-                  "flex-1 h-[2px] mx-2 mb-4 transition-all duration-300",
-                  step > num ? "bg-emerald-500" : "bg-slate-150"
+                  "flex-1 h-[2px] mx-2 mb-4 transition-colors",
+                  step > num ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-800"
                 )}
               />
             )}
@@ -134,54 +138,54 @@ function CustomerCard({ c, selected, onClick }: { c: CustomerRecord; selected?: 
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full text-left rounded-xl p-3.5 transition-all duration-200 border",
+        "w-full text-left rounded-lg p-3.5 transition-colors border cursor-pointer",
         selected
-          ? "border-blue-600 bg-blue-50/50 shadow-sm"
-          : "border-slate-100 hover:border-slate-200 bg-slate-50/50 hover:bg-slate-50"
+          ? "border-blue-600 bg-blue-50/50 dark:bg-blue-950/30"
+          : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/60 dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/60"
       )}
     >
       <div className="flex items-start gap-3">
         <div
           className={cn(
-            "w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white flex-shrink-0 shadow-sm",
-            isDomestic ? "bg-blue-600" : "bg-purple-600"
+            "w-8 h-8 rounded-md flex items-center justify-center font-semibold text-xs text-white flex-shrink-0",
+            isDomestic ? "bg-blue-600" : "bg-violet-600"
           )}
         >
           {c.name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-slate-800 text-[14px]">{c.name}</span>
+            <span className="font-semibold text-slate-900 dark:text-white text-sm">{c.name}</span>
             <span
               className={cn(
-                "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold shadow-xs",
+                "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold border",
                 isDomestic
-                  ? "bg-blue-100/70 text-blue-700"
-                  : "bg-purple-100/70 text-purple-700"
+                  ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                  : "bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800"
               )}
             >
               {isDomestic ? <User className="w-2.5 h-2.5" /> : <Building2 className="w-2.5 h-2.5" />}
               {isDomestic ? "Regular" : "Commercial"}
             </span>
           </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
-            <span className="flex items-center gap-1 text-[11px] text-slate-500">
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 font-mono tabular-nums">
+            <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
               <Phone className="w-3 h-3" /> {c.phone}
             </span>
             {c.customerCode && (
-              <span className="flex items-center gap-1 text-[11px] font-mono text-blue-600 font-semibold">
+              <span className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
                 <Hash className="w-3 h-3" /> {c.customerCode}
               </span>
             )}
           </div>
           {c.address && (
-            <div className="flex items-center gap-1 mt-1 text-[11px] text-slate-400">
+            <div className="flex items-center gap-1 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               <MapPin className="w-3 h-3 flex-shrink-0" />
               <span className="truncate">{c.address}</span>
             </div>
           )}
         </div>
-        {selected && <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-blue-600" />}
+        {selected && <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-blue-600 dark:text-blue-400" />}
       </div>
     </button>
   );
@@ -615,58 +619,66 @@ export function OfficeTransactionsClient({
   const selectedProduct = products.find((p) => p.id === form.inventoryId);
 
   return (
-    <>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Top Navigation & KPI Summary Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {noTabsPermitted ? (
             <NoTabsPermittedBanner pageName="Office Transactions" />
           ) : (
-          <div className="flex gap-1 bg-slate-100/80 p-1 rounded-xl">
-            {visibleTabs.map((tab) => (
-              <button
-                key={tab}
-                onClick={() => {
-                  setActiveTab(tab);
-                  setFilterType("ALL");
-                  setForm((f) => ({ ...f, type: tab === "Inventory" ? "OTHER" : "NEW_CONNECTION" }));
-                }}
-                className={cn(
-                  "px-4 py-2 rounded-lg text-xs font-bold transition-all",
-                  effectiveTab === tab ? "bg-white text-slate-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"
-                )}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+            <div className="inline-flex gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+              {visibleTabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setFilterType("ALL");
+                    setForm((f) => ({ ...f, type: tab === "Inventory" ? "OTHER" : "NEW_CONNECTION" }));
+                  }}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer",
+                    effectiveTab === tab
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-1.5 shadow-2xs flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="bg-slate-50 dark:bg-slate-900/70 rounded-md border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 flex items-center gap-3">
             <div>
-              <p className="text-[10px] uppercase font-bold text-slate-400">Total Txns</p>
-              <p className="text-sm font-extrabold text-slate-800">{filteredTxns.length}</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Txns</p>
+              <p className="text-sm font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                {filteredTxns.length}
+              </p>
             </div>
-            <div className="h-6 w-px bg-slate-100" />
+            <div className="h-6 w-px bg-slate-200 dark:bg-slate-800" />
             <div>
-              <p className="text-[10px] uppercase font-bold text-slate-400">Total Amount</p>
-              <p className="text-sm font-extrabold text-emerald-700">{formatCurrency(dayTotal)}</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Amount</p>
+              <p className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {formatCurrency(dayTotal)}
+              </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleOpenAddModal}
-            className="flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-sm"
+            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-md text-xs font-semibold transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Add Transaction
+            <Plus className="w-3.5 h-3.5" /> Add Transaction
           </button>
         </div>
       </div>
 
       {/* Priority Filters Control Bar */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-3.5 mb-4 space-y-3">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           {/* Search Box */}
           <div className="relative flex-1 min-w-[240px]">
@@ -676,12 +688,13 @@ export function OfficeTransactionsClient({
               value={filterSearch}
               onChange={(e) => setFilterSearch(e.target.value)}
               placeholder="Search customer, phone, serial no, item, remarks..."
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
             {filterSearch && (
               <button
+                type="button"
                 onClick={() => setFilterSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 rounded-md"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -691,13 +704,15 @@ export function OfficeTransactionsClient({
           {/* Filter Dropdowns Grid */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Date Scope & Date Picker */}
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-1">
+            <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md p-0.5">
               <button
                 type="button"
                 onClick={() => setDateScope("SINGLE")}
                 className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs font-bold transition",
-                  dateScope === "SINGLE" ? "bg-white text-slate-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"
+                  "px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer",
+                  dateScope === "SINGLE"
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
                 Single Date
@@ -706,8 +721,10 @@ export function OfficeTransactionsClient({
                 type="button"
                 onClick={() => setDateScope("ALL")}
                 className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs font-bold transition",
-                  dateScope === "ALL" ? "bg-white text-slate-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"
+                  "px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer",
+                  dateScope === "ALL"
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
                 All Dates
@@ -722,7 +739,7 @@ export function OfficeTransactionsClient({
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             >
               <option value="ALL">All Types</option>
               {activeTab === "Inventory" ? (
@@ -744,7 +761,7 @@ export function OfficeTransactionsClient({
             <select
               value={filterPayment}
               onChange={(e) => setFilterPayment(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             >
               <option value="ALL">All Payments</option>
               <option value="CASH">Cash</option>
@@ -766,7 +783,7 @@ export function OfficeTransactionsClient({
                   setFilterPayment("ALL");
                   setDateScope("SINGLE");
                 }}
-                className="px-3 py-2 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition flex items-center gap-1"
+                className="px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 rounded-md transition flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
@@ -781,85 +798,93 @@ export function OfficeTransactionsClient({
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-fadeIn">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredTxns.length === 0 ? (
             <div className="px-4 py-12 text-center">
-              <Receipt className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-              <p className="text-slate-400 text-sm">No transactions for this date</p>
+              <Receipt className="w-9 h-9 mx-auto mb-2.5 text-slate-300 dark:text-slate-600" />
+              <p className="text-slate-500 dark:text-slate-400 text-xs">No transactions for this date</p>
             </div>
           ) : filteredTxns.map((t) => (
-            <div key={`mob-otx-${t.id}`} className="p-3.5 space-y-2 text-xs">
+            <div key={`mob-otx-${t.id}`} className="p-4 space-y-2 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] bg-blue-100/70 text-blue-700 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[11px] bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded font-semibold">
                       {typeMap[t.type] ?? t.type}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                       {new Date(t.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
                     </span>
                   </div>
-                  <p className="font-bold text-slate-800 dark:text-zinc-100 text-[13px] mt-1">
+                  <p className="font-semibold text-slate-900 dark:text-white text-sm mt-1">
                     {t.customer ? `${t.customer.name}${t.customer.phone ? ` · ${t.customer.phone}` : ""}` : "Walk-in Customer"}
                   </p>
                 </div>
-                <p className="font-bold text-sm text-slate-900 dark:text-zinc-100 shrink-0">{formatCurrency(t.amount)}</p>
+                <p className="font-mono font-bold text-sm text-slate-900 dark:text-white shrink-0 tabular-nums">
+                  {formatCurrency(t.amount)}
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
-                  <p className="text-[10px] uppercase text-slate-400">Item / Description</p>
-                  <p className="text-slate-700 dark:text-zinc-300 break-words">{t.product?.name ?? t.description ?? "—"}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Item / Description</p>
+                  <p className="text-slate-700 dark:text-slate-200 break-words">{t.product?.name ?? t.description ?? "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-slate-400">Qty × Rate</p>
-                  <p className="font-semibold text-slate-800 dark:text-zinc-200">{t.qty} × {formatCurrency(t.unitRate)}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Qty × Rate</p>
+                  <p className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {t.qty} × {formatCurrency(t.unitRate)}
+                  </p>
                 </div>
               </div>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 px-2 py-0.5 rounded-md font-bold">
+                <span className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded font-semibold">
                   {getPaymentModeDisplay(t.paymentMode)}
                 </span>
                 {canEdit && (
-                  <button onClick={() => handleDelete(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600">
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(t.id)}
+                    className="p-1.5 rounded-md text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                  >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
-              {t.remarks && <p className="text-[11px] text-slate-400 break-words">{t.remarks}</p>}
+              {t.remarks && <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{t.remarks}</p>}
             </div>
           ))}
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100">
-                <th className="px-4 py-3 text-left font-semibold text-slate-600">Type</th>
-                <th className="px-4 py-3 text-left font-semibold text-slate-600">Customer</th>
-                <th className="px-4 py-3 text-left font-semibold text-slate-600">Description / Inventory</th>
-                <th className="px-4 py-3 text-center font-semibold text-slate-600">Qty</th>
-                <th className="px-4 py-3 text-right font-semibold text-slate-600">Unit Rate</th>
-                <th className="px-4 py-3 text-right font-semibold text-slate-600">Amount</th>
-                <th className="px-4 py-3 text-left font-semibold text-slate-600">Payment</th>
-                <th className="px-4 py-3 text-left font-semibold text-slate-600">Remarks</th>
-                {canEdit && <th className="px-4 py-3 text-center font-semibold text-slate-600">Action</th>}
+              <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+                <th className="px-4 py-2.5 text-left">Type</th>
+                <th className="px-4 py-2.5 text-left">Customer</th>
+                <th className="px-4 py-2.5 text-left">Description / Inventory</th>
+                <th className="px-4 py-2.5 text-center">Qty</th>
+                <th className="px-4 py-2.5 text-right">Unit Rate</th>
+                <th className="px-4 py-2.5 text-right">Amount</th>
+                <th className="px-4 py-2.5 text-left">Payment</th>
+                <th className="px-4 py-2.5 text-left">Remarks</th>
+                {canEdit && <th className="px-4 py-2.5 text-center">Action</th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filteredTxns.length === 0 ? (
-                <tr><td colSpan={canEdit ? 9 : 8} className="px-4 py-14 text-center">
-                  <Receipt className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-                  <p className="text-slate-400 text-sm">No transactions for this date</p>
+                <tr><td colSpan={canEdit ? 9 : 8} className="px-4 py-12 text-center">
+                  <Receipt className="w-9 h-9 mx-auto mb-2.5 text-slate-300 dark:text-slate-600" />
+                  <p className="text-slate-500 dark:text-slate-400 text-xs">No transactions for this date</p>
                 </td></tr>
               ) : filteredTxns.map((t) => (
-                <tr key={t.id} className="table-row border-b border-slate-50 last:border-0 hover:bg-slate-50/55 transition-colors">
+                <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="px-4 py-3">
-                    <span className="text-[10px] bg-blue-100/70 text-blue-700 px-2 py-0.5 rounded-full font-bold tracking-wide">
+                    <span className="text-[11px] bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded font-semibold">
                       {typeMap[t.type] ?? t.type}
                     </span>
-                    <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-1 font-semibold">
+                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1 tabular-nums">
                       <Clock className="w-3 h-3" />
                       {new Date(t.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
                     </div>
@@ -867,14 +892,14 @@ export function OfficeTransactionsClient({
                   <td className="px-4 py-3">
                     {t.customer ? (
                       <div>
-                        <div className="font-bold text-slate-800 text-[13px]">{t.customer.name}</div>
-                        <div className="text-[11px] text-slate-400 font-semibold">{t.customer.phone}</div>
+                        <div className="font-semibold text-slate-900 dark:text-white">{t.customer.name}</div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{t.customer.phone}</div>
                       </div>
                     ) : (
-                      <span className="text-[11px] font-bold text-slate-400 italic">Walk-in Customer</span>
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 italic">Walk-in Customer</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-slate-700 font-semibold">
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-200 font-medium">
                     {(t.type === "REGULATOR" || t.type === "REGULATOR_REPLACE") && t.description ? (() => {
                       // Extract serial number(s) from auto-generated description
                       const issuedMatch = t.description.match(/S\/N:\s*([^\)]+)\)/);
@@ -883,22 +908,22 @@ export function OfficeTransactionsClient({
                       return (
                         <div className="space-y-1">
                           {issuedMatch && (
-                            <span className="inline-flex items-center gap-1 bg-blue-100/80 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-lg text-[10px] font-extrabold tracking-wide">
-                              🔧 S/N: {issuedMatch[1].trim()}
+                            <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded text-[11px] font-mono font-semibold">
+                              S/N: {issuedMatch[1].trim()}
                             </span>
                           )}
                           {oldMatch && newMatch && (
                             <div className="flex flex-col gap-0.5">
-                              <span className="inline-flex items-center gap-1 bg-amber-100/80 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-lg text-[10px] font-extrabold">
-                                ↩ Returned: {oldMatch[1].trim()}
+                              <span className="inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded text-[11px] font-mono font-semibold">
+                                Returned: {oldMatch[1].trim()}
                               </span>
-                              <span className="inline-flex items-center gap-1 bg-emerald-100/80 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg text-[10px] font-extrabold">
-                                ✓ Issued: {newMatch[1].trim()}
+                              <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded text-[11px] font-mono font-semibold">
+                                Issued: {newMatch[1].trim()}
                               </span>
                             </div>
                           )}
                           {!issuedMatch && !oldMatch && (
-                            <span className="text-slate-600">{t.description}</span>
+                            <span className="text-slate-600 dark:text-slate-300">{t.description}</span>
                           )}
                         </div>
                       );
@@ -906,19 +931,29 @@ export function OfficeTransactionsClient({
                       t.product?.name ?? t.description ?? "—"
                     )}
                   </td>
-                  <td className="px-4 py-3 text-center font-bold text-slate-800">{t.qty}</td>
-                  <td className="px-4 py-3 text-right text-slate-600">{formatCurrency(t.unitRate)}</td>
-                  <td className="px-4 py-3 text-right font-bold text-slate-800">{formatCurrency(t.amount)}</td>
-                  <td className="px-4 py-3"><span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-bold">{getPaymentModeDisplay(t.paymentMode)}</span></td>
-                  <td className="px-4 py-3 text-slate-500 text-xs">{t.remarks ?? "—"}</td>
+                  <td className="px-4 py-3 text-center font-mono font-semibold text-slate-900 dark:text-white tabular-nums">{t.qty}</td>
+                  <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">{formatCurrency(t.unitRate)}</td>
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">{formatCurrency(t.amount)}</td>
+                  <td className="px-4 py-3">
+                    <span className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded font-semibold">
+                      {getPaymentModeDisplay(t.paymentMode)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{t.remarks ?? "—"}</td>
                   {canEdit && <td className="px-4 py-3 text-center">
-                    <button onClick={() => handleDelete(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 transition"><Trash2 className="w-4 h-4" /></button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(t.id)}
+                      className="p-1.5 rounded-md text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </td>}
                 </tr>
               ))}
-              {filteredTxns.length > 0 && <tr className="bg-slate-50 font-bold border-t border-slate-150">
-                <td colSpan={5} className="px-4 py-3 text-right text-slate-600">Total</td>
-                <td className="px-4 py-3 text-right text-slate-800 text-base">{formatCurrency(dayTotal)}</td>
+              {filteredTxns.length > 0 && <tr className="bg-slate-50 dark:bg-slate-900/70 font-semibold border-t border-slate-200 dark:border-slate-800">
+                <td colSpan={5} className="px-4 py-3 text-right text-slate-600 dark:text-slate-300">Total</td>
+                <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 dark:text-white text-sm tabular-nums">{formatCurrency(dayTotal)}</td>
                 <td colSpan={canEdit ? 3 : 2}></td>
               </tr>}
             </tbody>
@@ -936,7 +971,7 @@ export function OfficeTransactionsClient({
           <StepIndicator step={step} />
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+            <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-3 py-2.5 rounded-md text-xs font-medium flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -944,14 +979,16 @@ export function OfficeTransactionsClient({
 
           {/* STEP 1: SELECT CUSTOMER */}
           {step === 1 && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex items-center gap-1.5 p-1 rounded-xl w-fit bg-slate-100">
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md w-fit border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setSearchMode("name")}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                    searchMode === "name" ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer",
+                    searchMode === "name"
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
                   <Search className="w-3.5 h-3.5" /> Name / Phone
@@ -960,8 +997,10 @@ export function OfficeTransactionsClient({
                   type="button"
                   onClick={() => setSearchMode("conn")}
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                    searchMode === "conn" ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer",
+                    searchMode === "conn"
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   )}
                 >
                   <Hash className="w-3.5 h-3.5" /> Connection No.
@@ -971,7 +1010,7 @@ export function OfficeTransactionsClient({
               {searchMode === "name" ? (
                 <div className="space-y-3">
                   <div className="relative">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       ref={nameInputRef}
                       type="text"
@@ -981,12 +1020,12 @@ export function OfficeTransactionsClient({
                         if (selectedCustomer) setSelectedCustomer(null);
                       }}
                       placeholder="Search by customer name, phone, code..."
-                      className="w-full pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                      className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                     />
                   </div>
 
                   {nameQuery.trim().length >= 2 && nameResults.length === 0 && (
-                    <div className="text-center py-6 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                    <div className="text-center py-6 text-slate-500 dark:text-slate-400 text-xs font-medium bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
                       No matching customer found.
                     </div>
                   )}
@@ -1002,7 +1041,7 @@ export function OfficeTransactionsClient({
               ) : (
                 <div className="space-y-3">
                   <div className="relative">
-                    <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       ref={connInputRef}
                       type="text"
@@ -1012,12 +1051,12 @@ export function OfficeTransactionsClient({
                         if (selectedCustomer) setSelectedCustomer(null);
                       }}
                       placeholder="Enter connection number..."
-                      className="w-full pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                      className="w-full pl-9 pr-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                     />
                   </div>
 
                   {connNo.trim() && connResults.length === 0 && (
-                    <div className="text-center py-6 text-slate-400 text-xs font-semibold bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                    <div className="text-center py-6 text-slate-500 dark:text-slate-400 text-xs font-medium bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
                       No customer found with connection number &quot;{connNo}&quot;
                     </div>
                   )}
@@ -1034,28 +1073,28 @@ export function OfficeTransactionsClient({
 
               {selectedCustomer && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                     <CheckCircle2 className="w-4 h-4" /> Customer Verified
                   </div>
                   <CustomerCard c={selectedCustomer} selected />
                   <button
                     type="button"
                     onClick={() => { setSelectedCustomer(null); setNameQuery(""); setConnNo(""); }}
-                    className="text-xs font-bold text-slate-500 hover:text-slate-700 flex items-center gap-1 mt-1 transition-colors"
+                    className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white flex items-center gap-1 mt-1 transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" /> Select different customer
                   </button>
                 </div>
               )}
 
-              <div className="pt-2 flex justify-between gap-3 border-t border-slate-100">
+              <div className="pt-3 flex justify-between gap-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedCustomer(null);
                     setStep(2);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all flex items-center gap-1 shadow-xs"
+                  className="px-3.5 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   Skip — Walk-in Customer <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -1063,7 +1102,7 @@ export function OfficeTransactionsClient({
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 transition-all flex items-center gap-1.5 shadow-sm"
+                    className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
                     Continue <ArrowRight className="w-3.5 h-3.5" />
                   </button>
@@ -1074,71 +1113,70 @@ export function OfficeTransactionsClient({
 
           {/* STEP 2: TRANSACTION DETAILS */}
           {step === 2 && (
-            <div className="space-y-4 animate-fadeIn">
+            <div className="space-y-4">
               {/* Customer Strip */}
               {selectedCustomer ? (
-                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 shadow-xs">
+                <div className="flex items-center justify-between bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3.5 py-2.5">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                    <div className="w-7 h-7 rounded-md bg-emerald-600 text-white flex items-center justify-center text-xs font-semibold">
                       {selectedCustomer.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-800">{selectedCustomer.name}</div>
-                      <div className="text-[10px] text-slate-500 font-semibold">{selectedCustomer.phone}</div>
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white">{selectedCustomer.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{selectedCustomer.phone}</div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="text-[10px] font-bold text-emerald-700 hover:text-emerald-800 underline transition-all"
+                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
                   >
                     Change
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-xs">
-                  <span className="text-xs font-bold text-slate-500 italic">Walk-in Customer (No customer linked)</span>
+                <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400 italic">Walk-in Customer (No customer linked)</span>
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="text-[10px] font-bold text-blue-700 hover:text-blue-800 underline transition-all"
+                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                   >
                     Link Customer
                   </button>
                 </div>
               )}
 
-              {/* Editable Date & Time Fields (Defaults to current live date/time) */}
-              <div className="grid grid-cols-2 gap-3 bg-blue-50/50 border border-blue-100 rounded-xl p-3">
+              {/* Editable Date & Time Fields */}
+              <div className="grid grid-cols-2 gap-3 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/70 rounded-lg p-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-blue-600" /> Transaction Date *
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Transaction Date *
                   </label>
-                  <input
-                    required
-                    type="date"
+                  <CalendarPicker
                     value={form.txnDate}
-                    onChange={(e) => setForm({ ...form, txnDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs"
+                    onChange={(d) => setForm({ ...form, txnDate: d })}
+                    clearable={false}
+                    className="w-full"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-blue-600" /> Transaction Time *
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Transaction Time *
                   </label>
                   <input
                     required
                     type="time"
                     value={form.txnTime}
                     onChange={(e) => setForm({ ...form, txnTime: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs"
+                    className="w-full px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Type *</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Type *</label>
                   {activeTab === "Cylinder / Gas New Connection" ? (
                     <SelectWithAdd
                       value={form.type}
@@ -1162,15 +1200,15 @@ export function OfficeTransactionsClient({
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Inventory / Product</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Inventory / Product</label>
                   <select
                     value={form.inventoryId}
                     onChange={(e) => handleProductChange(e.target.value)}
                     className={cn(
-                      "w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 bg-white",
+                      "w-full px-3 py-2 border rounded-md text-xs focus:outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100",
                       isOverStock
-                        ? "border-red-400 focus:ring-red-400"
-                        : "border-slate-200 focus:ring-blue-500"
+                        ? "border-rose-400 focus:ring-2 focus:ring-rose-500/20"
+                        : "border-slate-200 dark:border-slate-700 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     )}
                   >
                     <option value="">Select (optional)...</option>
@@ -1187,32 +1225,32 @@ export function OfficeTransactionsClient({
 
                   {/* Stock Badges */}
                   {form.inventoryId && selectedProductStock && (
-                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap font-mono tabular-nums">
                       <span className={cn(
-                        "text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs",
+                        "text-[11px] font-semibold px-2 py-0.5 rounded border",
                         selectedProductStock.officeStock === 0
-                          ? "bg-red-100 text-red-700"
+                          ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
                           : isOverStock
-                          ? "bg-orange-100 text-orange-700"
-                          : "bg-emerald-100 text-emerald-700"
+                          ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                          : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                       )}>
-                        🏪 Office: {selectedProductStock.officeStock} units
+                        Office: {selectedProductStock.officeStock} units
                       </span>
                       {selectedProductStock.godownStock > 0 && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 shadow-xs">
-                          🏭 Godown: {selectedProductStock.godownStock} units
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                          Godown: {selectedProductStock.godownStock} units
                         </span>
                       )}
                     </div>
                   )}
 
                   {form.inventoryId && selectedProductStock?.officeStock === 0 && (
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-red-600">
+                    <div className="flex items-center gap-1 mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
                       <PackageX className="w-3.5 h-3.5" /> Out of Stock
                     </div>
                   )}
                   {isOverStock && selectedProductStock!.officeStock > 0 && (
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-orange-600 animate-pulse">
+                    <div className="flex items-center gap-1 mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                       <AlertCircle className="w-3.5 h-3.5" /> Exceeds stock ({selectedProductStock!.officeStock} units available)
                     </div>
                   )}
@@ -1220,26 +1258,26 @@ export function OfficeTransactionsClient({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Description</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Description</label>
                 <input
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   placeholder="Additional details (e.g. Serial number, specifications)..."
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                 />
               </div>
 
               {/* Mandatory Customer Warning for Regulators */}
               {(form.type === "REGULATOR" || form.type === "REGULATOR_REPLACE") && !selectedCustomer && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs font-bold text-amber-900 flex items-center justify-between animate-fadeIn">
+                <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-3 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                     <span>Customer selection is required for Regulator transactions.</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="px-3 py-1 bg-amber-600 text-white text-[11px] font-bold rounded-lg hover:bg-amber-700 transition"
+                    className="px-3 py-1 bg-amber-600 text-white text-xs font-semibold rounded-md hover:bg-amber-700 transition cursor-pointer"
                   >
                     Select Customer
                   </button>
@@ -1248,10 +1286,10 @@ export function OfficeTransactionsClient({
 
               {/* REGULATOR — NEW ISSUE SUB-FORM */}
               {form.type === "REGULATOR" && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2 animate-fadeIn">
-                  <label className="block text-xs font-bold text-blue-900 flex items-center justify-between">
+                <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3.5 space-y-2">
+                  <label className="block text-xs font-semibold text-blue-900 dark:text-blue-200 flex items-center justify-between">
                     <span>Regulator Serial Number *</span>
-                    <span className="text-[10px] font-normal text-blue-700">Printed on physical unit</span>
+                    <span className="text-[11px] font-normal text-blue-700 dark:text-blue-300">Printed on physical unit</span>
                   </label>
                   <input
                     required
@@ -1259,16 +1297,16 @@ export function OfficeTransactionsClient({
                     value={form.regulatorNo}
                     onChange={(e) => setForm({ ...form, regulatorNo: e.target.value })}
                     placeholder="Enter serial number (e.g. REG-109283)..."
-                    className="w-full px-3.5 py-2 border border-blue-200 rounded-lg text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-blue-200 dark:border-blue-800 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
               )}
 
               {/* REGULATOR — REPLACEMENT SUB-FORM */}
               {form.type === "REGULATOR_REPLACE" && (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-3 animate-fadeIn">
+                <div className="bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-lg p-3.5 space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-indigo-900 mb-1">
+                    <label className="block text-xs font-semibold text-violet-900 dark:text-violet-200 mb-1">
                       Returned (Old) Regulator Serial Number *
                     </label>
                     <div className="flex gap-2">
@@ -1282,43 +1320,43 @@ export function OfficeTransactionsClient({
                           setOldRegulatorError(null);
                         }}
                         placeholder="Enter returned serial number..."
-                        className="w-full px-3.5 py-2 border border-indigo-200 rounded-lg text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2 border border-violet-200 dark:border-violet-800 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                       />
                       <button
                         type="button"
                         onClick={() => handleVerifyOldRegulator()}
                         disabled={regulatorCheckLoading || !form.oldRegulatorNo.trim()}
-                        className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition disabled:opacity-50 flex-shrink-0"
+                        className="px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-md text-xs font-semibold transition disabled:opacity-50 flex-shrink-0 cursor-pointer"
                       >
                         {regulatorCheckLoading ? "Checking..." : "Verify"}
                       </button>
                     </div>
 
                     {oldRegulatorError && (
-                      <div className="mt-1.5 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-start gap-2">
-                        <AlertCircle className="w-3.5 h-3.5 text-red-600 flex-shrink-0 mt-0.5" />
-                        <p className="text-[11px] font-bold text-red-700">{oldRegulatorError}</p>
+                      <div className="mt-1.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-md px-3 py-2 flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
+                        <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{oldRegulatorError}</p>
                       </div>
                     )}
 
                     {/* Verified customer card — expanded details */}
                     {oldRegulatorRecord && (
-                      <div className="mt-2 bg-emerald-50 border border-emerald-300 rounded-xl p-3 animate-fadeIn">
-                        <p className="text-[11px] font-extrabold text-emerald-800 flex items-center gap-1.5 mb-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Regulator Verified — Customer Details
+                      <div className="mt-2 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3">
+                        <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 mb-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Regulator Verified — Customer Details
                         </p>
                         <div className="grid grid-cols-3 gap-2">
-                          <div className="bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5">
-                            <p className="text-[9px] text-slate-400 font-semibold uppercase tracking-wide">Customer Name</p>
-                            <p className="text-[12px] font-extrabold text-slate-800 mt-0.5">{oldRegulatorRecord.customer?.name ?? "—"}</p>
+                          <div className="bg-white dark:bg-[#0F172A] border border-emerald-200 dark:border-emerald-800 rounded-md px-2.5 py-1.5">
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Customer Name</p>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white mt-0.5">{oldRegulatorRecord.customer?.name ?? "—"}</p>
                           </div>
-                          <div className="bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5">
-                            <p className="text-[9px] text-slate-400 font-semibold uppercase tracking-wide">Consumer No.</p>
-                            <p className="text-[12px] font-extrabold text-slate-800 mt-0.5">{oldRegulatorRecord.customer?.customerCode ?? "N/A"}</p>
+                          <div className="bg-white dark:bg-[#0F172A] border border-emerald-200 dark:border-emerald-800 rounded-md px-2.5 py-1.5">
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Consumer No.</p>
+                            <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white mt-0.5">{oldRegulatorRecord.customer?.customerCode ?? "N/A"}</p>
                           </div>
-                          <div className="bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5">
-                            <p className="text-[9px] text-slate-400 font-semibold uppercase tracking-wide">Mobile No.</p>
-                            <p className="text-[12px] font-extrabold text-slate-800 mt-0.5">{oldRegulatorRecord.customer?.phone ?? "—"}</p>
+                          <div className="bg-white dark:bg-[#0F172A] border border-emerald-200 dark:border-emerald-800 rounded-md px-2.5 py-1.5">
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Mobile No.</p>
+                            <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white mt-0.5">{oldRegulatorRecord.customer?.phone ?? "—"}</p>
                           </div>
                         </div>
                       </div>
@@ -1326,17 +1364,17 @@ export function OfficeTransactionsClient({
 
                     {/* Prompt to verify first before filling new number */}
                     {!oldRegulatorRecord && !oldRegulatorError && form.oldRegulatorNo.trim() && (
-                      <p className="text-[11px] font-bold text-indigo-600 mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" /> Click "Verify" to confirm this serial number before proceeding.
+                      <p className="text-[11px] font-medium text-violet-700 dark:text-violet-300 mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> Click &quot;Verify&quot; to confirm this serial number before proceeding.
                       </p>
                     )}
                   </div>
 
                   {/* New serial — only shown after successful verification */}
-                  <div className={cn("transition-all duration-300", !oldRegulatorRecord ? "opacity-40 pointer-events-none" : "")}>
-                    <label className="block text-xs font-bold text-indigo-900 mb-1">
+                  <div className={cn("transition-opacity", !oldRegulatorRecord ? "opacity-40 pointer-events-none" : "")}>
+                    <label className="block text-xs font-semibold text-violet-900 dark:text-violet-200 mb-1">
                       New Regulator Serial Number (Issuing) *
-                      {!oldRegulatorRecord && <span className="ml-1 text-[10px] font-normal text-indigo-400">(Verify old number first)</span>}
+                      {!oldRegulatorRecord && <span className="ml-1 text-[11px] font-normal text-violet-500 dark:text-violet-400">(Verify old number first)</span>}
                     </label>
                     <input
                       required
@@ -1344,7 +1382,7 @@ export function OfficeTransactionsClient({
                       value={form.newRegulatorNo}
                       onChange={(e) => setForm({ ...form, newRegulatorNo: e.target.value })}
                       placeholder={oldRegulatorRecord ? "Enter new serial number..." : "Verify old number first..."}
-                      className="w-full px-3.5 py-2 border border-indigo-200 rounded-lg text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 border border-violet-200 dark:border-violet-800 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
                 </div>
@@ -1352,48 +1390,48 @@ export function OfficeTransactionsClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Qty</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Qty</label>
                   <input
                     type="number"
                     min="1"
                     value={form.qty}
                     onChange={(e) => setForm({ ...form, qty: e.target.value })}
                     className={cn(
-                      "w-full px-4 py-2.5 border rounded-xl text-sm focus:outline-none focus:ring-2 text-center font-semibold",
+                      "w-full px-3 py-2 border rounded-md text-xs focus:outline-none text-center font-mono font-semibold text-slate-900 dark:text-white tabular-nums",
                       isOverStock
-                        ? "border-red-400 bg-red-50 focus:ring-red-400 text-red-700 font-bold"
-                        : "border-slate-200 focus:ring-blue-500 bg-slate-50/50"
+                        ? "border-rose-400 bg-rose-50 dark:bg-rose-950/40 focus:ring-2 focus:ring-rose-500/20 text-rose-700 dark:text-rose-300"
+                        : "border-slate-200 dark:border-slate-700 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                     )}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Unit Rate (₹) *</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Unit Rate (₹) *</label>
                   <input
                     type="number"
                     min="0"
                     value={form.unitRate}
                     onChange={(e) => setForm({ ...form, unitRate: e.target.value })}
                     placeholder="0"
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50 font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 font-mono font-semibold tabular-nums"
                   />
                 </div>
               </div>
 
               {/* Payment Mode Selection (Chips) */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-2">Payment Mode</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Payment Mode</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { val: "CASH", label: "Cash", icon: "💵" },
-                    { val: "PhonePe", label: "PhonePe", icon: "📱" },
-                    { val: "GPay", label: "GPay", icon: "🔵" },
-                    { val: "Paytm", label: "Paytm", icon: "💙" },
-                    { val: "Paybook", label: "Paybook", icon: "📖" },
+                    { val: "CASH", label: "Cash" },
+                    { val: "PhonePe", label: "PhonePe" },
+                    { val: "GPay", label: "GPay" },
+                    { val: "Paytm", label: "Paytm" },
+                    { val: "Paybook", label: "Paybook" },
                     ...(selectedCustomer?.type === "COMMERCIAL"
-                      ? [{ val: "CREDIT", label: "Credit", icon: "📒" }]
+                      ? [{ val: "CREDIT", label: "Credit" }]
                       : []),
-                    { val: "Others", label: "Others", icon: "➕" }
-                  ].map(({ val, label, icon }) => {
+                    { val: "Others", label: "Others" }
+                  ].map(({ val, label }) => {
                     const active = form.paymentMode === val;
                     return (
                       <button
@@ -1404,13 +1442,12 @@ export function OfficeTransactionsClient({
                           if (val !== "Others") setOtherPaymentApp("");
                         }}
                         className={cn(
-                          "flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-bold transition-all duration-200 shadow-xs",
+                          "flex items-center justify-center px-3 py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer",
                           active
-                            ? "border-blue-600 bg-blue-50 text-blue-700"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            ? "border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                         )}
                       >
-                        <span>{icon}</span>
                         <span>{label}</span>
                       </button>
                     );
@@ -1420,37 +1457,37 @@ export function OfficeTransactionsClient({
 
               {form.paymentMode === "Others" && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Specify Payment App *</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Specify Payment App *</label>
                   <input
                     required
                     value={otherPaymentApp}
                     onChange={(e) => setOtherPaymentApp(e.target.value)}
                     placeholder="Enter payment app name (e.g. Bhim UPI, WhatsApp Pay)..."
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                   />
                 </div>
               )}
 
               {form.qty && form.unitRate && (
                 <div className={cn(
-                  "border rounded-xl px-4 py-2.5 text-xs flex flex-col gap-1.5 shadow-xs transition-all duration-300",
+                  "border rounded-lg px-3.5 py-2.5 text-xs flex flex-col gap-1.5",
                   form.paymentMode === "CREDIT"
-                    ? "bg-amber-50 border-amber-200 text-amber-900"
-                    : "bg-slate-50 border-slate-100 text-slate-700"
+                    ? "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200"
+                    : "bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
                 )}>
                   <div className="flex justify-between items-center">
-                    <span className={form.paymentMode === "CREDIT" ? "text-amber-700 font-bold" : "text-slate-500 font-semibold"}>
+                    <span className={form.paymentMode === "CREDIT" ? "text-amber-700 dark:text-amber-300 font-semibold" : "text-slate-500 dark:text-slate-400 font-medium"}>
                       Total Amount:
                     </span>
                     <span className={cn(
-                      "text-sm font-extrabold",
-                      form.paymentMode === "CREDIT" ? "text-amber-800" : "text-slate-800"
+                      "text-sm font-mono font-bold tabular-nums",
+                      form.paymentMode === "CREDIT" ? "text-amber-800 dark:text-amber-200" : "text-slate-900 dark:text-white"
                     )}>
                       {formatCurrency(Number(form.qty) * Number(form.unitRate))}
                     </span>
                   </div>
                   {form.paymentMode === "CREDIT" && (
-                    <div className="text-[11px] font-bold text-amber-700 flex items-center gap-1 mt-0.5">
+                    <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1 mt-0.5">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>This amount will be added to {selectedCustomer?.name}&apos;s Credit Ledger (Udhaari).</span>
                     </div>
@@ -1459,20 +1496,20 @@ export function OfficeTransactionsClient({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Remarks</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Remarks</label>
                 <input
                   value={form.remarks}
                   onChange={(e) => setForm({ ...form, remarks: e.target.value })}
                   placeholder="Any internal remarks..."
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900"
                 />
               </div>
 
-              <div className="flex justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all flex items-center gap-1 shadow-xs"
+                  className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
@@ -1481,7 +1518,7 @@ export function OfficeTransactionsClient({
                   disabled={isOverStock || (form.type === "REGULATOR_REPLACE" && !oldRegulatorRecord)}
                   title={form.type === "REGULATOR_REPLACE" && !oldRegulatorRecord ? "You must verify the returned regulator serial number before continuing" : undefined}
                   onClick={() => setStep(3)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 shadow-sm"
+                  className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   Continue <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -1491,70 +1528,70 @@ export function OfficeTransactionsClient({
 
           {/* STEP 3: CONFIRM & REVIEW */}
           {step === 3 && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-4 space-y-3.5 shadow-xs">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-500" /> Transaction Summary
+            <div className="space-y-4">
+              <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+                <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Transaction Summary
                 </h4>
 
-                <div className="grid grid-cols-2 gap-y-3.5 gap-x-2 text-xs border-t border-slate-100 pt-3">
+                <div className="grid grid-cols-2 gap-y-3 gap-x-2 text-xs border-t border-slate-200 dark:border-slate-800 pt-3">
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Customer</p>
-                    <p className="font-bold text-slate-800">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Customer</p>
+                    <p className="font-semibold text-slate-900 dark:text-white">
                       {selectedCustomer ? selectedCustomer.name : "Walk-in Customer"}
                     </p>
-                    {selectedCustomer && <p className="text-[10px] text-slate-500 font-semibold">{selectedCustomer.phone}</p>}
+                    {selectedCustomer && <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{selectedCustomer.phone}</p>}
                   </div>
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Transaction Type</p>
-                    <p className="font-bold text-slate-800">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Transaction Type</p>
+                    <p className="font-semibold text-slate-900 dark:text-white">
                       {typeMap[form.type] ?? form.type}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Product</p>
-                    <p className="font-bold text-slate-800">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Product</p>
+                    <p className="font-semibold text-slate-900 dark:text-white">
                       {selectedProduct ? selectedProduct.name : form.description || "—"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Quantity × Rate</p>
-                    <p className="font-bold text-slate-800">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Quantity × Rate</p>
+                    <p className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                       {form.qty} × {formatCurrency(Number(form.unitRate))}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Total Amount</p>
-                    <p className="font-extrabold text-blue-700 text-sm">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Total Amount</p>
+                    <p className="font-mono font-bold text-blue-600 dark:text-blue-400 text-sm tabular-nums">
                       {formatCurrency(Number(form.qty) * Number(form.unitRate))}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400 font-semibold mb-0.5">Payment Mode</p>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Payment Mode</p>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                       {form.paymentMode === "Others" ? otherPaymentApp : getPaymentModeDisplay(form.paymentMode)}
                     </span>
                   </div>
                   {form.type === "REGULATOR" && form.regulatorNo && (
-                    <div className="col-span-2 bg-blue-100/70 border border-blue-200 rounded-lg p-2.5 text-xs text-blue-900 font-bold">
-                      Issued Regulator Serial No: <span className="font-extrabold text-blue-900">{form.regulatorNo}</span>
+                    <div className="col-span-2 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-md p-2.5 text-xs text-blue-900 dark:text-blue-200 font-medium">
+                      Issued Regulator Serial No: <span className="font-mono font-bold">{form.regulatorNo}</span>
                     </div>
                   )}
 
                   {form.type === "REGULATOR_REPLACE" && (
-                    <div className="col-span-2 bg-indigo-100/70 border border-indigo-200 rounded-lg p-2.5 text-xs text-indigo-900 space-y-1">
-                      <p className="font-bold text-indigo-900">
-                        Returned Serial No: <span className="font-extrabold text-indigo-950">{form.oldRegulatorNo}</span>
+                    <div className="col-span-2 bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 rounded-md p-2.5 text-xs text-violet-900 dark:text-violet-200 space-y-1">
+                      <p className="font-medium">
+                        Returned Serial No: <span className="font-mono font-bold">{form.oldRegulatorNo}</span>
                       </p>
-                      <p className="font-bold text-indigo-900">
-                        New Serial No: <span className="font-extrabold text-indigo-950">{form.newRegulatorNo}</span>
+                      <p className="font-medium">
+                        New Serial No: <span className="font-mono font-bold">{form.newRegulatorNo}</span>
                       </p>
                     </div>
                   )}
 
                   <div className="col-span-2">
-                    <p className="text-slate-400 font-semibold mb-0.5">Transaction Date & Time</p>
-                    <p className="font-bold text-slate-800 flex items-center gap-1">
+                    <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Transaction Date &amp; Time</p>
+                    <p className="font-mono font-semibold text-slate-900 dark:text-white flex items-center gap-1 tabular-nums">
                       <Clock className="w-3.5 h-3.5 text-slate-500" />
                       {form.txnDate ? formatDate(form.txnDate) : formatDate(new Date())} at{" "}
                       {form.txnTime
@@ -1564,8 +1601,8 @@ export function OfficeTransactionsClient({
                   </div>
                   {form.remarks && (
                     <div className="col-span-2">
-                      <p className="text-slate-400 font-semibold mb-0.5">Remarks</p>
-                      <p className="text-slate-600 bg-white border border-slate-150 rounded-lg p-2 font-medium italic">
+                      <p className="text-slate-500 dark:text-slate-400 font-medium mb-0.5">Remarks</p>
+                      <p className="text-slate-600 dark:text-slate-300 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-md p-2 italic">
                         &ldquo;{form.remarks}&rdquo;
                       </p>
                     </div>
@@ -1573,11 +1610,11 @@ export function OfficeTransactionsClient({
                 </div>
               </div>
 
-              <div className="flex justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all flex items-center gap-1 shadow-xs"
+                  className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
@@ -1585,7 +1622,7 @@ export function OfficeTransactionsClient({
                   type="button"
                   disabled={isPending}
                   onClick={handleSubmit}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 shadow-sm"
+                  className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   {isPending ? "Processing..." : "Confirm & Save"}
                 </button>
@@ -1594,6 +1631,6 @@ export function OfficeTransactionsClient({
           )}
         </div>
       </Modal>
-    </>
+    </div>
   );
 }

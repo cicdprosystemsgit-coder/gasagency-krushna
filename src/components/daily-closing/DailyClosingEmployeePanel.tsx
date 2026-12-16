@@ -177,36 +177,36 @@ export function DailyClosingEmployeePanel({
   const isExcess = discrepancy > 0;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-4 transition hover:shadow-md duration-200">
+    <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden mb-4 transition-colors">
       {/* Header */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between px-5 py-4 bg-slate-50/50 cursor-pointer select-none border-b border-slate-100"
+        className="flex items-center justify-between px-4 py-3.5 bg-slate-50 dark:bg-slate-900/70 cursor-pointer select-none border-b border-slate-200 dark:border-slate-800"
       >
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-            <User className="w-5 h-5" />
+          <div className="p-2 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 rounded-md">
+            <User className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-slate-800 text-sm">{employee.deliveryBoyName}</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-semibold text-slate-900 dark:text-white text-sm">{employee.deliveryBoyName}</h3>
               {employee.submissionStatus === "SUBMITTED_TO_MANAGER" && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                   Submitted by Delivery Boy
                 </span>
               )}
               {employee.submissionStatus === "VERIFIED_BY_MANAGER" && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700">
+                <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
                   Verified by Manager
                 </span>
               )}
               {employee.submissionStatus === "APPROVED" && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   Confirmed by Admin
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
               Delivered: {employee.totalDelivered} | Cash: {formatCurrency(employee.cashCollected)} | Online: {formatCurrency(employee.onlineAmount)} | Udhari: {formatCurrency(employee.udhariAmount)}
             </p>
           </div>
@@ -214,54 +214,60 @@ export function DailyClosingEmployeePanel({
 
         <div className="flex items-center gap-4">
           <div className="text-right hidden sm:block">
-            <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">Expected Cash</p>
-            <p className="text-sm font-black text-slate-700">{formatCurrency(expectedCash)}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Expected Cash</p>
+            <p className="text-sm font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+              {formatCurrency(expectedCash)}
+            </p>
           </div>
 
           <div className="text-right">
-            <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">Status</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Status</p>
             {discrepancy === 0 ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded">
                 Balanced
               </span>
             ) : isShortage ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded tabular-nums">
                 Short: {formatCurrency(Math.abs(discrepancy))}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded tabular-nums">
                 Excess: {formatCurrency(discrepancy)}
               </span>
             )}
           </div>
 
           {isOpen ? (
-            <ChevronUp className="w-5 h-5 text-slate-400" />
+            <ChevronUp className="w-4 h-4 text-slate-400 dark:text-slate-500" />
           ) : (
-            <ChevronDown className="w-5 h-5 text-slate-400" />
+            <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-500" />
           )}
         </div>
       </div>
 
       {/* Content */}
       {isOpen && (
-        <div className="p-5 space-y-5 animate-in fade-in duration-200">
+        <div className="p-4 space-y-4">
           {/* Cylinder breakdown table */}
           <div>
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
+            <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
               Cylinder Sales Breakdown
             </h4>
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800 rounded-xl border border-slate-100 dark:border-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
               {employee.cylinderBreakdown.length === 0 ? (
-                <div className="px-4 py-6 text-center text-slate-400 text-xs">No sales recorded for this date</div>
+                <div className="px-4 py-6 text-center text-slate-500 dark:text-slate-400 text-xs">
+                  No sales recorded for this date
+                </div>
               ) : (
                 employee.cylinderBreakdown.map((item, idx) => (
                   <div key={`mob-dcep-${item.productId}_${item.baseRate}_${item.modeKey || idx}`} className="p-3 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
-                        <p className="font-semibold text-slate-700 dark:text-zinc-100">{item.productName}</p>
-                        <p className="text-[10px] text-slate-400">Base Rate: {formatCurrency(item.baseRate)}</p>
+                        <p className="font-semibold text-slate-900 dark:text-white">{item.productName}</p>
+                        <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                          Base Rate: {formatCurrency(item.baseRate)}
+                        </p>
                         <PaymentModeBadge
                           paymentMode={item.paymentMode}
                           modeKey={item.modeKey}
@@ -270,27 +276,33 @@ export function DailyClosingEmployeePanel({
                           creditAmt={item.creditAmt}
                         />
                       </div>
-                      <p className="font-black text-slate-800 dark:text-zinc-100">{formatCurrency(item.totalAmt)}</p>
+                      <p className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                        {formatCurrency(item.totalAmt)}
+                      </p>
                     </div>
                     <div className="grid grid-cols-3 gap-2 items-center">
                       <div>
-                        <p className="text-[10px] text-slate-400 mb-0.5">Qty Sold</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Qty Sold</p>
                         {readOnly ? (
-                          <span className="font-bold text-slate-800 dark:text-zinc-200">{item.soldQty}</span>
+                          <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {item.soldQty}
+                          </span>
                         ) : (
                           <input
                             type="number"
                             min="0"
                             value={item.soldQty}
                             onChange={(e) => handleSoldQtyChange(idx, e.target.value)}
-                            className="w-full text-center px-1.5 py-1 border border-slate-200 rounded-lg font-bold text-slate-800 bg-slate-50/30"
+                            className="w-full text-center px-1.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 tabular-nums"
                           />
                         )}
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 mb-0.5">Km Rate (₹)</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Km Rate (₹)</p>
                         {readOnly ? (
-                          <span className="font-bold text-slate-800 dark:text-zinc-200">{formatCurrency(item.kmRate)}</span>
+                          <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {formatCurrency(item.kmRate)}
+                          </span>
                         ) : (
                           <input
                             type="number"
@@ -298,13 +310,15 @@ export function DailyClosingEmployeePanel({
                             step="0.01"
                             value={item.kmRate || ""}
                             onChange={(e) => handleKmRateChange(idx, e.target.value)}
-                            className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg font-bold text-slate-800 bg-slate-50/30"
+                            className="w-full text-right px-2 py-1 border border-slate-200 dark:border-slate-700 rounded-md font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 tabular-nums"
                           />
                         )}
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] text-slate-400 mb-0.5">Km Extra</p>
-                        <span className="text-amber-700 font-medium">{item.kmExtra > 0 ? `+${formatCurrency(item.kmExtra)}` : "—"}</span>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5">Km Extra</p>
+                        <span className="font-mono text-amber-600 dark:text-amber-400 font-medium tabular-nums">
+                          {item.kmExtra > 0 ? `+${formatCurrency(item.kmExtra)}` : "—"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -312,10 +326,10 @@ export function DailyClosingEmployeePanel({
               )}
             </div>
 
-            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-100">
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                  <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
                     <th className="px-4 py-2.5">Cylinder Type</th>
                     <th className="px-4 py-2.5">Payment Mode</th>
                     <th className="px-4 py-2.5 text-center w-24">Qty Sold</th>
@@ -325,21 +339,23 @@ export function DailyClosingEmployeePanel({
                     <th className="px-4 py-2.5 text-right w-32">Total Value (₹)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {employee.cylinderBreakdown.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                      <td colSpan={7} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">
                         No sales recorded for this date
                       </td>
                     </tr>
                   ) : (
                     employee.cylinderBreakdown.map((item, idx) => (
-                      <tr key={`${item.productId}_${item.baseRate}_${item.modeKey || idx}`} className="hover:bg-slate-50/20">
-                        <td className="px-4 py-3 font-semibold text-slate-700">
+                      <tr key={`${item.productId}_${item.baseRate}_${item.modeKey || idx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-white">
                           {item.productName}
-                          <span className="block text-[10px] text-slate-400 font-medium">Rate: {formatCurrency(item.baseRate)}</span>
+                          <span className="block text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            Rate: {formatCurrency(item.baseRate)}
+                          </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <PaymentModeBadge
                             paymentMode={item.paymentMode}
                             modeKey={item.modeKey}
@@ -348,23 +364,29 @@ export function DailyClosingEmployeePanel({
                             creditAmt={item.creditAmt}
                           />
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-4 py-2.5 text-center">
                           {readOnly ? (
-                            <span className="font-bold text-slate-800">{item.soldQty}</span>
+                            <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                              {item.soldQty}
+                            </span>
                           ) : (
                             <input
                               type="number"
                               min="0"
                               value={item.soldQty}
                               onChange={(e) => handleSoldQtyChange(idx, e.target.value)}
-                              className="w-16 text-center px-1.5 py-1 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-800 bg-slate-50/30"
+                              className="w-16 text-center px-1.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 tabular-nums"
                             />
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right text-slate-500">{formatCurrency(item.baseRate)}</td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-2.5 text-right font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                          {formatCurrency(item.baseRate)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
                           {readOnly ? (
-                            <span className="font-bold text-slate-800">{formatCurrency(item.kmRate)}</span>
+                            <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                              {formatCurrency(item.kmRate)}
+                            </span>
                           ) : (
                             <input
                               type="number"
@@ -372,14 +394,14 @@ export function DailyClosingEmployeePanel({
                               step="0.01"
                               value={item.kmRate || ""}
                               onChange={(e) => handleKmRateChange(idx, e.target.value)}
-                              className="w-24 text-right px-2.5 py-1 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-800 bg-slate-50/30"
+                              className="w-24 text-right px-2.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 tabular-nums"
                             />
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right text-amber-700 font-medium">
+                        <td className="px-4 py-2.5 text-right font-mono text-amber-600 dark:text-amber-400 font-medium tabular-nums">
                           {item.kmExtra > 0 ? `+${formatCurrency(item.kmExtra)}` : "—"}
                         </td>
-                        <td className="px-4 py-3 text-right font-black text-slate-800">
+                        <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                           {formatCurrency(item.totalAmt)}
                         </td>
                       </tr>
@@ -388,17 +410,17 @@ export function DailyClosingEmployeePanel({
                 </tbody>
                 {employee.cylinderBreakdown.length > 0 && (
                   <tfoot>
-                    <tr className="bg-slate-50/30 font-bold text-slate-800 border-t border-slate-100">
+                    <tr className="bg-slate-50 dark:bg-slate-900/70 font-semibold text-slate-900 dark:text-white border-t border-slate-200 dark:border-slate-800">
                       <td className="px-4 py-2.5">Total Sales Value</td>
                       <td />
-                      <td className="px-4 py-2.5 text-center font-black">
+                      <td className="px-4 py-2.5 text-center font-mono font-bold tabular-nums">
                         {employee.cylinderBreakdown.reduce((sum, i) => sum + i.soldQty, 0)}
                       </td>
                       <td colSpan={2} />
-                      <td className="px-4 py-2.5 text-right text-amber-700">
+                      <td className="px-4 py-2.5 text-right font-mono text-amber-600 dark:text-amber-400 tabular-nums">
                         {employee.kmBasedExtra > 0 ? `+${formatCurrency(employee.kmBasedExtra)}` : "—"}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-black text-blue-700">
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                         {formatCurrency(employee.expectedTotal)}
                       </td>
                     </tr>
@@ -409,9 +431,9 @@ export function DailyClosingEmployeePanel({
           </div>
 
           {/* Reconciliation fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Cash Collected (Expected)
               </label>
               <div className="relative">
@@ -422,13 +444,13 @@ export function DailyClosingEmployeePanel({
                   disabled={readOnly}
                   value={employee.cashCollected}
                   onChange={(e) => handleFieldChange("cashCollected", parseFloat(e.target.value) || 0)}
-                  className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700 disabled:bg-slate-50 disabled:text-slate-500"
+                  className="w-full pl-7 pr-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500 tabular-nums"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Online Payment (Total)
               </label>
               <div className="relative">
@@ -439,13 +461,13 @@ export function DailyClosingEmployeePanel({
                   disabled={readOnly}
                   value={employee.onlineAmount}
                   onChange={(e) => handleFieldChange("onlineAmount", parseFloat(e.target.value) || 0)}
-                  className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700 disabled:bg-slate-50 disabled:text-slate-500"
+                  className="w-full pl-7 pr-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500 tabular-nums"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Udhari / Credit Given
               </label>
               <div className="relative">
@@ -456,13 +478,13 @@ export function DailyClosingEmployeePanel({
                   disabled={readOnly}
                   value={employee.udhariAmount}
                   onChange={(e) => handleFieldChange("udhariAmount", parseFloat(e.target.value) || 0)}
-                  className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700 disabled:bg-slate-50 disabled:text-slate-500"
+                  className="w-full pl-7 pr-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500 tabular-nums"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-amber-600 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-medium text-amber-600 dark:text-amber-400 mb-1">
                 Pending Payment Due
               </label>
               <div className="relative">
@@ -473,17 +495,17 @@ export function DailyClosingEmployeePanel({
                   disabled={readOnly}
                   value={employee.pendingAmount ?? 0}
                   onChange={(e) => handleFieldChange("pendingAmount", parseFloat(e.target.value) || 0)}
-                  className="w-full pl-7 pr-3 py-2 border border-amber-200 bg-amber-50/20 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 font-bold text-amber-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:border-slate-200"
+                  className="w-full pl-7 pr-3 py-1.5 border border-amber-200 dark:border-amber-800/70 bg-amber-50/30 dark:bg-amber-950/20 rounded-md text-xs font-mono font-semibold text-amber-800 dark:text-amber-300 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500 disabled:border-slate-200 dark:disabled:border-slate-700 tabular-nums"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 text-blue-700">
+              <label className="block text-[11px] font-medium text-blue-600 dark:text-blue-400 mb-1">
                 Actual Physical Cash Received
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 font-semibold text-xs">₹</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 dark:text-blue-400 font-semibold text-xs">₹</span>
                 <input
                   type="number"
                   min="0"
@@ -491,18 +513,18 @@ export function DailyClosingEmployeePanel({
                   value={employee.actualCashGiven || ""}
                   onChange={(e) => handleFieldChange("actualCashGiven", parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-full pl-7 pr-3 py-2 border border-blue-200 bg-blue-50/10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-black text-blue-700 disabled:bg-slate-50 disabled:text-slate-500 disabled:border-slate-200"
+                  className="w-full pl-7 pr-3 py-1.5 border border-blue-300 dark:border-blue-700 bg-blue-50/20 dark:bg-blue-950/20 rounded-md text-xs font-mono font-bold text-blue-700 dark:text-blue-300 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500 disabled:border-slate-200 dark:disabled:border-slate-700 tabular-nums"
                 />
               </div>
             </div>
 
             {isShortage && (
-              <div className="md:col-span-5 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900">
-                  <span className="font-bold">Cash Shortage of {formatCurrency(Math.abs(discrepancy))}:</span>
-                  <p className="mt-0.5 text-[11px] text-amber-700">
-                    This cash shortage will be added directly into <strong>{employee.deliveryBoyName}</strong>'s Udhari (Advance) account upon Manager & Admin confirmation.
+              <div className="md:col-span-5 p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-900 dark:text-amber-200">
+                  <span className="font-semibold">Cash Shortage of {formatCurrency(Math.abs(discrepancy))}:</span>
+                  <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300/90">
+                    This cash shortage will be added directly into <strong>{employee.deliveryBoyName}</strong>&apos;s Udhari (Advance) account upon Manager &amp; Admin confirmation.
                   </p>
                 </div>
               </div>
@@ -536,12 +558,12 @@ export function DailyClosingEmployeePanel({
           {(employee.pendingQty > 0 ||
             (employee.pendingAmount || 0) > 0 ||
             (employee.pendingDetails && employee.pendingDetails.length > 0)) && (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 space-y-2">
+            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/30 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-amber-900">
+                <span className="font-semibold text-amber-900 dark:text-amber-200">
                   Pending Deliveries &amp; Pending Payments
                 </span>
-                <div className="flex items-center gap-3 font-semibold text-amber-800">
+                <div className="flex items-center gap-3 font-mono font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
                   <span>Pending Cylinders: <b>{employee.pendingQty}</b></span>
                   {(employee.pendingAmount || 0) > 0 && (
                     <span>Pending Payment: <b>{formatCurrency(employee.pendingAmount || 0)}</b></span>
@@ -549,21 +571,21 @@ export function DailyClosingEmployeePanel({
                 </div>
               </div>
               {employee.pendingDetails && employee.pendingDetails.length > 0 && (
-                <div className="divide-y divide-amber-200/50 bg-white/80 rounded-lg border border-amber-100">
+                <div className="divide-y divide-amber-200/60 dark:divide-amber-900/50 bg-white dark:bg-[#0F172A] rounded-md border border-amber-200 dark:border-amber-800/70">
                   {employee.pendingDetails.map((pd) => (
                     <div key={pd.deliveryId} className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
                       <div className="min-w-0">
-                        <span className="font-bold text-slate-800">{pd.customerName}</span>
-                        <span className="text-slate-500 ml-1.5">· {pd.productName} ({pd.paymentMode})</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{pd.customerName}</span>
+                        <span className="text-slate-500 dark:text-slate-400 ml-1.5">· {pd.productName} ({pd.paymentMode})</span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0 font-semibold">
+                      <div className="flex items-center gap-2 shrink-0 font-mono font-semibold tabular-nums">
                         {pd.pendingQty > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
                             {pd.pendingQty} cyl pending
                           </span>
                         )}
                         {pd.pendingAmount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300">
                             Due: {formatCurrency(pd.pendingAmount)}
                           </span>
                         )}
@@ -576,7 +598,7 @@ export function DailyClosingEmployeePanel({
           )}
 
           {/* Cash Denominations (Notes & Coins Count) */}
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
             <CashDenominationCounter
               initialDenominations={employee.cashDenominations}
               readOnly={readOnly}
@@ -593,21 +615,21 @@ export function DailyClosingEmployeePanel({
 
           {/* Multi-Trip & Cylinder Return Summary Banner */}
           {employee.tripsSummary && employee.tripsSummary.tripCount > 0 && (
-            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2">
+            <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-indigo-900 flex items-center gap-1.5">
+                <span className="font-semibold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
                   <span>Vehicle Trips Today ({employee.tripsSummary.tripCount})</span>
                   {employee.tripsSummary.tripCount > 1 && (
-                    <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
+                    <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-semibold">
                       Multi-Trip
                     </span>
                   )}
                 </span>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                  <span className="text-slate-700">Loaded: <b>{employee.tripsSummary.totalLoaded}</b></span>
-                  <span className="text-emerald-700">Filled Ret: <b>{employee.tripsSummary.totalUnsoldReturned}</b></span>
-                  <span className="text-purple-700">Empty Ret: <b>{employee.tripsSummary.totalEmptyReturned}</b></span>
-                  <span className="text-slate-600">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-semibold tabular-nums">
+                  <span className="text-slate-700 dark:text-slate-300">Loaded: <b>{employee.tripsSummary.totalLoaded}</b></span>
+                  <span className="text-emerald-600 dark:text-emerald-400">Filled Ret: <b>{employee.tripsSummary.totalUnsoldReturned}</b></span>
+                  <span className="text-violet-600 dark:text-violet-400">Empty Ret: <b>{employee.tripsSummary.totalEmptyReturned}</b></span>
+                  <span className="text-slate-600 dark:text-slate-300">
                     Closing: <b>{employee.tripsSummary.verifiedClosingCount}/{employee.tripsSummary.totalClosingCount}</b> verified
                   </span>
                 </div>
@@ -617,18 +639,18 @@ export function DailyClosingEmployeePanel({
                   {employee.tripsSummary.trips.map((tr) => (
                     <span
                       key={tr.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-indigo-200/80 text-[11px] text-slate-700"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#0F172A] border border-blue-200 dark:border-blue-800 text-[11px] text-slate-700 dark:text-slate-200 font-mono tabular-nums"
                     >
-                      <strong className="text-indigo-700">Trip #{tr.tripNumber}</strong>
+                      <strong className="text-blue-600 dark:text-blue-400">Trip #{tr.tripNumber}</strong>
                       <span>Loaded: <b>{tr.loaded}</b></span>
-                      <span>· Filled Ret: <b className="text-emerald-700">{tr.unsoldReturned}</b></span>
-                      <span>· Empty Ret: <b className="text-purple-700">{tr.emptyReturned}</b></span>
-                      <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                      <span>· Filled Ret: <b className="text-emerald-600 dark:text-emerald-400">{tr.unsoldReturned}</b></span>
+                      <span>· Empty Ret: <b className="text-violet-600 dark:text-violet-400">{tr.emptyReturned}</b></span>
+                      <span className={`font-sans px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                         tr.closingStatus === "CONFIRMED"
-                          ? "bg-emerald-100 text-emerald-700"
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                           : tr.closingStatus === "VERIFIED_BY_GODOWN"
-                          ? "bg-purple-100 text-purple-700"
-                          : "bg-slate-100 text-slate-600"
+                          ? "bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                       }`}>
                         {tr.closingStatus === "CONFIRMED"
                           ? "Confirmed"
@@ -646,47 +668,53 @@ export function DailyClosingEmployeePanel({
           )}
 
           {/* Delivery Boy details and notes */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-200 dark:border-slate-800 pt-3.5">
             <div className="flex gap-4 items-center">
               <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Pending Deliveries</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Pending Deliveries</p>
                 {readOnly ? (
-                  <p className="text-sm font-bold text-slate-800">{employee.pendingQty}</p>
+                  <p className="text-sm font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {employee.pendingQty}
+                  </p>
                 ) : (
                   <input
                     type="number"
                     min="0"
                     value={employee.pendingQty}
                     onChange={(e) => handleFieldChange("pendingQty", parseInt(e.target.value) || 0)}
-                    className="w-20 mt-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold text-slate-700"
+                    className="w-20 mt-1 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md text-xs font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 font-semibold text-slate-900 dark:text-white tabular-nums"
                   />
                 )}
               </div>
               <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Returned Empty Cylinders</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Returned Empty Cylinders</p>
                 {readOnly ? (
-                  <p className="text-sm font-bold text-slate-800">{employee.returnedQty}</p>
+                  <p className="text-sm font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {employee.returnedQty}
+                  </p>
                 ) : (
                   <input
                     type="number"
                     min="0"
                     value={employee.returnedQty}
                     onChange={(e) => handleFieldChange("returnedQty", parseInt(e.target.value) || 0)}
-                    className="w-20 mt-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold text-slate-700"
+                    className="w-20 mt-1 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md text-xs font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 font-semibold text-slate-900 dark:text-white tabular-nums"
                   />
                 )}
               </div>
             </div>
 
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase mb-1">Notes / Reconciliation Remarks</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mb-1">
+                Notes / Reconciliation Remarks
+              </p>
               <textarea
                 disabled={readOnly}
                 value={employee.notes || ""}
                 onChange={(e) => handleFieldChange("notes", e.target.value)}
                 placeholder="Discrepancy explanation, km override details, etc."
                 rows={1}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none font-medium text-slate-600 disabled:bg-slate-50"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 resize-none text-slate-900 dark:text-slate-100 disabled:bg-slate-50 dark:disabled:bg-slate-800/60"
               />
             </div>
           </div>

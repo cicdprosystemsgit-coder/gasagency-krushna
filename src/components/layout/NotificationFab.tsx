@@ -43,7 +43,7 @@ export function NotificationFab() {
   };
 
   return (
-    <div className="fixed bottom-[calc(var(--app-bottom-nav-height,60px)+14px)] right-4 sm:bottom-6 sm:right-6 z-40">
+    <div data-readonly="allow" className="fixed bottom-[calc(var(--app-bottom-nav-height,60px)+14px)] right-4 sm:bottom-6 sm:right-6 z-40">
       {/* Smooth expanding highlight rings when a new message arrives */}
       <AnimatePresence>
         {highlight && (

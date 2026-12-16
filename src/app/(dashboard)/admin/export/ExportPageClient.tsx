@@ -5,6 +5,7 @@ import { Download, Upload, FileSpreadsheet, Users, Truck, DollarSign, CreditCard
 import { getExportExcelSpec, exportToPDF, importCustomersFromExcel, importOpeningStockFromExcel, type ExportType, type PdfExportType } from "@/app/actions/export";
 import { exportSheetsToExcel } from "@/lib/download-client";
 import { openPdfBase64Preview } from "@/lib/export-preview-bridge";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 
 const EXPORTS: { type: ExportType; label: string; desc: string; icon: React.ReactNode; color: string }[] = [
   { type: "customers",        label: "Customers",        desc: "All customers with outstanding balance",  icon: <Users className="w-5 h-5" />,       color: "#2563EB" },
@@ -100,26 +101,26 @@ export function ExportPageClient() {
   };
 
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>Data Export & Import</h1>
-        <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>Export reports to Excel or PDF, or import data in bulk</p>
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5">
+        <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">Data Export &amp; Import</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Export reports to Excel or PDF, or import data in bulk</p>
       </div>
 
       {/* Date filter */}
-      <div className="card p-4 mb-6">
-        <p className="text-[12px] font-semibold mb-3" style={{ color: "#52525B" }}>Date Range Filter (applies to Deliveries & Expenses)</p>
-        <div className="grid grid-cols-2 sm:flex items-center gap-3 flex-wrap">
-          <div>
-            <label className="block text-[11px] mb-1" style={{ color: "#A1A1AA" }}>From</label>
-            <input className="input w-full sm:w-40" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-          </div>
-          <div>
-            <label className="block text-[11px] mb-1" style={{ color: "#A1A1AA" }}>To</label>
-            <input className="input w-full sm:w-40" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-          </div>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4">
+        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">Date Range Filter (applies to Deliveries &amp; Expenses)</p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <DateRangePicker
+            dateFrom={fromDate}
+            dateTo={toDate}
+            onChange={(from, to) => {
+              setFromDate(from);
+              setToDate(to);
+            }}
+          />
           {(fromDate || toDate) && (
-            <button onClick={() => { setFromDate(""); setToDate(""); }} className="col-span-2 sm:col-span-1 sm:mt-4 text-[12px] flex items-center gap-1 justify-start" style={{ color: "#A1A1AA" }}>
+            <button type="button" onClick={() => { setFromDate(""); setToDate(""); }} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer">
               <X className="w-3.5 h-3.5" /> Clear
             </button>
           )}
@@ -127,106 +128,116 @@ export function ExportPageClient() {
       </div>
 
       {/* Excel exports */}
-      <p className="text-[12px] font-semibold mb-3 uppercase tracking-wider" style={{ color: "#A1A1AA" }}>Excel (.xlsx)</p>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        {EXPORTS.map((ex) => (
-          <div key={ex.type} className="card p-5 flex flex-col">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: ex.color + "15", color: ex.color }}>
-                {ex.icon}
+      <div>
+        <p className="text-[11px] font-semibold mb-2.5 uppercase tracking-wider text-slate-500 dark:text-slate-400">Excel (.xlsx)</p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {EXPORTS.map((ex) => (
+            <div key={ex.type} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col">
+              <div className="flex items-center gap-3 mb-3.5">
+                <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0" style={{ background: ex.color + "18", color: ex.color }}>
+                  {ex.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{ex.label}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{ex.desc}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>{ex.label}</p>
-                <p className="text-[12px]" style={{ color: "#A1A1AA" }}>{ex.desc}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleExcelExport(ex.type)}
+                disabled={isPending && activeExport === ex.type}
+                className="mt-auto btn flex items-center justify-center gap-2 text-xs font-semibold rounded-md disabled:opacity-50"
+                style={{ background: ex.color, color: "#FFFFFF" }}
+              >
+                {isPending && activeExport === ex.type
+                  ? <><span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />Generating…</>
+                  : <><Download className="w-3.5 h-3.5" />Export .xlsx</>}
+              </button>
             </div>
-            <button onClick={() => handleExcelExport(ex.type)} disabled={isPending && activeExport === ex.type}
-              className="mt-auto btn flex items-center justify-center gap-2 text-[13px] font-medium"
-              style={{ background: isPending && activeExport === ex.type ? "#F4F4F5" : ex.color, color: isPending && activeExport === ex.type ? "#A1A1AA" : "#FFFFFF" }}>
-              {isPending && activeExport === ex.type
-                ? <><span className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-zinc-500 rounded-full animate-spin" />Generating…</>
-                : <><Download className="w-3.5 h-3.5" />Export .xlsx</>}
-            </button>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {/* PDF exports */}
-      <p className="text-[12px] font-semibold mb-3 uppercase tracking-wider" style={{ color: "#A1A1AA" }}>PDF Reports</p>
-      <div className="grid sm:grid-cols-2 gap-4 mb-8">
-        {PDF_EXPORTS.map((ex) => (
-          <div key={ex.type} className="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: ex.color + "15", color: ex.color }}>
-                <FileText className="w-5 h-5" />
+      <div>
+        <p className="text-[11px] font-semibold mb-2.5 uppercase tracking-wider text-slate-500 dark:text-slate-400">PDF Reports</p>
+        <div className="grid sm:grid-cols-2 gap-3.5">
+          {PDF_EXPORTS.map((ex) => (
+            <div key={ex.type} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0" style={{ background: ex.color + "18", color: ex.color }}>
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{ex.label}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{ex.desc}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>{ex.label}</p>
-                <p className="text-[12px]" style={{ color: "#A1A1AA" }}>{ex.desc}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => handlePdfExport(ex.type)}
+                disabled={isPending && activeExport === `pdf-${ex.type}`}
+                className="btn w-full sm:w-auto flex items-center justify-center gap-2 text-xs font-semibold rounded-md shrink-0 disabled:opacity-50"
+                style={{ background: ex.color, color: "#FFFFFF" }}
+              >
+                {isPending && activeExport === `pdf-${ex.type}`
+                  ? <><span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />Generating…</>
+                  : <><Download className="w-3.5 h-3.5" />Export PDF</>}
+              </button>
             </div>
-            <button onClick={() => handlePdfExport(ex.type)} disabled={isPending && activeExport === `pdf-${ex.type}`}
-              className="btn w-full sm:w-auto flex items-center justify-center gap-2 text-[13px] font-medium flex-shrink-0"
-              style={{ background: isPending && activeExport === `pdf-${ex.type}` ? "#F4F4F5" : ex.color, color: isPending && activeExport === `pdf-${ex.type}` ? "#A1A1AA" : "#FFFFFF" }}>
-              {isPending && activeExport === `pdf-${ex.type}`
-                ? <><span className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-zinc-500 rounded-full animate-spin" />Generating…</>
-                : <><Download className="w-3.5 h-3.5" />Export PDF</>}
-            </button>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {/* Import section */}
-      <div className="grid sm:grid-cols-2 gap-4">
-
+      <div className="grid sm:grid-cols-2 gap-3.5">
         {/* Customer import */}
-        <div className="card p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <FileSpreadsheet className="w-5 h-5" style={{ color: "#16A34A" }} />
+        <div className="rounded-lg border-t-2 border-t-emerald-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
+          <div className="flex items-center gap-2.5 mb-4">
+            <FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             <div>
-              <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Import Customers</p>
-              <p className="text-[12px]" style={{ color: "#71717A" }}>Bulk-add customers from Excel</p>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Import Customers</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Bulk-add customers from Excel</p>
             </div>
           </div>
-          <div className="mb-4 p-3 rounded-lg" style={{ background: "#F4F4F5" }}>
-            <p className="text-[12px] font-semibold mb-1" style={{ color: "#52525B" }}>Columns:</p>
-            <div className="flex gap-2 flex-wrap">
+          <div className="mb-4 p-3 rounded-md bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Columns:</p>
+            <div className="flex gap-1.5 flex-wrap">
               {["A: Name", "B: Phone", "C: Type (DOMESTIC/COMMERCIAL)", "D: Address"].map((col) => (
-                <span key={col} className="text-[11px] px-2 py-0.5 rounded font-mono" style={{ background: "#E4E4E7", color: "#52525B" }}>{col}</span>
+                <span key={col} className="text-[11px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">{col}</span>
               ))}
             </div>
           </div>
           <input ref={customerFileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleCustomerImport} />
-          <button onClick={() => customerFileRef.current?.click()} disabled={isPending} className="btn btn-primary flex items-center gap-2">
+          <button type="button" onClick={() => customerFileRef.current?.click()} disabled={isPending} className="btn btn-primary flex items-center gap-2 text-xs">
             <Upload className="w-3.5 h-3.5" />{isPending ? "Importing…" : "Choose Excel File"}
           </button>
           <ImportResult result={importResult} error={importError} label="customer" />
         </div>
 
         {/* Opening stock import */}
-        <div className="card p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Package className="w-5 h-5" style={{ color: "#7C3AED" }} />
+        <div className="rounded-lg border-t-2 border-t-violet-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
+          <div className="flex items-center gap-2.5 mb-4">
+            <Package className="w-5 h-5 text-violet-600 dark:text-violet-400" />
             <div>
-              <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Import Opening Stock</p>
-              <p className="text-[12px]" style={{ color: "#71717A" }}>Bulk-load initial cylinder stock for a new agency</p>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Import Opening Stock</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Bulk-load initial cylinder stock for a new agency</p>
             </div>
           </div>
-          <div className="mb-4 p-3 rounded-lg" style={{ background: "#F4F4F5" }}>
-            <p className="text-[12px] font-semibold mb-1" style={{ color: "#52525B" }}>Columns:</p>
-            <div className="flex gap-2 flex-wrap">
+          <div className="mb-4 p-3 rounded-md bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Columns:</p>
+            <div className="flex gap-1.5 flex-wrap">
               {["A: Product Name (exact)", "B: Quantity", "C: Date (optional)", "D: Notes (optional)"].map((col) => (
-                <span key={col} className="text-[11px] px-2 py-0.5 rounded font-mono" style={{ background: "#E4E4E7", color: "#52525B" }}>{col}</span>
+                <span key={col} className="text-[11px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">{col}</span>
               ))}
             </div>
           </div>
           <input ref={stockFileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleStockImport} />
-          <button onClick={() => stockFileRef.current?.click()} disabled={isPending} className="btn flex items-center gap-2" style={{ background: "#7C3AED", color: "#fff" }}>
+          <button type="button" onClick={() => stockFileRef.current?.click()} disabled={isPending} className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold bg-violet-600 hover:bg-violet-700 text-white transition-colors">
             <Upload className="w-3.5 h-3.5" />{isPending ? "Importing…" : "Choose Excel File"}
           </button>
           <ImportResult result={stockResult} error={stockError} label="product" />
         </div>
-
       </div>
     </div>
   );
@@ -236,27 +247,27 @@ function ImportResult({ result, error, label }: { result: { imported?: number; e
   return (
     <>
       {result && (
-        <div className="mt-4 p-4 rounded-lg" style={{ background: "#F0FDF4", border: "1px solid #86EFAC" }}>
+        <div className="mt-4 p-4 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
           <div className="flex items-center gap-2 mb-2">
-            <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
-            <p className="text-[13px] font-semibold" style={{ color: "#15803D" }}>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 font-mono tabular-nums">
               {result.imported} {label}{result.imported !== 1 ? "s" : ""} imported
             </p>
           </div>
           {result.errors && result.errors.length > 0 && (
             <div>
-              <p className="text-[12px] font-medium mb-1" style={{ color: "#B45309" }}>{result.errors.length} row{result.errors.length !== 1 ? "s" : ""} skipped:</p>
+              <p className="text-xs font-medium mb-1 text-amber-700 dark:text-amber-300 font-mono tabular-nums">{result.errors.length} row{result.errors.length !== 1 ? "s" : ""} skipped:</p>
               <ul className="space-y-0.5">
-                {result.errors.map((err, i) => <li key={i} className="text-[12px]" style={{ color: "#92400E" }}>• {err}</li>)}
+                {result.errors.map((err, i) => <li key={i} className="text-xs text-amber-800 dark:text-amber-300/90">• {err}</li>)}
               </ul>
             </div>
           )}
         </div>
       )}
       {error && (
-        <div className="mt-4 p-3 rounded-lg flex items-start gap-2" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
-          <p className="text-[13px]" style={{ color: "#B91C1C" }}>{error}</p>
+        <div className="mt-4 p-3 rounded-md flex items-start gap-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+          <p className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
         </div>
       )}
     </>

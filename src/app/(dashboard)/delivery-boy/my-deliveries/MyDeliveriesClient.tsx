@@ -4,7 +4,7 @@ import { useState, useTransition, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Modal } from "@/components/ui/Modal";
-import { StatsCard } from "@/components/ui/StatsCard";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { formatCurrency } from "@/lib/utils";
 import {
   Plus, Truck, Package, Wallet, Users, Hash, Search,
@@ -111,17 +111,17 @@ function fmtTime(iso: string) {
 }
 
 const inputCls =
-  "w-full px-3 py-2.5 rounded-lg text-[13px] border outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
-const inputSty = { borderColor: "#D4D4D8", background: "#FAFAFA", color: "#18181B" };
-const labelCls = "block text-[12px] font-medium mb-1.5";
-const labelSty = { color: "#52525B" };
+  "w-full px-3 py-2 rounded-md text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20";
+const inputSty: React.CSSProperties = {};
+const labelCls = "block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5";
+const labelSty: React.CSSProperties = {};
 
 // ─── Step indicator ───────────────────────────────────────────────────────────
 
 function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
   const steps = ["Find Customer", "Delivery Details", "Review & Confirm"];
   return (
-    <div className="flex items-center gap-0 mb-6">
+    <div className="flex items-center gap-0 mb-5">
       {steps.map((label, i) => {
         const num = i + 1;
         const done = step > num;
@@ -130,26 +130,33 @@ function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
           <div key={num} className="flex items-center flex-1 last:flex-none">
             <div className="flex flex-col items-center gap-1">
               <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold transition-all"
-                style={done
-                  ? { background: "#16A34A", color: "#fff" }
-                  : active
-                    ? { background: "#2563EB", color: "#fff" }
-                    : { background: "#E4E4E7", color: "#A1A1AA" }}
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-colors ${
+                  done
+                    ? "bg-emerald-600 text-white"
+                    : active
+                    ? "bg-blue-600 text-white"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                }`}
               >
                 {done ? <Check className="w-3.5 h-3.5" /> : num}
               </div>
               <span
-                className="text-[10px] font-medium whitespace-nowrap"
-                style={{ color: active ? "#2563EB" : done ? "#16A34A" : "#A1A1AA" }}
+                className={`text-[10px] font-medium whitespace-nowrap ${
+                  active
+                    ? "text-blue-600 dark:text-blue-400"
+                    : done
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-400 dark:text-slate-500"
+                }`}
               >
                 {label}
               </span>
             </div>
             {i < 2 && (
               <div
-                className="flex-1 h-0.5 mx-2 mb-4"
-                style={{ background: step > num ? "#16A34A" : "#E4E4E7" }}
+                className={`flex-1 h-0.5 mx-2 mb-4 ${
+                  step > num ? "bg-emerald-600" : "bg-slate-200 dark:bg-slate-800"
+                }`}
               />
             )}
           </div>
@@ -197,80 +204,81 @@ function CustomerCard({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full text-left rounded-xl p-3.5 transition-all relative ${
-        isExact ? "ring-2 ring-emerald-500 shadow-xs" : ""
-      }`}
-      style={{
-        border: selected ? "2px solid #2563EB" : isExact ? "1px solid #10B981" : "1px solid #E4E4E7",
-        background: selected ? "#EFF6FF" : isExact ? "#F0FDF4" : "#FAFAFA",
-        cursor: onClick ? "pointer" : "default",
-      }}
+      className={`w-full text-left rounded-lg p-3.5 transition-colors relative border ${
+        selected
+          ? "border-2 border-blue-600 bg-blue-50/70 dark:bg-blue-950/40"
+          : isExact
+          ? "border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30 ring-2 ring-emerald-500/40"
+          : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900"
+      } ${onClick ? "cursor-pointer" : "cursor-default"}`}
     >
       <div className="flex items-start gap-3">
         <div
-          className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[13px] text-white flex-shrink-0"
-          style={{ background: isDomestic ? "#2563EB" : "#7C3AED" }}
+          className={`w-9 h-9 rounded-md flex items-center justify-center font-bold text-xs text-white flex-shrink-0 ${
+            isDomestic ? "bg-blue-600" : "bg-violet-600"
+          }`}
         >
           {c.name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-[14px]" style={{ color: "#18181B" }}>
+            <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">
               {highlightQuery ? highlightMatch(c.name, highlightQuery) : c.name}
             </span>
             <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-              style={isDomestic
-                ? { background: "#EFF6FF", color: "#2563EB" }
-                : { background: "#F5F3FF", color: "#7C3AED" }}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                isDomestic
+                  ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                  : "bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300"
+              }`}
             >
               {isDomestic ? <User className="w-2.5 h-2.5" /> : <Building2 className="w-2.5 h-2.5" />}
               {isDomestic ? "Regular" : "Commercial"}
             </span>
             {isExact && (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60">
                 <Check className="w-2.5 h-2.5" /> Exact Match
               </span>
             )}
             {sourceBadge && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 {sourceBadge}
               </span>
             )}
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
-            <span className="flex items-center gap-1 text-[12px]" style={{ color: "#71717A" }}>
+            <span className="flex items-center gap-1 text-xs font-mono text-slate-600 dark:text-slate-400">
               <Phone className="w-3 h-3" />
               {highlightQuery ? highlightMatch(c.phone, highlightQuery) : c.phone}
             </span>
             {c.customerCode && (
-              <span className="flex items-center gap-1 text-[12px] font-mono font-semibold" style={{ color: "#2563EB" }}>
+              <span className="flex items-center gap-1 text-xs font-mono font-semibold text-blue-600 dark:text-blue-400">
                 <Hash className="w-3 h-3" />
                 {highlightQuery ? highlightMatch(c.customerCode, highlightQuery) : c.customerCode}
               </span>
             )}
             {!isDomestic && c.contactPerson && (
-              <span className="flex items-center gap-1 text-[12px]" style={{ color: "#71717A" }}>
+              <span className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
                 <User className="w-3 h-3" />{c.contactPerson}
               </span>
             )}
             {!isDomestic && c.businessType && (
-              <span className="flex items-center gap-1 text-[12px]" style={{ color: "#71717A" }}>
+              <span className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
                 <Building2 className="w-3 h-3" />{c.businessType}
               </span>
             )}
           </div>
           {c.address && (
-            <div className="flex items-center gap-1 mt-0.5 text-[11px]" style={{ color: "#A1A1AA" }}>
+            <div className="flex items-center gap-1 mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
               <MapPin className="w-2.5 h-2.5 flex-shrink-0" />
               <span className="truncate">{c.address}</span>
             </div>
           )}
         </div>
         {selected ? (
-          <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#2563EB" }} />
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-blue-600 dark:text-blue-400" />
         ) : isExact ? (
-          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-1 rounded-md hidden sm:inline-block">
+          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/50 px-2 py-1 rounded-md hidden sm:inline-block">
             Press Enter ↵
           </span>
         ) : null}
@@ -500,24 +508,26 @@ function Step1FindCustomer({
 
       {/* Mode toggle + Single / Multiple Customer Selection Toggle */}
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-1 p-1 rounded-xl w-fit" style={{ background: "#F4F4F5" }}>
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
           <button
             type="button"
             onClick={() => setSearchMode("conn")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all"
-            style={searchMode === "conn"
-              ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-              : { color: "#71717A" }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer ${
+              searchMode === "conn"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
           >
             <Barcode className="w-3.5 h-3.5" /> Connection No.
           </button>
           <button
             type="button"
             onClick={() => setSearchMode("name")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all"
-            style={searchMode === "name"
-              ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-              : { color: "#71717A" }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer ${
+              searchMode === "name"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
           >
             <Search className="w-3.5 h-3.5" /> Name / Phone
           </button>
@@ -525,14 +535,14 @@ function Step1FindCustomer({
 
         <div className="flex items-center gap-2 flex-wrap">
           {activeQuery && (
-            <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Instant Search (0ms)
+            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              Instant Search
             </span>
           )}
 
           {/* Single vs Multiple Customer Toggle */}
-          <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60">
             <button
               type="button"
               onClick={() => {
@@ -541,20 +551,22 @@ function Step1FindCustomer({
                   onChangeSelected([selectedCustomers[0]]);
                 }
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all"
-              style={!multiSelectMode
-                ? { background: "#2563EB", color: "#FFFFFF", boxShadow: "0 1px 2px rgba(37,99,235,0.25)" }
-                : { color: "#1D4ED8" }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
+                !multiSelectMode
+                  ? "bg-blue-600 text-white"
+                  : "text-blue-700 dark:text-blue-300 hover:bg-blue-100/60 dark:hover:bg-blue-900/40"
+              }`}
             >
               <User className="w-3 h-3" /> Single
             </button>
             <button
               type="button"
               onClick={() => onChangeMultiMode(true)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all"
-              style={multiSelectMode
-                ? { background: "#2563EB", color: "#FFFFFF", boxShadow: "0 1px 2px rgba(37,99,235,0.25)" }
-                : { color: "#1D4ED8" }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
+                multiSelectMode
+                  ? "bg-blue-600 text-white"
+                  : "text-blue-700 dark:text-blue-300 hover:bg-blue-100/60 dark:hover:bg-blue-900/40"
+              }`}
             >
               <Users className="w-3 h-3" />
               Multiple{selectedCustomers.length > 0 ? ` (${selectedCustomers.length})` : ""}
@@ -565,24 +577,24 @@ function Step1FindCustomer({
 
       {/* Multi-select Selected Customers Tray */}
       {multiSelectMode && (
-        <div className="mb-4 rounded-xl p-3 border border-blue-200 bg-blue-50/70">
+        <div className="mb-4 rounded-lg p-3 border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-blue-800 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-blue-600" />
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               Selected Customers ({selectedCustomers.length})
             </span>
             {selectedCustomers.length > 0 && (
               <button
                 type="button"
                 onClick={() => onChangeSelected([])}
-                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700"
+                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
               >
                 Clear All
               </button>
             )}
           </div>
           {selectedCustomers.length === 0 ? (
-            <p className="text-[11px] text-blue-700/80">
+            <p className="text-[11px] text-blue-700 dark:text-blue-300">
               Search and tap multiple customers below to add them to this delivery batch.
             </p>
           ) : (
@@ -590,17 +602,17 @@ function Step1FindCustomer({
               {selectedCustomers.map((c) => (
                 <span
                   key={c.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white text-zinc-800 border border-blue-200 shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-blue-200 dark:border-blue-800/60"
                 >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c.type === "DOMESTIC" ? "#2563EB" : "#7C3AED" }} />
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${c.type === "DOMESTIC" ? "bg-blue-600" : "bg-violet-600"}`} />
                   <span className="max-w-[140px] truncate">{c.name}</span>
                   {c.customerCode && (
-                    <span className="text-[10px] font-mono text-blue-600">#{c.customerCode}</span>
+                    <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400">#{c.customerCode}</span>
                   )}
                   <button
                     type="button"
                     onClick={() => onChangeSelected(selectedCustomers.filter((sc) => sc.id !== c.id))}
-                    className="text-zinc-400 hover:text-rose-600 transition-colors"
+                    className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                     title="Remove customer"
                   >
                     <X className="w-3 h-3" />
@@ -616,14 +628,14 @@ function Step1FindCustomer({
       {searchMode === "conn" && (
         <div className="space-y-3">
           <div>
-            <label className={labelCls} style={labelSty}>
+            <label className={labelCls}>
               Enter Connection Number
-              <span className="ml-1 text-[11px] font-normal" style={{ color: "#A1A1AA" }}>
+              <span className="ml-1 text-[11px] font-normal text-slate-400 dark:text-slate-500">
                 (or scan / type customer registration code)
               </span>
             </label>
             <div className="relative">
-              <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#A1A1AA" }} />
+              <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
               <input
                 ref={inputRef}
                 type="text"
@@ -634,8 +646,7 @@ function Step1FindCustomer({
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder="e.g. 1234567890 (or phone number)"
-                className={inputCls}
-                style={{ ...inputSty, paddingLeft: "2.5rem", fontSize: "16px", letterSpacing: "0.05em" }}
+                className={`${inputCls} pl-10 text-base font-mono tracking-wider`}
               />
               {connNo && (
                 <button
@@ -644,9 +655,9 @@ function Step1FindCustomer({
                     setConnNo("");
                     if (!multiSelectMode) onChangeSelected([]);
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
-                  <XCircle className="w-4 h-4" style={{ color: "#A1A1AA" }} />
+                  <XCircle className="w-4 h-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" />
                 </button>
               )}
             </div>
@@ -654,14 +665,14 @@ function Step1FindCustomer({
 
           {/* Exact Match Banner with 1-click select/add */}
           {connExactMatch && (!selected || multiSelectMode) && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                 <div>
-                  <p className="text-[13px] font-bold text-emerald-900">
+                  <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                     Exact Match Found: {connExactMatch.name}
                   </p>
-                  <p className="text-[11px] text-emerald-700">
+                  <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                     Code #{connExactMatch.customerCode} · {connExactMatch.phone}
                   </p>
                 </div>
@@ -669,7 +680,7 @@ function Step1FindCustomer({
               <button
                 type="button"
                 onClick={() => handleToggleCustomer(connExactMatch, true)}
-                className="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors whitespace-nowrap"
+                className="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap cursor-pointer"
               >
                 {multiSelectMode
                   ? (selectedIds.has(connExactMatch.id) ? "Remove ✓" : "+ Add Customer ↵")
@@ -680,8 +691,8 @@ function Step1FindCustomer({
 
           {/* Live Searching Indicator */}
           {isSearchingServer && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs border border-blue-200">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+            <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 text-xs border border-blue-200 dark:border-blue-800/60">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
               <span>Checking complete database in real time...</span>
             </div>
           )}
@@ -689,11 +700,11 @@ function Step1FindCustomer({
           {/* Results List */}
           {activeResults.length > 0 && (!selected || multiSelectMode) && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <span>
                   {totalMatches > 10 ? `Top 10 of ${totalMatches} Matches` : `${activeResults.length} Match${activeResults.length > 1 ? "es" : ""}`}
                 </span>
-                <span className="text-[10px] lowercase text-zinc-400">
+                <span className="text-[10px] lowercase text-slate-400 dark:text-slate-500">
                   {multiSelectMode ? "tap customers to add/remove" : "press enter to select first"}
                 </span>
               </div>
@@ -713,11 +724,11 @@ function Step1FindCustomer({
 
           {/* No results notice */}
           {connNo.trim() && activeResults.length === 0 && !isSearchingServer && (
-            <div className="flex items-center gap-2 px-3 py-3 rounded-lg" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-              <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
+            <div className="flex items-center gap-2 px-3 py-3 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <div>
-                <p className="text-[12px] font-medium" style={{ color: "#DC2626" }}>No customer found</p>
-                <p className="text-[11px]" style={{ color: "#DC2626" }}>
+                <p className="text-xs font-medium">No customer found</p>
+                <p className="text-[11px]">
                   No match for <strong>{connNo}</strong>. Try typing customer name or mobile number in the Name/Phone tab.
                 </p>
               </div>
@@ -729,8 +740,8 @@ function Step1FindCustomer({
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
-                  <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
                     Customer Verified
                   </span>
                 </div>
@@ -740,7 +751,7 @@ function Step1FindCustomer({
                     onChangeMultiMode(true);
                     setConnNo("");
                   }}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" /> Add Another Customer
                 </button>
@@ -749,8 +760,7 @@ function Step1FindCustomer({
               <button
                 type="button"
                 onClick={() => { onChangeSelected([]); setConnNo(""); }}
-                className="mt-2 text-[12px] flex items-center gap-1"
-                style={{ color: "#71717A" }}
+                className="mt-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" /> Search again
               </button>
@@ -759,12 +769,12 @@ function Step1FindCustomer({
 
           {/* Empty Prompt */}
           {!selected && !connNo && (
-            <div className="px-4 py-6 rounded-xl text-center" style={{ background: "#F8F8F8", border: "1px dashed #D4D4D8" }}>
-              <Barcode className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>
+            <div className="px-4 py-6 rounded-lg text-center bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-700">
+              <Barcode className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {multiSelectMode ? "Enter or scan connection numbers to add customers" : "Enter or scan the connection number"}
               </p>
-              <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>
+              <p className="text-[11px] mt-1 text-slate-400 dark:text-slate-500">
                 Matches appear instantly as you type each digit
               </p>
             </div>
@@ -776,11 +786,11 @@ function Step1FindCustomer({
       {searchMode === "name" && (
         <div className="space-y-3">
           <div>
-            <label className={labelCls} style={labelSty}>
+            <label className={labelCls}>
               Search by Name, Mobile, or Address
             </label>
             <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#A1A1AA" }} />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
               <input
                 ref={inputRef}
                 type="text"
@@ -791,8 +801,7 @@ function Step1FindCustomer({
                 }}
                 onKeyDown={handleKeyDown}
                 placeholder="Type customer name, phone, or connection number..."
-                className={inputCls}
-                style={{ ...inputSty, paddingLeft: "2.5rem" }}
+                className={`${inputCls} pl-10`}
               />
               {nameQuery && (
                 <button
@@ -801,9 +810,9 @@ function Step1FindCustomer({
                     setNameQuery("");
                     if (!multiSelectMode) onChangeSelected([]);
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
-                  <XCircle className="w-4 h-4" style={{ color: "#A1A1AA" }} />
+                  <XCircle className="w-4 h-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" />
                 </button>
               )}
             </div>
@@ -811,14 +820,14 @@ function Step1FindCustomer({
 
           {/* Exact Match Banner with 1-click select/add */}
           {nameExactMatch && (!selected || multiSelectMode) && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                 <div>
-                  <p className="text-[13px] font-bold text-emerald-900">
+                  <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                     Exact Match Found: {nameExactMatch.name}
                   </p>
-                  <p className="text-[11px] text-emerald-700">
+                  <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                     Phone: {nameExactMatch.phone} {nameExactMatch.customerCode ? `· Code #${nameExactMatch.customerCode}` : ""}
                   </p>
                 </div>
@@ -826,7 +835,7 @@ function Step1FindCustomer({
               <button
                 type="button"
                 onClick={() => handleToggleCustomer(nameExactMatch, true)}
-                className="px-3 py-1.5 rounded-lg text-[12px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors whitespace-nowrap"
+                className="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap cursor-pointer"
               >
                 {multiSelectMode
                   ? (selectedIds.has(nameExactMatch.id) ? "Remove ✓" : "+ Add Customer ↵")
@@ -837,8 +846,8 @@ function Step1FindCustomer({
 
           {/* Live Searching Indicator */}
           {isSearchingServer && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs border border-blue-200">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+            <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 text-xs border border-blue-200 dark:border-blue-800/60">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
               <span>Checking complete database in real time...</span>
             </div>
           )}
@@ -848,8 +857,8 @@ function Step1FindCustomer({
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" style={{ color: "#16A34A" }} />
-                  <span className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: "#16A34A" }}>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
                     Customer Selected
                   </span>
                 </div>
@@ -859,7 +868,7 @@ function Step1FindCustomer({
                     onChangeMultiMode(true);
                     setNameQuery("");
                   }}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" /> Add Another Customer
                 </button>
@@ -868,8 +877,7 @@ function Step1FindCustomer({
               <button
                 type="button"
                 onClick={() => { onChangeSelected([]); setNameQuery(""); }}
-                className="mt-2 text-[12px] flex items-center gap-1"
-                style={{ color: "#71717A" }}
+                className="mt-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" /> Search again
               </button>
@@ -879,11 +887,11 @@ function Step1FindCustomer({
           {/* Results List */}
           {activeResults.length > 0 && (!selected || multiSelectMode) && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <span>
                   {totalMatches > 10 ? `Top 10 of ${totalMatches} Results` : `${activeResults.length} Result${activeResults.length > 1 ? "s" : ""}`}
                 </span>
-                <span className="text-[10px] lowercase text-zinc-400">
+                <span className="text-[10px] lowercase text-slate-400 dark:text-slate-500">
                   {multiSelectMode ? "tap customers to add/remove" : "press enter to select first"}
                 </span>
               </div>
@@ -903,20 +911,20 @@ function Step1FindCustomer({
 
           {/* No results notice */}
           {!selected && nameQuery.trim().length >= 1 && activeResults.length === 0 && !isSearchingServer && (
-            <div className="flex items-center gap-2 px-3 py-3 rounded-lg" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-              <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
-              <p className="text-[12px]" style={{ color: "#DC2626" }}>No customers found matching &quot;{nameQuery}&quot;</p>
+            <div className="flex items-center gap-2 px-3 py-3 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <p className="text-xs">No customers found matching &quot;{nameQuery}&quot;</p>
             </div>
           )}
 
           {/* Empty Prompt */}
           {!selected && !nameQuery && (
-            <div className="px-4 py-6 rounded-xl text-center" style={{ background: "#F8F8F8", border: "1px dashed #D4D4D8" }}>
-              <Search className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>
+            <div className="px-4 py-6 rounded-lg text-center bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-700">
+              <Search className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {multiSelectMode ? "Search by name, phone, or code to select multiple customers" : "Instant search by name, phone, or code"}
               </p>
-              <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>Results appear in real time without any delay</p>
+              <p className="text-[11px] mt-1 text-slate-400 dark:text-slate-500">Results appear in real time without any delay</p>
             </div>
           )}
         </div>
@@ -1056,93 +1064,89 @@ function Step2DeliveryDetails({
 
       {/* ── Customer reminder strip ───────────────────────────────────── */}
       {isMulti ? (
-        <div className="px-4 py-3 rounded-xl mb-5 space-y-2" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
+        <div className="px-4 py-3 rounded-lg mb-5 space-y-2 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-600 text-white flex-shrink-0">
+              <div className="w-7 h-7 rounded-md flex items-center justify-center bg-blue-600 text-white flex-shrink-0">
                 <Users className="w-3.5 h-3.5" />
               </div>
               <div>
-                <p className="font-semibold text-[13px] text-blue-950">
+                <p className="font-semibold text-xs text-blue-950 dark:text-blue-200">
                   {customers.length} Customers Selected
                 </p>
-                <p className="text-[11px] text-blue-700">
+                <p className="text-[11px] text-blue-700 dark:text-blue-400">
                   Same delivery details below will be recorded for each selected customer
                 </p>
               </div>
             </div>
-            <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#2563EB" }} />
+            <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-blue-600 dark:text-blue-400" />
           </div>
           <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-1">
             {customers.map((c) => (
               <span
                 key={c.id}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white text-zinc-800 border border-blue-200"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-blue-200 dark:border-blue-800/60"
               >
                 {c.name}
-                {c.customerCode ? <span className="font-mono text-[10px] text-blue-600">#{c.customerCode}</span> : null}
+                {c.customerCode ? <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">#{c.customerCode}</span> : null}
               </span>
             ))}
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-xl mb-5" style={{ background: "#F0FDF4", border: "1px solid #BBF7D0" }}>
-          <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-[12px] text-white flex-shrink-0"
-            style={{ background: isDomestic ? "#2563EB" : "#7C3AED" }}>
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg mb-5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60">
+          <div className={`w-8 h-8 rounded-md flex items-center justify-center font-bold text-xs text-white flex-shrink-0 ${isDomestic ? "bg-blue-600" : "bg-violet-600"}`}>
             {customer.name.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="font-semibold text-[13px]" style={{ color: "#18181B" }}>{customer.name}</p>
+            <p className="font-semibold text-xs text-slate-900 dark:text-slate-100">{customer.name}</p>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px]" style={{ color: "#71717A" }}>{customer.phone}</span>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{customer.phone}</span>
               {customer.customerCode && (
-                <span className="flex items-center gap-0.5 text-[11px] font-mono" style={{ color: "#2563EB" }}>
+                <span className="flex items-center gap-0.5 text-[11px] font-mono text-blue-600 dark:text-blue-400">
                   <Hash className="w-2.5 h-2.5" />{customer.customerCode}
                 </span>
               )}
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-                style={isDomestic
-                  ? { background: "#EFF6FF", color: "#2563EB" }
-                  : { background: "#F5F3FF", color: "#7C3AED" }}>
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${isDomestic ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300" : "bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300"}`}>
                 {isDomestic ? "Regular" : "Commercial"}
               </span>
             </div>
           </div>
-          <CheckCircle2 className="w-5 h-5 flex-shrink-0" style={{ color: "#16A34A" }} />
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg mb-4" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-          <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
-          <span className="text-[12px]" style={{ color: "#DC2626" }}>{error}</span>
+        <div className="flex items-center gap-2 px-3 py-2.5 rounded-md mb-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <span className="text-xs font-medium">{error}</span>
         </div>
       )}
 
-      <div className="space-y-5">
+      <div className="space-y-4">
 
         {/* ── STEP A: Date ─────────────────────────────────────────────── */}
-        <div className="rounded-xl p-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3" style={{ color: "#71717A" }}>① Delivery Date</p>
+        <div className="rounded-lg p-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3 text-slate-500 dark:text-slate-400">① Delivery Date</p>
           <CalendarPicker value={form.date} onChange={(val) => onChange({ date: val })} />
         </div>
 
         {/* ── STEP B: Product ───────────────────────────────────────────── */}
-        <div className="rounded-xl p-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>② Product / Cylinder</p>
+        <div className="rounded-lg p-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">② Product / Cylinder</p>
             {hasVehicleLoadedProducts ? (
-              <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1">
-                <Truck className="w-3 h-3 text-blue-600" />
+              <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800/60 flex items-center gap-1">
+                <Truck className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                 Loaded Cylinders Only
               </span>
             ) : hasAssignedProducts ? (
-              <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 flex items-center gap-1">
-                <ClipboardCheck className="w-3 h-3 text-indigo-600" />
+              <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800/60 flex items-center gap-1">
+                <ClipboardCheck className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
                 Assigned Cylinders Only
               </span>
             ) : (
-              <span className="text-[10px] text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
+              <span className="text-[10px] text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                 Cylinder Types Only
               </span>
             )}
@@ -1158,7 +1162,6 @@ function Step2DeliveryDetails({
               });
             }}
             className={inputCls}
-            style={inputSty}
           >
             <option value="">Select cylinder type...</option>
             {products.map((p) => {
@@ -1177,22 +1180,22 @@ function Step2DeliveryDetails({
             })}
           </select>
           {selectedProduct && (
-            <p className="text-[11px] mt-2 text-emerald-700 font-medium flex items-center gap-1">
+            <p className="text-[11px] mt-2 text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1 font-mono tabular-nums">
               <Check className="w-3 h-3" /> Rate ₹{selectedProduct.saleRate} auto-filled into payment amount
             </p>
           )}
         </div>
 
         {/* ── STEP C: Cylinder Count ────────────────────────────────────── */}
-        <div className="rounded-xl p-4 space-y-3" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>③ Cylinder Count</p>
+        <div className="rounded-lg p-4 space-y-3 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">③ Cylinder Count</p>
 
           {/* COMMERCIAL: 5-column layout */}
           {!isDomestic ? (
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               {/* 1. Booking Cylinder (Default 1, fully editable) */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#4F46E5" }}>Booking Cylinder</label>
+                <label className="block text-[11px] font-medium mb-1 text-indigo-600 dark:text-indigo-400">Booking Cylinder</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.bookingQty}
@@ -1204,15 +1207,14 @@ function Step2DeliveryDetails({
                     const auto = calcAutoPayment(form.productId, products, form.deliveredQty, form.extraCharges, form.paymentMode);
                     onChange({ bookingQty: bVal, pendingQty: pVal.toString(), ...auto });
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFFFF", color: "#4F46E5" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 outline-none transition-colors focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Cylinders ordered (default 1)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Cylinders ordered (default 1)</p>
               </div>
 
               {/* 2. Delivered */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#2563EB" }}>Delivered</label>
+                <label className="block text-[11px] font-medium mb-1 text-blue-600 dark:text-blue-400">Delivered</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.deliveredQty}
@@ -1226,15 +1228,14 @@ function Step2DeliveryDetails({
                     const auto = calcAutoPayment(form.productId, products, dVal, form.extraCharges, form.paymentMode);
                     onChange({ deliveredQty: dVal, emptyPending: ep.toString(), pendingQty: pVal.toString(), ...auto });
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFFFF", color: "#2563EB" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 outline-none transition-colors focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Full cylinders given</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Full cylinders given</p>
               </div>
 
               {/* 3. Empty Returned */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#16A34A" }}>Empty Returned</label>
+                <label className="block text-[11px] font-medium mb-1 text-emerald-600 dark:text-emerald-400">Empty Returned</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.returnedQty}
@@ -1244,34 +1245,31 @@ function Step2DeliveryDetails({
                     const ep   = Math.max(0, dVal - rVal);
                     onChange({ returnedQty: e.target.value, emptyPending: ep.toString() });
                   }}
-                  className="w-full px-2 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-green-500"
-                  style={{ borderColor: "#16A34A", background: "#FFFFFF", color: "#16A34A" }}
+                  className="w-full px-2 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-emerald-500 dark:border-emerald-700 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 outline-none transition-colors focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected (default 1)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Empty cylinders collected (default 1)</p>
               </div>
 
               {/* 4. Empty Pending */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#7C3AED" }}>Empty Pending</label>
+                <label className="block text-[11px] font-medium mb-1 text-violet-600 dark:text-violet-400">Empty Pending</label>
                 <input
                   type="number" inputMode="numeric" disabled readOnly
                   value={form.emptyPending}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none select-none cursor-not-allowed opacity-80 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#EDE9FE", color: "#7C3AED" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-violet-200 dark:border-violet-800/60 bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 outline-none select-none cursor-not-allowed opacity-85 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Not returned (auto)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Not returned (auto)</p>
               </div>
 
               {/* 5. Not Delivered (Cancelled) */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#D97706" }}>Not Delivered</label>
+                <label className="block text-[11px] font-medium mb-1 text-amber-600 dark:text-amber-400">Not Delivered</label>
                 <input
                   type="number" inputMode="numeric" disabled readOnly
                   value={form.pendingQty}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none select-none cursor-not-allowed opacity-80 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFBEB", color: "#D97706" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 outline-none select-none cursor-not-allowed opacity-85 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Cancelled (auto)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Cancelled (auto)</p>
               </div>
             </div>
           ) : (
@@ -1279,7 +1277,7 @@ function Step2DeliveryDetails({
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {/* 1. Booking Cylinder (Default 1, fully editable) */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#4F46E5" }}>Booking Cylinder</label>
+                <label className="block text-[11px] font-medium mb-1 text-indigo-600 dark:text-indigo-400">Booking Cylinder</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.bookingQty}
@@ -1291,15 +1289,14 @@ function Step2DeliveryDetails({
                     const auto = calcAutoPayment(form.productId, products, form.deliveredQty, form.extraCharges, form.paymentMode);
                     onChange({ bookingQty: bVal, pendingQty: pVal.toString(), ...auto });
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFFFF", color: "#4F46E5" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 outline-none transition-colors focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Cylinders ordered (default 1)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Cylinders ordered (default 1)</p>
               </div>
 
               {/* 2. Delivered */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#2563EB" }}>Delivered</label>
+                <label className="block text-[11px] font-medium mb-1 text-blue-600 dark:text-blue-400">Delivered</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.deliveredQty}
@@ -1311,55 +1308,52 @@ function Step2DeliveryDetails({
                     const auto = calcAutoPayment(form.productId, products, dVal, form.extraCharges, form.paymentMode);
                     onChange({ deliveredQty: dVal, pendingQty: pVal.toString(), ...auto });
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFFFF", color: "#2563EB" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 outline-none transition-colors focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Full cylinders given</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Full cylinders given</p>
               </div>
 
               {/* 3. Empty Returned */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#16A34A" }}>Empty Returned</label>
+                <label className="block text-[11px] font-medium mb-1 text-emerald-600 dark:text-emerald-400">Empty Returned</label>
                 <input
                   type="number" inputMode="numeric" min="0"
                   value={form.returnedQty}
                   onChange={(e) => onChange({ returnedQty: e.target.value })}
-                  className="w-full px-2 py-2 rounded-lg text-[15px] font-bold text-center border outline-none transition-colors focus:border-green-500"
-                  style={{ borderColor: "#16A34A", background: "#FFFFFF", color: "#16A34A" }}
+                  className="w-full px-2 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-emerald-500 dark:border-emerald-700 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 outline-none transition-colors focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Empty cylinders collected (default 1)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Empty cylinders collected (default 1)</p>
               </div>
 
               {/* 4. Not Delivered (Cancelled) */}
               <div>
-                <label className="block text-[11px] font-medium mb-1" style={{ color: "#D97706" }}>Not Delivered</label>
+                <label className="block text-[11px] font-medium mb-1 text-amber-600 dark:text-amber-400">Not Delivered</label>
                 <input
                   type="number" inputMode="numeric" disabled readOnly
                   value={form.pendingQty}
-                  className="w-full px-3 py-2 rounded-lg text-[15px] font-bold text-center border outline-none select-none cursor-not-allowed opacity-80 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                  style={{ borderColor: "#D4D4D8", background: "#FFFBEB", color: "#D97706" }}
+                  className="w-full px-3 py-2 rounded-md text-sm font-mono tabular-nums font-bold text-center border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 outline-none select-none cursor-not-allowed opacity-85 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <p className="text-[10px] mt-1 text-center" style={{ color: "#A1A1AA" }}>Cancelled (auto)</p>
+                <p className="text-[10px] mt-1 text-center text-slate-400 dark:text-slate-500">Cancelled (auto)</p>
               </div>
             </div>
           )}
         </div>
 
         {/* ── STEP D: Additional / Delivery Charges ─────────────────────── */}
-        <div className="rounded-xl p-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <div className="flex items-center justify-between mb-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>
+        <div className="rounded-lg p-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               ④ Additional / Extra Charges (Location Based)
             </p>
-            <span className="text-[10px] text-zinc-500 bg-zinc-200/60 px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 bg-slate-200/70 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium">
               Optional · Distance / Floor Fee
             </span>
           </div>
-          <p className="text-[11px] text-zinc-500 mb-2.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5">
             Extra charge according to customer location or distance (directly updates total collected price)
           </p>
           <div className="relative">
-            <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#A1A1AA" }} />
+            <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
             <input
               type="number" min="0" step="1"
               value={form.extraCharges}
@@ -1369,12 +1363,11 @@ function Step2DeliveryDetails({
                 onChange({ extraCharges: newExtra, ...auto });
               }}
               placeholder="0.00 (e.g. 20, 50)"
-              className={inputCls}
-              style={{ ...inputSty, paddingLeft: "2.25rem" }}
+              className={`${inputCls} pl-9 font-mono`}
             />
           </div>
           {Number(form.extraCharges) > 0 && selectedProduct && (
-            <div className="mt-2 text-[11px] text-blue-700 bg-blue-50 px-2.5 py-1.5 rounded-lg border border-blue-200 flex items-center justify-between">
+            <div className="mt-2 text-[11px] font-mono tabular-nums text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1.5 rounded-md border border-blue-200 dark:border-blue-800/60 flex items-center justify-between flex-wrap gap-2">
               <span>Cylinders (₹{selectedProduct.saleRate} × {form.deliveredQty || 0} = ₹{(selectedProduct.saleRate * (Number(form.deliveredQty) || 0)).toFixed(0)}) + Extra (₹{form.extraCharges})</span>
               <span className="font-bold">= Total ₹{totalValue.toFixed(0)}</span>
             </div>
@@ -1382,8 +1375,8 @@ function Step2DeliveryDetails({
         </div>
 
         {/* ── STEP D: Payment Method ────────────────────────────────────── */}
-        <div className="rounded-xl p-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3" style={{ color: "#71717A" }}>④ Payment Method</p>
+        <div className="rounded-lg p-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3 text-slate-500 dark:text-slate-400">④ Payment Method</p>
           <div className="grid grid-cols-2 gap-2">
             {mainModes.map(({ val, label, icon }) => {
               const active = form.paymentMode === val;
@@ -1399,18 +1392,16 @@ function Step2DeliveryDetails({
                     partialCollectionOther: "",
                     otherPaymentApp: "",
                   })}
-                  className="flex items-center gap-2 px-3 py-2.5 rounded-lg border text-left transition-all"
-                  style={{
-                    borderColor: active ? "#2563EB" : "#E4E4E7",
-                    background: active ? "#EFF6FF" : "#FFFFFF",
-                    color: active ? "#1D4ED8" : "#52525B",
-                    fontWeight: active ? 600 : 400,
-                  }}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                    active
+                      ? "border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold"
+                      : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
                 >
-                  <span className="text-[14px]">{icon}</span>
-                  <span className="text-[12px]">{label}</span>
+                  <span className="text-sm">{icon}</span>
+                  <span className="text-xs">{label}</span>
                   {active && (
-                    <CheckCircle2 className="w-3.5 h-3.5 ml-auto" style={{ color: "#2563EB" }} />
+                    <CheckCircle2 className="w-3.5 h-3.5 ml-auto text-blue-600 dark:text-blue-400" />
                   )}
                 </button>
               );
@@ -1420,15 +1411,14 @@ function Step2DeliveryDetails({
           {/* Others — custom app name */}
           {form.paymentMode === "Others" && (
             <div className="mt-3">
-              <label className="block text-[11px] font-medium mb-1" style={{ color: "#71717A" }}>Specify Payment App *</label>
+              <label className="block text-[11px] font-medium mb-1 text-slate-500 dark:text-slate-400">Specify Payment App *</label>
               <input
                 type="text"
                 required
                 value={form.otherPaymentApp || ""}
                 onChange={(e) => onChange({ otherPaymentApp: e.target.value })}
                 placeholder="Enter payment app name..."
-                className="w-full px-3 py-2 rounded-lg text-[13px] border outline-none transition-colors focus:border-blue-500"
-                style={{ borderColor: "#D4D4D8", background: "#FFFFFF", color: "#18181B" }}
+                className={inputCls}
               />
             </div>
           )}
@@ -1436,33 +1426,32 @@ function Step2DeliveryDetails({
 
         {/* ── STEP E: Payment Amount ────────────────────────────────────── */}
         {form.paymentMode !== "" && (
-          <div className="rounded-xl p-4 space-y-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>⑤ Payment Amount</p>
+          <div className="rounded-lg p-4 space-y-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">⑤ Payment Amount</p>
 
             {/* ── CREDIT — full udhari (COMMERCIAL only) ── */}
             {form.paymentMode === "CREDIT" && (
               <>
-                <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg" style={{ background: "#FEF3C7", border: "1px solid #FDE68A" }}>
-                  <span className="text-[13px]">⚠️</span>
-                  <p className="text-[11px] font-medium" style={{ color: "#92400E" }}>
+                <div className="flex items-start gap-2 px-3 py-2.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+                  <span className="text-xs">⚠️</span>
+                  <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
                     <strong>Credit / Udhari selected</strong> — this amount will be added to the customer&apos;s Credit Ledger. Leave blank to auto-use product rate × qty.
                   </p>
                 </div>
                 <div>
-                  <label className={labelCls} style={labelSty}>Credit / Udhari Amount (₹)</label>
+                  <label className={labelCls}>Credit / Udhari Amount (₹)</label>
                   <div className="relative">
-                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <input
                       type="number" min="0" step="0.01"
                       value={form.cashCollected}
                       onChange={(e) => onChange({ cashCollected: e.target.value })}
                       placeholder={totalValue > 0 ? `Auto: ₹${totalValue.toFixed(0)}` : "Enter amount..."}
-                      className={inputCls}
-                      style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#F59E0B", background: "#FFFBEB" }}
+                      className={`${inputCls} pl-9 font-mono border-amber-400 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/30`}
                     />
                   </div>
                   {totalValue > 0 && (
-                    <p className="text-[11px] mt-1" style={{ color: "#92400E" }}>
+                    <p className="text-[11px] mt-1 font-mono text-amber-800 dark:text-amber-300">
                       📋 Rate: ₹{selectedProduct!.saleRate} × {form.deliveredQty || 0} = ₹{totalValue.toFixed(0)} (used if left blank)
                     </p>
                   )}
@@ -1473,22 +1462,21 @@ function Step2DeliveryDetails({
             {/* ── CASH / PhonePe / GPay / Paytm / Paybook / Others — single amount ── */}
             {["CASH", "PhonePe", "GPay", "Paytm", "Paybook", "Others"].includes(form.paymentMode) && (
               <div>
-                <label className={labelCls} style={labelSty}>
+                <label className={labelCls}>
                   {form.paymentMode === "Paybook" ? "Amount Paid with Booking (₹)" : "Amount Collected (₹)"}
                 </label>
                 <div className="relative">
-                  <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#A1A1AA" }} />
+                  <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                   <input
                     type="number" min="0" step="0.01"
                     value={form.cashCollected}
                     onChange={(e) => onChange({ cashCollected: e.target.value })}
                     placeholder="0.00"
-                    className={inputCls}
-                    style={{ ...inputSty, paddingLeft: "2.25rem" }}
+                    className={`${inputCls} pl-9 font-mono`}
                   />
                 </div>
                 {totalValue > 0 && (
-                  <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>
+                  <p className="text-[11px] mt-1 font-mono text-slate-500 dark:text-slate-400">
                     Rate: ₹{selectedProduct!.saleRate} × {form.deliveredQty || 0} = ₹{totalValue.toFixed(0)}
                   </p>
                 )}
@@ -1498,18 +1486,18 @@ function Step2DeliveryDetails({
             {/* ── PARTIAL — DOMESTIC: Cash + Online ── */}
             {form.paymentMode === "PARTIAL" && isDomestic && (
               <>
-                <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
-                  <span className="text-[13px]">💳</span>
-                  <p className="text-[11px] font-medium" style={{ color: "#1D4ED8" }}>
+                <div className="flex items-start gap-2 px-3 py-2.5 rounded-md bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60">
+                  <span className="text-xs">💳</span>
+                  <p className="text-[11px] font-medium text-blue-700 dark:text-blue-300">
                     <strong>Partial Payment</strong> — enter the cash collected first, then select the online payment method and enter that amount.
                   </p>
                 </div>
 
                 {/* Cash amount */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Cash Collected (₹)</label>
+                  <label className={labelCls}>Cash Collected (₹)</label>
                   <div className="relative">
-                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#16A34A" }} />
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <input
                       type="number" min="0" step="0.01"
                       value={form.cashCollected}
@@ -1519,12 +1507,11 @@ function Step2DeliveryDetails({
                         onChange({ cashCollected: e.target.value, creditAmount: onlineAuto });
                       }}
                       placeholder="Cash amount received"
-                      className={inputCls}
-                      style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#BBF7D0", background: "#F0FDF4" }}
+                      className={`${inputCls} pl-9 font-mono border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20`}
                     />
                   </div>
                   {totalValue > 0 && (
-                    <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>
+                    <p className="text-[11px] mt-1 font-mono text-slate-500 dark:text-slate-400">
                       Total: ₹{totalValue.toFixed(0)}
                     </p>
                   )}
@@ -1532,7 +1519,7 @@ function Step2DeliveryDetails({
 
                 {/* Online payment mode selector */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Online Payment Via *</label>
+                  <label className={labelCls}>Online Payment Via *</label>
                   <div className="grid grid-cols-2 gap-2">
                     {onlineModes.map(({ val, label }) => {
                       const active = form.partialCollectionMode === val;
@@ -1541,14 +1528,13 @@ function Step2DeliveryDetails({
                           key={val}
                           type="button"
                           onClick={() => onChange({ partialCollectionMode: val, partialCollectionOther: "" })}
-                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-[12px] font-medium transition-all"
-                          style={{
-                            borderColor: active ? "#2563EB" : "#E4E4E7",
-                            background: active ? "#EFF6FF" : "#FFFFFF",
-                            color: active ? "#1D4ED8" : "#52525B",
-                          }}
+                          className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? "border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                          }`}
                         >
-                          {active && <CheckCircle2 className="w-3 h-3" style={{ color: "#2563EB" }} />}
+                          {active && <CheckCircle2 className="w-3 h-3 text-blue-600 dark:text-blue-400" />}
                           {label}
                         </button>
                       );
@@ -1562,8 +1548,7 @@ function Step2DeliveryDetails({
                         value={form.partialCollectionOther}
                         onChange={(e) => onChange({ partialCollectionOther: e.target.value })}
                         placeholder="Specify app name (required) *"
-                        className="w-full px-3 py-2 rounded-lg text-[13px] border outline-none transition-colors focus:border-blue-500"
-                        style={{ borderColor: "#FCA5A5", background: "#FFF", color: "#18181B" }}
+                        className={`${inputCls} border-rose-300 dark:border-rose-700`}
                       />
                     </div>
                   )}
@@ -1571,20 +1556,19 @@ function Step2DeliveryDetails({
 
                 {/* Online amount */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Online Amount (₹)</label>
+                  <label className={labelCls}>Online Amount (₹)</label>
                   <div className="relative">
-                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#7C3AED" }} />
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                     <input
                       type="number" min="0" step="0.01"
                       value={form.creditAmount}
                       onChange={(e) => onChange({ creditAmount: e.target.value })}
                       placeholder="Online amount received"
-                      className={inputCls}
-                      style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#DDD6FE", background: "#F5F3FF" }}
+                      className={`${inputCls} pl-9 font-mono border-violet-300 dark:border-violet-700 bg-violet-50/50 dark:bg-violet-950/20`}
                     />
                   </div>
                   {totalValue > 0 && (
-                    <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>
+                    <p className="text-[11px] mt-1 font-mono text-slate-500 dark:text-slate-400">
                       Total: ₹{totalValue.toFixed(0)} — Cash: ₹{Number(form.cashCollected || 0).toFixed(0)} = Online: ₹{Math.max(0, totalValue - Number(form.cashCollected || 0)).toFixed(0)}
                     </p>
                   )}
@@ -1593,16 +1577,15 @@ function Step2DeliveryDetails({
                 {/* Pending / Unpaid Balance if partial cash+online is less than total */}
                 {(Number(form.pendingQty) > 0 || (totalValue > 0 && (Number(form.cashCollected || 0) + Number(form.creditAmount || 0)) < totalValue) || Number(form.pendingAmount || 0) > 0) && (
                   <div>
-                    <label className={labelCls} style={labelSty}>Pending Payment Due Later (₹) (Optional)</label>
+                    <label className={labelCls}>Pending Payment Due Later (₹) (Optional)</label>
                     <div className="relative">
-                      <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                      <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       <input
                         type="number" min="0" step="0.01"
                         value={form.pendingAmount}
                         onChange={(e) => onChange({ pendingAmount: e.target.value })}
                         placeholder={totalValue > 0 ? `Remaining: ₹${Math.max(0, totalValue - Number(form.cashCollected || 0) - Number(form.creditAmount || 0)).toFixed(0)}` : "0"}
-                        className={inputCls}
-                        style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#FDE68A", background: "#FFFBEB" }}
+                        className={`${inputCls} pl-9 font-mono border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20`}
                       />
                     </div>
                   </div>
@@ -1613,16 +1596,16 @@ function Step2DeliveryDetails({
             {/* ── PARTIAL — COMMERCIAL: Collection mode + Cash + Credit/Udhari ── */}
             {form.paymentMode === "PARTIAL" && !isDomestic && (
               <>
-                <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
-                  <span className="text-[13px]">💳</span>
-                  <p className="text-[11px] font-medium" style={{ color: "#1D4ED8" }}>
+                <div className="flex items-start gap-2 px-3 py-2.5 rounded-md bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60">
+                  <span className="text-xs">💳</span>
+                  <p className="text-[11px] font-medium text-blue-700 dark:text-blue-300">
                     <strong>Partial Payment</strong> — select how the cash was collected, enter the cash amount, then enter the remaining credit/udhari.
                   </p>
                 </div>
 
                 {/* Cash collection method */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Cash Collected Via *</label>
+                  <label className={labelCls}>Cash Collected Via *</label>
                   <div className="grid grid-cols-3 gap-2">
                     {collectionModes.map(({ val, label }) => {
                       const active = form.partialCollectionMode === val;
@@ -1631,12 +1614,11 @@ function Step2DeliveryDetails({
                           key={val}
                           type="button"
                           onClick={() => onChange({ partialCollectionMode: val, partialCollectionOther: "" })}
-                          className="px-3 py-2 rounded-lg border text-center text-[12px] font-medium transition-all"
-                          style={{
-                            borderColor: active ? "#2563EB" : "#E4E4E7",
-                            background: active ? "#EFF6FF" : "#FFFFFF",
-                            color: active ? "#1D4ED8" : "#52525B",
-                          }}
+                          className={`px-3 py-2 rounded-md border text-center text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? "border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                          }`}
                         >
                           {label}
                         </button>
@@ -1651,8 +1633,7 @@ function Step2DeliveryDetails({
                         value={form.partialCollectionOther}
                         onChange={(e) => onChange({ partialCollectionOther: e.target.value })}
                         placeholder="Specify app name (required) *"
-                        className="w-full px-3 py-2 rounded-lg text-[13px] border outline-none transition-colors focus:border-blue-500"
-                        style={{ borderColor: "#FCA5A5", background: "#FFF", color: "#18181B" }}
+                        className={`${inputCls} border-rose-300 dark:border-rose-700`}
                       />
                     </div>
                   )}
@@ -1660,9 +1641,9 @@ function Step2DeliveryDetails({
 
                 {/* Cash collected */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Cash Collected (₹) *</label>
+                  <label className={labelCls}>Cash Collected (₹) *</label>
                   <div className="relative">
-                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#16A34A" }} />
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <input
                       type="number" min="0" step="0.01"
                       value={form.cashCollected}
@@ -1672,28 +1653,26 @@ function Step2DeliveryDetails({
                         onChange({ cashCollected: e.target.value, creditAmount: udhariAuto });
                       }}
                       placeholder="Amount received now"
-                      className={inputCls}
-                      style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#BBF7D0", background: "#F0FDF4" }}
+                      className={`${inputCls} pl-9 font-mono border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20`}
                     />
                   </div>
                 </div>
 
                 {/* Credit / udhari amount */}
                 <div>
-                  <label className={labelCls} style={labelSty}>Credit / Udhari Amount (₹) *</label>
+                  <label className={labelCls}>Credit / Udhari Amount (₹) *</label>
                   <div className="relative">
-                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                    <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <input
                       type="number" min="0" step="0.01"
                       value={form.creditAmount}
                       onChange={(e) => onChange({ creditAmount: e.target.value })}
                       placeholder="Remaining amount on credit"
-                      className={inputCls}
-                      style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#FDE68A", background: "#FFFBEB" }}
+                      className={`${inputCls} pl-9 font-mono border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20`}
                     />
                   </div>
                   {totalValue > 0 && (
-                    <p className="text-[11px] mt-1" style={{ color: "#92400E" }}>
+                    <p className="text-[11px] mt-1 font-mono text-amber-800 dark:text-amber-300">
                       Total: ₹{totalValue.toFixed(0)} — Cash: ₹{Number(form.cashCollected || 0).toFixed(0)} = Udhari: ₹{Math.max(0, totalValue - Number(form.cashCollected || 0)).toFixed(0)}
                     </p>
                   )}
@@ -1703,16 +1682,15 @@ function Step2DeliveryDetails({
             {/* ── Pending payment field when delivery has pending cylinders or shortfall ── */}
             {(Number(form.pendingQty) > 0 || Number(form.pendingAmount) > 0) && form.paymentMode !== "PARTIAL" && (
               <div>
-                <label className={labelCls} style={labelSty}>Pending Payment Due Later (₹) (Optional)</label>
+                <label className={labelCls}>Pending Payment Due Later (₹) (Optional)</label>
                 <div className="relative">
-                  <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#D97706" }} />
+                  <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <input
                     type="number" min="0" step="0.01"
                     value={form.pendingAmount}
                     onChange={(e) => onChange({ pendingAmount: e.target.value })}
                     placeholder="Pending customer balance if not yet collected"
-                    className={inputCls}
-                    style={{ ...inputSty, paddingLeft: "2.25rem", borderColor: "#FDE68A", background: "#FFFBEB" }}
+                    className={`${inputCls} pl-9 font-mono border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20`}
                   />
                 </div>
               </div>
@@ -1721,30 +1699,29 @@ function Step2DeliveryDetails({
         )}
 
         {/* ── STEP F: Notes ─────────────────────────────────────────────── */}
-        <div className="rounded-xl p-4" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3" style={{ color: "#71717A" }}>⑥ Notes (Optional)</p>
+        <div className="rounded-lg p-4 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] font-semibold uppercase tracking-wide mb-3 text-slate-500 dark:text-slate-400">⑥ Notes (Optional)</p>
           <div className="relative">
-            <FileText className="absolute left-3 top-3 w-3.5 h-3.5" style={{ color: "#A1A1AA" }} />
+            <FileText className="absolute left-3 top-3 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
             <textarea
               value={form.notes}
               onChange={(e) => onChange({ notes: e.target.value })}
               placeholder="Any remarks, issues, customer requests..."
               rows={2}
-              className={inputCls}
-              style={{ ...inputSty, paddingLeft: "2.25rem", resize: "none" }}
+              className={`${inputCls} pl-9 resize-none`}
             />
           </div>
         </div>
 
         {/* ── STEP G: Delivery Proof Photos (with Geo-tag) ─────────────── */}
-        <div className="rounded-xl p-4 space-y-3" style={{ background: "#F8F8F8", border: "1px solid #E4E4E7" }}>
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>
+        <div className="rounded-lg p-4 space-y-3 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               ⑦ Delivery Proof Photos (Optional)
             </p>
-            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-emerald-600" />
-              Geo-tag & IST Timestamp Stamped
+            <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1">
+              <MapPin className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              Geo-tag &amp; IST Timestamp Stamped
             </span>
           </div>
 
@@ -1855,42 +1832,38 @@ function PhotoSlot({
   return (
     <>
       <div
-        className="rounded-xl border-2 transition-all p-3 space-y-2.5"
-        style={{
-          borderColor: value ? "#16A34A" : required && !displayUrl ? "#FCA5A5" : "#D4D4D8",
-          background: value ? "#F0FDF4" : "#FAFAFA",
-        }}
+        className={`rounded-lg border transition-colors p-3 space-y-2.5 ${
+          value
+            ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+            : required && !displayUrl
+            ? "border-rose-300 dark:border-rose-700 bg-slate-50 dark:bg-slate-900/60"
+            : "border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60"
+        }`}
       >
         <div className="flex items-center justify-between">
-          <span className="text-[12px] font-bold" style={{ color: "#18181B" }}>
-            {label} {required && <span style={{ color: "#DC2626" }}>*</span>}
+          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            {label} {required && <span className="text-rose-600 dark:text-rose-400">*</span>}
           </span>
           {uploading ? (
-            <span
-              className="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
-              style={{ background: "#DBEAFE", color: "#1D4ED8" }}
-            >
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 flex items-center gap-1">
               <Loader2 className="w-3 h-3 animate-spin" /> Uploading...
             </span>
           ) : value ? (
-            <span
-              className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-              style={{ background: "#DCFCE7", color: "#16A34A" }}
-            >
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
               ✅ Uploaded
             </span>
           ) : required ? (
-            <span className="text-[10px] font-semibold" style={{ color: "#DC2626" }}>Required</span>
+            <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Required</span>
           ) : (
-            <span className="text-[10px]" style={{ color: "#A1A1AA" }}>Optional</span>
+            <span className="text-[10px] text-slate-400 dark:text-slate-500">Optional</span>
           )}
         </div>
 
         {/* Preview thumbnail with instant display */}
         {displayUrl && (
           <div
-            className="relative rounded-lg overflow-hidden border border-zinc-200 group"
-            style={{ aspectRatio: "16/9", background: "#09090B" }}
+            className="relative rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950 group"
+            style={{ aspectRatio: "16/9" }}
           >
             <img
               src={displayUrl}
@@ -1914,7 +1887,7 @@ function PhotoSlot({
                 type="button"
                 onClick={() => setShowFullPreview(true)}
                 title="Tap to enlarge"
-                className="absolute bottom-1.5 right-1.5 bg-black/75 hover:bg-black text-white text-[10px] font-medium px-2 py-1 rounded-md flex items-center gap-1 shadow-xs transition-opacity"
+                className="absolute bottom-1.5 right-1.5 bg-black/75 hover:bg-black text-white text-[10px] font-medium px-2 py-1 rounded-md flex items-center gap-1 shadow-xs transition-opacity cursor-pointer"
               >
                 <Eye className="w-3 h-3" /> View
               </button>
@@ -1927,15 +1900,13 @@ function PhotoSlot({
           type="button"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg transition-all"
-          style={{
-            background: uploading ? "#F4F4F5" : value || displayUrl ? "#DCFCE7" : "#EFF6FF",
-            color: uploading ? "#A1A1AA" : value || displayUrl ? "#16A34A" : "#2563EB",
-            border: `1px solid ${uploading ? "#D4D4D8" : value || displayUrl ? "#86EFAC" : "#93C5FD"}`,
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: uploading ? "not-allowed" : "pointer",
-          }}
+          className={`w-full flex items-center justify-center gap-2 py-2 rounded-md border text-xs font-semibold transition-colors ${
+            uploading
+              ? "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 cursor-not-allowed"
+              : value || displayUrl
+              ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+              : "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 cursor-pointer"
+          }`}
         >
           {uploading ? (
             <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</>
@@ -2081,32 +2052,32 @@ function Step3Review({
       <StepIndicator step={3} />
 
       <div className="flex items-center gap-2 mb-4">
-        <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "#F0FDF4" }}>
-          <CheckCircle2 className="w-5 h-5" style={{ color: "#16A34A" }} />
+        <div className="w-8 h-8 rounded-md flex items-center justify-center bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
         </div>
         <div>
-          <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Delivery Summary</p>
-          <p className="text-[11px]" style={{ color: "#71717A" }}>Please review before submitting</p>
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">Delivery Summary</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Please review before submitting</p>
         </div>
       </div>
 
-      <div className="rounded-xl overflow-hidden" style={{ border: "1px solid #E4E4E7" }}>
+      <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
         {rows.map((row, i) => (
           <div
             key={i}
-            className="flex items-start gap-3 px-4 py-2.5"
-            style={{ background: i % 2 === 0 ? "#FAFAFA" : "#FFFFFF", borderBottom: "1px solid #F4F4F5" }}
+            className={`flex items-start gap-3 px-4 py-2.5 ${
+              i % 2 === 0 ? "bg-slate-50/70 dark:bg-slate-900/50" : "bg-white dark:bg-[#0F172A]"
+            }`}
           >
-            <span className="text-[12px] w-28 flex-shrink-0 pt-0.5" style={{ color: "#71717A" }}>{row!.label}</span>
+            <span className="text-xs w-28 flex-shrink-0 pt-0.5 text-slate-500 dark:text-slate-400">{row!.label}</span>
             <span
-              className={`text-[13px] font-medium flex-1 ${(row as { mono?: boolean }).mono ? "font-mono" : ""}`}
-              style={{
-                color: (row as { highlight?: boolean }).highlight
-                  ? "#2563EB"
+              className={`text-xs font-medium flex-1 ${(row as { mono?: boolean }).mono ? "font-mono" : ""} ${
+                (row as { highlight?: boolean }).highlight
+                  ? "text-blue-600 dark:text-blue-400 font-semibold"
                   : (row as { warn?: boolean }).warn
-                    ? "#D97706"
-                    : "#18181B",
-              }}
+                  ? "text-amber-600 dark:text-amber-400 font-semibold"
+                  : "text-slate-900 dark:text-slate-100"
+              }`}
             >
               {row!.value}
             </span>
@@ -2115,13 +2086,13 @@ function Step3Review({
       </div>
 
       {/* Proof Photo Thumbnails preview */}
-      <div className="mt-4 p-3 rounded-xl bg-gray-50 border border-gray-200">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">📸 Delivery Proof Photos (Optional)</p>
+      <div className="mt-4 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">📸 Delivery Proof Photos (Optional)</p>
         {(proofPhotos.paymentReceiptUrl || proofPhotos.customerCardUrl || proofPhotos.additionalImageUrl) ? (
           <div className="grid grid-cols-3 gap-2">
             {proofPhotos.paymentReceiptUrl && (
               <div
-                className="rounded-lg overflow-hidden border border-gray-300 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
+                className="rounded-md overflow-hidden border border-slate-300 dark:border-slate-700 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setSelectedReviewPhoto({ url: proofPhotos.paymentReceiptUrl!, label: "Payment Receipt" })}
               >
                 <img src={getPhotoDisplayUrl(proofPhotos.paymentReceiptUrl)} alt="Receipt" className="w-full h-full object-contain" />
@@ -2130,7 +2101,7 @@ function Step3Review({
             )}
             {proofPhotos.customerCardUrl && (
               <div
-                className="rounded-lg overflow-hidden border border-gray-300 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
+                className="rounded-md overflow-hidden border border-slate-300 dark:border-slate-700 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setSelectedReviewPhoto({ url: proofPhotos.customerCardUrl!, label: "Customer Card Entry" })}
               >
                 <img src={getPhotoDisplayUrl(proofPhotos.customerCardUrl)} alt="Card" className="w-full h-full object-contain" />
@@ -2139,7 +2110,7 @@ function Step3Review({
             )}
             {proofPhotos.additionalImageUrl && (
               <div
-                className="rounded-lg overflow-hidden border border-gray-300 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
+                className="rounded-md overflow-hidden border border-slate-300 dark:border-slate-700 relative aspect-video bg-black cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setSelectedReviewPhoto({ url: proofPhotos.additionalImageUrl!, label: "Extra Photo" })}
               >
                 <img src={getPhotoDisplayUrl(proofPhotos.additionalImageUrl)} alt="Extra" className="w-full h-full object-contain" />
@@ -2148,7 +2119,7 @@ function Step3Review({
             )}
           </div>
         ) : (
-          <p className="text-[11px] text-gray-400 italic">No photos attached (optional)</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 italic">No photos attached (optional)</p>
         )}
       </div>
 
@@ -2611,22 +2582,20 @@ export function MyDeliveriesClient({
   });
 
   return (
-    <>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Vehicle banner */}
       {assignedVehicle && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-xl mb-5"
-          style={{ background: "#18181B", border: "1px solid #27272A" }}>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: "rgba(37,99,235,0.25)" }}>
-            <Truck className="w-4 h-4" style={{ color: "#60A5FA" }} />
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 bg-white dark:bg-[#0F172A]" style={{ borderTopColor: "#2563EB" }}>
+          <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-800/60 flex items-center justify-center flex-shrink-0">
+            <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
-          <div className="flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "#52525B" }}>
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Assigned Vehicle
             </p>
-            <p className="text-[14px] font-bold font-mono" style={{ color: "#FFFFFF" }}>
+            <p className="text-sm font-bold font-mono text-slate-900 dark:text-white truncate">
               {assignedVehicle.vehicleNo}
-              <span className="ml-2 font-normal text-[12px] font-sans" style={{ color: "#A1A1AA" }}>
+              <span className="ml-2 font-normal text-xs font-sans text-slate-500 dark:text-slate-400">
                 {assignedVehicle.vehicleName} · {assignedVehicle.vehicleType}
               </span>
             </p>
@@ -2635,53 +2604,55 @@ export function MyDeliveriesClient({
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <StatsCard
-          title="Delivered Today"
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <ErpMiniStatTile
+          label="Delivered Today"
           value={todayCylinders}
-          subtitle="Cylinders"
-          icon={<Package className="w-4 h-4" />}
-          color="blue"
+          unit="cyl"
+          subtext="Cylinders delivered"
+          icon={<Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
         />
-        <StatsCard
-          title="Collected (Cash + Online)"
+        <ErpMiniStatTile
+          label="Collected (Cash + Online)"
           value={formatCurrency(todayTotals.cash + todayTotals.online)}
-          subtitle={`Cash: ${formatCurrency(todayTotals.cash)} | Online: ${formatCurrency(todayTotals.online)}`}
-          icon={<Wallet className="w-4 h-4" />}
-          color="green"
+          subtext={`Cash: ${formatCurrency(todayTotals.cash)} · Online: ${formatCurrency(todayTotals.online)}`}
+          icon={<Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
         />
-        <StatsCard
-          title="Pending"
+        <ErpMiniStatTile
+          label="Pending"
           value={todayPending}
-          subtitle="Need follow-up"
-          icon={<Clock className="w-4 h-4" />}
-          color={todayPending > 0 ? "orange" : "green"}
+          unit="cyl"
+          subtext="Need follow-up"
+          icon={<Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+          accentColor={todayPending > 0 ? "#D97706" : "#10B981"}
         />
-        <StatsCard
-          title="Customers"
+        <ErpMiniStatTile
+          label="Customers"
           value={todayCustomers}
-          subtitle="Visited today"
-          icon={<Users className="w-4 h-4" />}
-          color="purple"
+          subtext="Visited today"
+          icon={<Users className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          accentColor="#7C3AED"
         />
       </div>
 
       {/* Step 1 Flow (Optional): Daily Count Request Screen shown first if not submitted/skipped today */}
       {showOptionalCountScreen ? (
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden mb-6">
-          <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 overflow-hidden" style={{ borderTopColor: "#2563EB" }}>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <ClipboardCheck className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
+                <ClipboardCheck className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-bold">Daily Delivery Count Request</h2>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/25">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Daily Delivery Count Request</h2>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                     Optional
                   </span>
                 </div>
-                <p className="text-xs text-blue-100 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {assignedVehicle
                     ? `Vehicle: ${assignedVehicle.vehicleNo} (${assignedVehicle.vehicleName})`
                     : "Request today's cylinder load for Godown approval & filling"}
@@ -2691,35 +2662,34 @@ export function MyDeliveriesClient({
 
             <Link
               href="/delivery-boy/delivery-count"
-              className="text-xs font-semibold text-blue-100 hover:text-white underline underline-offset-2 self-start sm:self-auto"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline self-start sm:self-auto"
             >
               View Past Requests
             </Link>
           </div>
 
-          <form onSubmit={handleCountSubmit} className="p-5 space-y-4">
+          <form onSubmit={handleCountSubmit} className="p-4 sm:p-5 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Date for Delivery Load <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="date"
+              <CalendarPicker
                 value={countDate}
-                onChange={(e) => setCountDate(e.target.value)}
-                className="w-full sm:w-64 text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                required
+                onChange={setCountDate}
+                clearable={false}
+                className="w-full sm:w-64"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-zinc-700">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Products &amp; Cylinder Count
                 </label>
                 <button
                   type="button"
                   onClick={handleAddCountItem}
-                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold"
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Product
                 </button>
@@ -2731,7 +2701,7 @@ export function MyDeliveriesClient({
                     <select
                       value={item.productId}
                       onChange={(e) => handleCountItemChange(idx, "productId", e.target.value)}
-                      className="flex-1 text-sm px-3 py-2 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      className="flex-1 text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                     >
                       {products.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -2747,16 +2717,16 @@ export function MyDeliveriesClient({
                         placeholder="Qty"
                         value={item.requestedQty}
                         onChange={(e) => handleCountItemChange(idx, "requestedQty", e.target.value)}
-                        className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-right pr-8"
+                        className="w-full text-xs font-mono tabular-nums px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-right pr-8"
                       />
-                      <span className="absolute right-2.5 top-2.5 text-xs text-zinc-400">cyl</span>
+                      <span className="absolute right-2.5 top-2 text-xs text-slate-400 dark:text-slate-500">cyl</span>
                     </div>
 
                     {countItems.length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveCountItem(idx)}
-                        className="p-2 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-zinc-100 transition"
+                        className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                         title="Remove row"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -2766,16 +2736,16 @@ export function MyDeliveriesClient({
                 ))}
               </div>
 
-              <div className="mt-2 text-right text-xs font-semibold text-zinc-600">
+              <div className="mt-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Total Requested:{" "}
-                <span className="text-blue-600 text-sm font-bold">
+                <span className="text-blue-600 dark:text-blue-400 text-sm font-mono tabular-nums font-bold">
                   {countItems.reduce((sum, it) => sum + (Number(it.requestedQty) || 0), 0)} cylinders
                 </span>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Notes or Special Instructions (Optional)
               </label>
               <textarea
@@ -2783,12 +2753,12 @@ export function MyDeliveriesClient({
                 value={countNotes}
                 onChange={(e) => setCountNotes(e.target.value)}
                 placeholder="e.g. Extra cylinders for commercial route..."
-                className="w-full text-sm px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
               />
             </div>
 
             {countFormError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
+              <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-1.5 font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 {countFormError}
               </div>
@@ -2798,7 +2768,7 @@ export function MyDeliveriesClient({
               <button
                 type="submit"
                 disabled={countSubmitting}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-sm disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {countSubmitting ? (
                   <>
@@ -2814,12 +2784,12 @@ export function MyDeliveriesClient({
           </form>
 
           {/* Message below count request screen + Cancel button */}
-          <div className="mx-5 mb-5 p-4 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="mx-4 sm:mx-5 mb-4 sm:mb-5 p-4 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-900">
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 dark:text-amber-200">
                 <p className="font-semibold">Daily count request is optional (not compulsory)</p>
-                <p className="text-amber-800 mt-0.5 leading-relaxed">
+                <p className="text-amber-800 dark:text-amber-300 mt-0.5 leading-relaxed">
                   You do not need to submit a daily count request to log customer deliveries. Submit the request above only if you need Godown loading/fuel approval, or click <strong>Cancel</strong> to skip and start recording deliveries directly.
                 </p>
               </div>
@@ -2828,7 +2798,7 @@ export function MyDeliveriesClient({
               type="button"
               onClick={handleCancelCountScreen}
               disabled={countSubmitting}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-zinc-100 border border-zinc-300 rounded-xl transition shadow-xs shrink-0 self-start sm:self-center"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors shrink-0 self-start sm:self-center cursor-pointer"
             >
               <X className="w-3.5 h-3.5" /> Cancel
             </button>
@@ -2838,12 +2808,12 @@ export function MyDeliveriesClient({
       <>
       {/* Synchronized Workflow Banner: Vehicle loading & optional request status (never locks deliveries) */}
       {!isDeparted ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl mb-5 border bg-blue-50/70 border-blue-200 text-blue-950">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/70 dark:bg-blue-950/30 text-blue-950 dark:text-blue-200">
           <div className="flex items-start gap-3">
-            <ClipboardCheck className="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-600" />
-            <div className="text-[13px]">
+            <ClipboardCheck className="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+            <div className="text-xs">
               <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-semibold">
+                <p className="font-semibold text-sm text-slate-900 dark:text-white">
                   {!todayCountRequest
                     ? "Daily Count Request is Optional"
                     : todayCountRequest.status === "PENDING"
@@ -2854,11 +2824,11 @@ export function MyDeliveriesClient({
                     ? "Load Request Not Approved"
                     : "Direct Delivery Mode Active"}
                 </p>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                   Deliveries Unlocked
                 </span>
               </div>
-              <p className="mt-0.5 text-blue-800 text-xs">
+              <p className="mt-0.5 text-slate-600 dark:text-slate-300 text-xs">
                 {!hasVehicleAssigned ? (
                   "No vehicle is assigned yet, but you can still record customer deliveries directly below."
                 ) : !todayCountRequest ? (
@@ -2867,7 +2837,7 @@ export function MyDeliveriesClient({
                   </>
                 ) : todayCountRequest.status === "PENDING" ? (
                   <>
-                    Your optional load request (<strong>{todayCountRequest.totalRequested} cylinders</strong>) is awaiting Admin/Manager approval. You can still record deliveries below.
+                    Your optional load request (<strong className="font-mono">{todayCountRequest.totalRequested} cylinders</strong>) is awaiting Admin/Manager approval. You can still record deliveries below.
                   </>
                 ) : todayCountRequest.status === "APPROVED" ? (
                   <>
@@ -2888,7 +2858,7 @@ export function MyDeliveriesClient({
             <button
               type="button"
               onClick={() => setShowOptionalCountScreen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold shadow-xs shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 rounded-md text-xs font-semibold shrink-0 self-start sm:self-auto cursor-pointer"
             >
               Request Today&apos;s Load (Optional)
               <ChevronRight className="w-3.5 h-3.5" />
@@ -2896,7 +2866,7 @@ export function MyDeliveriesClient({
           ) : (
             <Link
               href="/delivery-boy/delivery-count"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold shadow-xs shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 rounded-md text-xs font-semibold shrink-0 self-start sm:self-auto"
             >
               View Request Status
               <ChevronRight className="w-3.5 h-3.5" />
@@ -2905,30 +2875,30 @@ export function MyDeliveriesClient({
         </div>
       ) : (
         /* Vehicle Loaded Live Stock Tracker */
-        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-3.5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ borderTopColor: "#2563EB" }}>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
               <Truck className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-900 flex items-center gap-2">
-                Vehicle Dispatched: {assignedVehicle.vehicleNo}
-                <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap font-mono">
+                <span>Vehicle Dispatched: {assignedVehicle.vehicleNo}</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-sans text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                   <Check className="w-2.5 h-2.5" /> Ready for Deliveries
                 </span>
               </p>
-              <div className="flex items-center gap-3 text-xs mt-0.5 text-zinc-600">
+              <div className="flex items-center gap-3 text-xs mt-0.5 text-slate-600 dark:text-slate-400 font-mono tabular-nums flex-wrap">
                 <span>
-                  Loaded: <strong className="text-blue-700">{todayTrip?.cylindersLoaded ?? todayCountRequest?.totalLoaded ?? 0} cyl</strong>
+                  Loaded: <strong className="text-blue-600 dark:text-blue-400">{todayTrip?.cylindersLoaded ?? todayCountRequest?.totalLoaded ?? 0} cyl</strong>
                 </span>
                 <span>•</span>
                 <span>
-                  Delivered: <strong className="text-emerald-700">{todayCylinders} cyl</strong>
+                  Delivered: <strong className="text-emerald-600 dark:text-emerald-400">{todayCylinders} cyl</strong>
                 </span>
                 <span>•</span>
                 <span>
                   Remaining:{" "}
-                  <strong className="text-amber-700">
+                  <strong className="text-amber-600 dark:text-amber-400">
                     {Math.max(0, (todayTrip?.cylindersLoaded ?? todayCountRequest?.totalLoaded ?? 0) - todayCylinders)} cyl
                   </strong>
                 </span>
@@ -2938,7 +2908,7 @@ export function MyDeliveriesClient({
 
           <Link
             href="/delivery-boy/delivery-count"
-            className="text-xs text-blue-700 hover:text-blue-800 font-semibold flex items-center gap-1"
+            className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1"
           >
             Load Details <ChevronRight className="w-3 h-3" />
           </Link>
@@ -2946,19 +2916,19 @@ export function MyDeliveriesClient({
       )}
 
       {/* Today header + Add button */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
             Today — {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-          </p>
-          <p className="text-[12px]" style={{ color: "#A1A1AA" }}>
+          </h3>
+          <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
             {todayDeliveries.length} delivery record{todayDeliveries.length !== 1 ? "s" : ""}
           </p>
         </div>
         <button
+          type="button"
           onClick={openWizard}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white transition-opacity hover:opacity-90"
-          style={{ background: "#2563EB" }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Delivery
         </button>
@@ -2966,17 +2936,16 @@ export function MyDeliveriesClient({
 
       {/* Today's deliveries */}
       {todayDeliveries.length === 0 ? (
-        <div className="rounded-xl py-14 flex flex-col items-center justify-center"
-          style={{ background: "#FAFAFA", border: "1px dashed #D4D4D8" }}>
-          <Truck className="w-10 h-10 mb-3" style={{ color: "#D4D4D8" }} />
-          <p className="text-[14px] font-medium" style={{ color: "#71717A" }}>No deliveries recorded today</p>
-          <p className="text-[12px] mt-1 mb-4" style={{ color: "#A1A1AA" }}>
+        <div className="rounded-lg py-14 flex flex-col items-center justify-center bg-white dark:bg-[#0F172A] border border-dashed border-slate-300 dark:border-slate-700">
+          <Truck className="w-10 h-10 mb-3 text-slate-300 dark:text-slate-600" />
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">No deliveries recorded today</p>
+          <p className="text-xs mt-1 mb-4 text-slate-400 dark:text-slate-500">
             Tap &apos;Add Delivery&apos; and use the connection number to find a customer
           </p>
-          <button 
+          <button
+            type="button"
             onClick={openWizard}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white"
-            style={{ background: "#2563EB" }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Add First Delivery
           </button>
@@ -2989,15 +2958,15 @@ export function MyDeliveriesClient({
 
       {/* Past 7-day history */}
       {Object.keys(pastByDate).length > 0 && (
-        <div className="mt-6">
+        <div className="pt-1">
           <button
+            type="button"
             onClick={() => setHistoryExpanded((v) => !v)}
-            className="flex items-center gap-2 text-[13px] font-medium mb-3 w-full text-left"
-            style={{ color: "#52525B" }}
+            className="flex items-center gap-2 text-xs font-semibold mb-3 w-full text-left text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
           >
-            <CalendarDays className="w-4 h-4" style={{ color: "#A1A1AA" }} />
+            <CalendarDays className="w-4 h-4 text-slate-400 dark:text-slate-500" />
             Last 7 Days History
-            <span className="ml-auto text-[11px]" style={{ color: "#A1A1AA" }}>
+            <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
               {historyExpanded ? "Hide ▲" : "Show ▼"}
             </span>
           </button>
@@ -3006,9 +2975,9 @@ export function MyDeliveriesClient({
               {Object.entries(pastByDate).map(([date, recs]) => (
                 <div key={date}>
                   <div className="flex items-center gap-3 mb-2">
-                    <span className="text-[12px] font-semibold" style={{ color: "#52525B" }}>{date}</span>
-                    <div className="flex-1 h-px" style={{ background: "#E4E4E7" }} />
-                    <span className="text-[11px]" style={{ color: "#A1A1AA" }}>
+                    <span className="text-xs font-semibold font-mono text-slate-600 dark:text-slate-300">{date}</span>
+                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {recs.reduce((a, r) => a + r.deliveredQty, 0)} cyl · {(() => {
                         const totalColl = recs.reduce((acc, r) => {
                           const isDom = r.customer.type === "DOMESTIC";
@@ -3063,24 +3032,22 @@ export function MyDeliveriesClient({
                 />
               </div>
               {formError && (
-                <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg"
-                  style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
-                  <span className="text-[12px]" style={{ color: "#DC2626" }}>{formError}</span>
+                <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span className="text-xs font-medium">{formError}</span>
                 </div>
               )}
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={() => setWizardOpen(false)}
-                  className="flex-1 py-2.5 rounded-lg text-[13px] font-medium border"
-                  style={{ borderColor: "#D4D4D8", color: "#52525B" }}>
+                  className="flex-1 py-2 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={goStep2}
                   disabled={selectedCustomers.length === 0}
-                  className="flex-2 flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg text-[13px] font-medium text-white disabled:opacity-40 transition-opacity"
-                  style={{ background: "#2563EB", flex: 2 }}
+                  className="flex-2 flex items-center justify-center gap-2 px-6 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 transition-colors cursor-pointer"
+                  style={{ flex: 2 }}
                 >
                   Next: Delivery Details{selectedCustomers.length > 1 ? ` (${selectedCustomers.length})` : ""} <ChevronRight className="w-4 h-4" />
                 </button>
@@ -3116,13 +3083,11 @@ export function MyDeliveriesClient({
               />
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={() => { setStep(1); setFormError(""); }}
-                  className="flex items-center gap-1 py-2.5 px-4 rounded-lg text-[13px] font-medium border"
-                  style={{ borderColor: "#D4D4D8", color: "#52525B" }}>
+                  className="flex items-center gap-1 py-2 px-4 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                   <ChevronLeft className="w-4 h-4" /> Back
                 </button>
                 <button type="button" onClick={goStep3}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[13px] font-medium text-white"
-                  style={{ background: "#2563EB" }}>
+                  className="flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer transition-colors">
                   Review Delivery{selectedCustomers.length > 1 ? ` (${selectedCustomers.length})` : ""} <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -3148,24 +3113,21 @@ export function MyDeliveriesClient({
                 location={location}
               />
               {formError && (
-                <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg"
-                  style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: "#DC2626" }} />
-                  <span className="text-[12px]" style={{ color: "#DC2626" }}>{formError}</span>
+                <div className="mt-3 flex items-center gap-2 px-3 py-2 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span className="text-xs font-medium">{formError}</span>
                 </div>
               )}
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={() => { setStep(2); setFormError(""); }}
-                  className="flex items-center gap-1 py-2.5 px-4 rounded-lg text-[13px] font-medium border"
-                  style={{ borderColor: "#D4D4D8", color: "#52525B" }}>
+                  className="flex items-center gap-1 py-2 px-4 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                   <ChevronLeft className="w-4 h-4" /> Edit
                 </button>
                 <button
                   type="button"
                   onClick={handleSubmit}
                   disabled={submitting}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[13px] font-semibold text-white disabled:opacity-60 transition-opacity"
-                  style={{ background: "#16A34A" }}
+                  className="flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {submitting ? (
                     <>
@@ -3186,28 +3148,25 @@ export function MyDeliveriesClient({
           )}
         </div>
       </Modal>
-    </>
+    </div>
   );
 }
 
 // ─── Payment mode badge helper ────────────────────────────────────────────────
 
 function PaymentBadge({ mode }: { mode: string }) {
-  const cfg: Record<string, { label: string; bg: string; color: string }> = {
-    CASH: { label: "Cash", bg: "#F0FDF4", color: "#16A34A" },
-    CREDIT: { label: "Udhari", bg: "#FEF3C7", color: "#B45309" },
-    PARTIAL: { label: "Partial", bg: "#EFF6FF", color: "#1D4ED8" },
-    PhonePe: { label: "PhonePe", bg: "#F5F3FF", color: "#7C3AED" },
-    GPay: { label: "GPay", bg: "#F0FDF4", color: "#059669" },
-    Paytm: { label: "Paytm", bg: "#EFF6FF", color: "#2563EB" },
-    Paybook: { label: "Paybook", bg: "#ECFDF5", color: "#047857" },
+  const cfg: Record<string, { label: string; cls: string }> = {
+    CASH: { label: "Cash", cls: "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" },
+    CREDIT: { label: "Udhari", cls: "bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60" },
+    PARTIAL: { label: "Partial", cls: "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60" },
+    PhonePe: { label: "PhonePe", cls: "bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60" },
+    GPay: { label: "GPay", cls: "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" },
+    Paytm: { label: "Paytm", cls: "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60" },
+    Paybook: { label: "Paybook", cls: "bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800/60" },
   };
-  const c = cfg[mode] ?? { label: mode, bg: "#F4F4F5", color: "#52525B" };
+  const c = cfg[mode] ?? { label: mode, cls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" };
   return (
-    <span
-      className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-      style={{ background: c.bg, color: c.color }}
-    >
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${c.cls}`}>
       {c.label}
     </span>
   );
@@ -3217,9 +3176,9 @@ function PaymentBadge({ mode }: { mode: string }) {
 
 function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRecord[]; compact?: boolean }) {
   return (
-    <div className="rounded-xl overflow-hidden" style={{ border: "1px solid #E4E4E7" }}>
+    <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
       {/* Mobile Vertical Cards (< 768px) */}
-      <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+      <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
         {deliveries.map((d) => {
           const isDom = d.customer.type === "DOMESTIC";
           const isPartial = d.paymentMode === "PARTIAL";
@@ -3239,8 +3198,8 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
             <div key={`mob-dt-${d.id}`} className="p-3.5 space-y-2 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 truncate">{d.customer.name}</p>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">{d.customer.name}</p>
+                  <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
                     {d.customer.phone}{d.customer.customerCode ? ` · #${d.customer.customerCode}` : ""}
                   </p>
                 </div>
@@ -3248,44 +3207,44 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <p className="text-[10px] uppercase text-zinc-400">Product</p>
-                  <p className="text-zinc-700 dark:text-zinc-300 truncate">{d.product.name}</p>
+                  <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Product</p>
+                  <p className="text-slate-700 dark:text-slate-300 truncate">{d.product.name}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-zinc-400">Del / Ret / Pen</p>
-                  <p className="font-bold text-blue-600">{d.deliveredQty} / {d.returnedQty || 0} / {d.pendingQty || 0}</p>
+                  <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Del / Ret / Pen</p>
+                  <p className="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">{d.deliveredQty} / {d.returnedQty || 0} / {d.pendingQty || 0}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase text-zinc-400">Amount</p>
-                  <p className="font-semibold text-emerald-600">
+                  <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Amount</p>
+                  <p className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                     {cashVal > 0 ? formatCurrency(cashVal) : onlineVal > 0 ? formatCurrency(onlineVal) : creditVal > 0 ? `${formatCurrency(creditVal)} (Cr)` : "—"}
                   </p>
                 </div>
               </div>
-              {!compact && <p className="text-[10px] text-zinc-400">{fmtTime(d.createdAt)}</p>}
+              {!compact && <p className="text-[10px] font-mono text-slate-400 dark:text-slate-500">{fmtTime(d.createdAt)}</p>}
             </div>
           );
         })}
       </div>
 
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-xs">
           <thead>
-            <tr style={{ background: "#F8F8F8", borderBottom: "1px solid #E4E4E7" }}>
-              <th className="px-4 py-2.5 text-left font-medium" style={{ color: "#71717A" }}>Customer</th>
-              <th className="px-4 py-2.5 text-left font-medium" style={{ color: "#71717A" }}>Product</th>
-              <th className="px-4 py-2.5 text-center font-medium" style={{ color: "#71717A" }}>Delivered</th>
-              <th className="px-4 py-2.5 text-center font-medium" style={{ color: "#71717A" }}>Returned</th>
-              <th className="px-4 py-2.5 text-center font-medium" style={{ color: "#71717A" }}>Pending</th>
-              <th className="px-4 py-2.5 text-right font-medium" style={{ color: "#71717A" }}>Cash</th>
-              <th className="px-4 py-2.5 text-right font-medium" style={{ color: "#71717A" }}>Online</th>
-              <th className="px-4 py-2.5 text-right font-medium" style={{ color: "#71717A" }}>Udhari</th>
-              <th className="px-4 py-2.5 text-center font-medium" style={{ color: "#71717A" }}>Mode</th>
-              {!compact && <th className="px-4 py-2.5 text-center font-medium" style={{ color: "#71717A" }}>Time</th>}
+            <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Customer</th>
+              <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Product</th>
+              <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Delivered</th>
+              <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Returned</th>
+              <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pending</th>
+              <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash</th>
+              <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Online</th>
+              <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Udhari</th>
+              <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Mode</th>
+              {!compact && <th className="px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Time</th>}
             </tr>
           </thead>
-          <tbody>
-            {deliveries.map((d, i) => {
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {deliveries.map((d) => {
               const isDom = d.customer.type === "DOMESTIC";
               const isPartial = d.paymentMode === "PARTIAL";
               const isCredit = d.paymentMode === "CREDIT";
@@ -3312,48 +3271,47 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
               }
 
               return (
-                <tr key={d.id}
-                  style={{ background: i % 2 === 0 ? "#FFFFFF" : "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="px-4 py-3">
-                    <p className="font-medium" style={{ color: "#18181B" }}>{d.customer.name}</p>
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{d.customer.name}</p>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span className="text-[11px]" style={{ color: "#A1A1AA" }}>{d.customer.phone}</span>
+                      <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">{d.customer.phone}</span>
                       {d.customer.customerCode && (
-                        <span className="flex items-center gap-0.5 text-[11px] font-mono" style={{ color: "#2563EB" }}>
+                        <span className="flex items-center gap-0.5 text-[11px] font-mono text-blue-600 dark:text-blue-400">
                           <Hash className="w-2.5 h-2.5" />{d.customer.customerCode}
                         </span>
                       )}
                       <span
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
-                        style={d.customer.type === "DOMESTIC"
-                          ? { background: "#EFF6FF", color: "#2563EB" }
-                          : { background: "#F5F3FF", color: "#7C3AED" }}
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-medium ${
+                          d.customer.type === "DOMESTIC"
+                            ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300"
+                            : "bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300"
+                        }`}
                       >
                         {d.customer.type === "DOMESTIC" ? "Regular" : "Commercial"}
                       </span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-[12px]" style={{ color: "#52525B" }}>{d.product.name}</td>
-                  <td className="px-4 py-3 text-center font-bold" style={{ color: "#2563EB" }}>{d.deliveredQty}</td>
-                  <td className="px-4 py-3 text-center" style={{ color: "#52525B" }}>{d.returnedQty || "—"}</td>
-                  <td className="px-4 py-3 text-center font-medium"
-                    style={{ color: d.pendingQty > 0 ? "#D97706" : "#A1A1AA" }}>
+                  <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">{d.product.name}</td>
+                  <td className="px-4 py-3 text-center font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">{d.deliveredQty}</td>
+                  <td className="px-4 py-3 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.returnedQty || "—"}</td>
+                  <td className={`px-4 py-3 text-center font-mono tabular-nums font-medium ${d.pendingQty > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-400 dark:text-slate-500"}`}>
                     {d.pendingQty > 0 ? d.pendingQty : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold" style={{ color: cashVal > 0 ? "#16A34A" : "#A1A1AA" }}>
+                  <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${cashVal > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"}`}>
                     {cashVal > 0 ? formatCurrency(cashVal) : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold" style={{ color: onlineVal > 0 ? "#7C3AED" : "#A1A1AA" }}>
+                  <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${onlineVal > 0 ? "text-violet-600 dark:text-violet-400" : "text-slate-400 dark:text-slate-500"}`}>
                     {onlineVal > 0 ? formatCurrency(onlineVal) : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold" style={{ color: creditVal > 0 ? "#B45309" : "#A1A1AA" }}>
+                  <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${creditVal > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-400 dark:text-slate-500"}`}>
                     {creditVal > 0 ? formatCurrency(creditVal) : "—"}
                   </td>
                   <td className="px-4 py-3 text-center">
                     <PaymentBadge mode={d.paymentMode || "CASH"} />
                   </td>
                   {!compact && (
-                    <td className="px-4 py-3 text-center text-[11px]" style={{ color: "#A1A1AA" }}>
+                    <td className="px-4 py-3 text-center text-[11px] font-mono text-slate-400 dark:text-slate-500">
                       {fmtTime(d.createdAt)}
                     </td>
                   )}
@@ -3399,26 +3357,26 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
               );
 
               return (
-                <tr style={{ background: "#F8F8F8", borderTop: "1px solid #E4E4E7" }}>
-                  <td colSpan={2} className="px-4 py-2.5 text-[12px] font-semibold" style={{ color: "#52525B" }}>
+                <tr className="bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800">
+                  <td colSpan={2} className="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Total ({deliveries.length} records)
                   </td>
-                  <td className="px-4 py-2.5 text-center text-[12px] font-bold" style={{ color: "#2563EB" }}>
+                  <td className="px-4 py-2.5 text-center text-xs font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
                     {deliveries.reduce((a, d) => a + d.deliveredQty, 0)}
                   </td>
-                  <td className="px-4 py-2.5 text-center text-[12px]" style={{ color: "#52525B" }}>
+                  <td className="px-4 py-2.5 text-center text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                     {deliveries.reduce((a, d) => a + d.returnedQty, 0)}
                   </td>
-                  <td className="px-4 py-2.5 text-center text-[12px] font-medium" style={{ color: "#D97706" }}>
+                  <td className="px-4 py-2.5 text-center text-xs font-mono tabular-nums font-medium text-amber-600 dark:text-amber-400">
                     {deliveries.reduce((a, d) => a + d.pendingQty, 0) || "—"}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-[12px] font-bold" style={{ color: "#16A34A" }}>
+                  <td className="px-4 py-2.5 text-right text-xs font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
                     {totals.cash > 0 ? formatCurrency(totals.cash) : "—"}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-[12px] font-bold" style={{ color: "#7C3AED" }}>
+                  <td className="px-4 py-2.5 text-right text-xs font-mono tabular-nums font-bold text-violet-600 dark:text-violet-400">
                     {totals.online > 0 ? formatCurrency(totals.online) : "—"}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-[12px] font-bold" style={{ color: "#B45309" }}>
+                  <td className="px-4 py-2.5 text-right text-xs font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">
                     {totals.udhari > 0 ? formatCurrency(totals.udhari) : "—"}
                   </td>
                   <td />

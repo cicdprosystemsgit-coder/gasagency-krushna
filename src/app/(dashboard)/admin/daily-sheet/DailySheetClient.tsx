@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
 import {
@@ -373,13 +374,13 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* ── TOP ACTION & MULTI-TAB NAVIGATION BAR ───────────────────────────── */}
-      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3">
+      <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 px-4 py-3.5 space-y-3">
         {/* Row 1: Date Navigator & Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
               Date:
             </span>
             <DateNavigationHeader selectedDate={selectedDate} />
@@ -396,7 +397,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
               onClick={handleSaveSheet}
               disabled={isPending}
               type="button"
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isPending ? "Saving..." : "Save Sheet"}</span>
@@ -405,7 +406,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
         </div>
 
         {/* Row 2: Single-Row Segmented Tabs */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
           <PageTabs
             tabs={dailySheetTabs}
             activeTab={effectiveTab as "calculator" | "deliveryBoys" | "customerPending" | "notes"}
@@ -413,10 +414,10 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
             rightSlot={
               <div
                 title="Modular architecture: New customer tabs can be added here"
-                className="hidden xl:inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-[10px] font-bold text-slate-400 border border-dashed border-slate-200 dark:border-slate-700"
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-[11px] font-medium text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700"
               >
                 <PlusCircle className="w-3 h-3" />
-                <span>+ Custom Tab</span>
+                <span>Custom Tab</span>
               </div>
             }
           />
@@ -424,167 +425,126 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       </div>
 
       {/* ── HIGH-LEVEL METRICS STRIP ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {/* Allocated */}
-        <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Allocated</p>
-            <div className="w-5 h-5 rounded bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Package className="w-3 h-3" />
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-blue-700">{summary.totalAllocated}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Loaded on vehicles</p>
-        </div>
-
-        {/* Delivered */}
-        <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Delivered</p>
-            <div className="w-5 h-5 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-3 h-3" />
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-emerald-700">{summary.totalDelivered}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Given to customers</p>
-        </div>
-
-        {/* Empty Return */}
-        <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Empty Return</p>
-            <div className="w-5 h-5 rounded bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <RotateCcw className="w-3 h-3" />
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-indigo-700">{summary.totalEmptyReturned}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Empties at godown</p>
-        </div>
-
-        {/* Full Return (Unsold) */}
-        <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Full Return</p>
-            <div className="w-5 h-5 rounded bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Layers className="w-3 h-3" />
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-amber-700">{summary.totalFullReturned}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Unsold full cylinders</p>
-        </div>
-
-        {/* Customer Pending Empties */}
-        <div className="rounded-xl p-3.5 bg-white border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Customer Pending</p>
-            <div className="w-5 h-5 rounded bg-orange-50 text-orange-600 flex items-center justify-center">
-              <Users className="w-3 h-3" />
-            </div>
-          </div>
-          <p className="text-xl font-extrabold text-orange-700">{summary.totalCustomerPending || 0}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Awaiting empty return</p>
-        </div>
-
-        {/* Discrepancy / Boy Shortage */}
-        <div
-          className={`rounded-xl p-3.5 border shadow-2xs ${
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <ErpMiniStatTile
+          label="Allocated"
+          value={summary.totalAllocated}
+          subtext="Loaded on vehicles"
+          icon={<Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Delivered"
+          value={summary.totalDelivered}
+          subtext="Given to customers"
+          icon={<CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Empty Return"
+          value={summary.totalEmptyReturned}
+          subtext="Empties at godown"
+          icon={<RotateCcw className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          accentColor="#7C3AED"
+        />
+        <ErpMiniStatTile
+          label="Full Return"
+          value={summary.totalFullReturned}
+          subtext="Unsold full cylinders"
+          icon={<Layers className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+          accentColor="#D97706"
+        />
+        <ErpMiniStatTile
+          label="Customer Pending"
+          value={summary.totalCustomerPending || 0}
+          subtext="Awaiting empty return"
+          icon={<Users className="w-4 h-4 text-orange-600 dark:text-orange-400" />}
+          accentColor="#EA580C"
+        />
+        <ErpMiniStatTile
+          label="Shortage / Balance"
+          value={
             summary.totalShort > 0
-              ? "bg-red-50/50 border-red-200"
+              ? `-${summary.totalShort} Short`
               : summary.totalShort < 0
-              ? "bg-purple-50/50 border-purple-200"
-              : "bg-emerald-50/50 border-emerald-200"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Shortage / Balance</p>
-            <div
-              className={`w-5 h-5 rounded flex items-center justify-center ${
-                summary.totalShort > 0
-                  ? "bg-red-100 text-red-600"
-                  : summary.totalShort < 0
-                  ? "bg-purple-100 text-purple-600"
-                  : "bg-emerald-100 text-emerald-600"
-              }`}
-            >
-              {summary.totalShort > 0 ? (
-                <AlertTriangle className="w-3 h-3" />
-              ) : (
-                <CheckCircle2 className="w-3 h-3" />
-              )}
-            </div>
-          </div>
-          <p
-            className={`text-xl font-extrabold ${
-              summary.totalShort > 0
-                ? "text-red-600"
-                : summary.totalShort < 0
-                ? "text-purple-600"
-                : "text-emerald-600"
-            }`}
-          >
-            {summary.totalShort > 0 ? `-${summary.totalShort} Short` : summary.totalShort < 0 ? `+${Math.abs(summary.totalShort)} Excess` : "0 Balanced"}
-          </p>
-          <p className="text-[10px] text-slate-400 mt-0.5">
-            {summary.totalShort > 0 ? "Pending with boys" : "Math fully matched"}
-          </p>
-        </div>
+                ? `+${Math.abs(summary.totalShort)} Excess`
+                : "0 Balanced"
+          }
+          subtext={summary.totalShort > 0 ? "Pending with boys" : "Math fully matched"}
+          icon={
+            summary.totalShort > 0 ? (
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            )
+          }
+          accentColor={summary.totalShort > 0 ? "#E11D48" : summary.totalShort < 0 ? "#7C3AED" : "#10B981"}
+        />
       </div>
 
       {noTabsPermitted && <NoTabsPermittedBanner pageName="Daily Sheet" />}
       {/* ── TAB 1: MASTER 5-COLUMN PRODUCT CALCULATOR ────────────────────────── */}
       {effectiveTab === "calculator" && (
-        <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+        <div className="space-y-5">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Calculator className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <span>Master Cylinder Delivery &amp; Empty Return Calculator</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Real-time formula: <code className="bg-slate-200/70 px-1 py-0.5 rounded font-mono text-[11px]">Total = Empty Return + Full Return</code> and <code className="bg-slate-200/70 px-1 py-0.5 rounded font-mono text-[11px]">Short = Allocated - Total</code>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Formula: <code className="bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 rounded font-mono text-[11px]">Total = Empty Return + Full Return</code> and <code className="bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 rounded font-mono text-[11px]">Short = Allocated - Total</code>
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="badge badge-neutral text-xs font-semibold">
-                  Date: {selectedDate}
+                <span className="px-2.5 py-1 rounded text-xs font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 tabular-nums">
+                  {selectedDate}
                 </span>
                 <span
-                  className={`badge text-xs font-bold ${
+                  className={`px-2.5 py-1 rounded text-xs font-semibold border ${
                     summary.totalShort === 0
-                      ? "badge-approved text-emerald-800 bg-emerald-100"
-                      : "badge-pending text-red-800 bg-red-100"
+                      ? "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800"
+                      : "text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800"
                   }`}
                 >
-                  {summary.totalShort === 0 ? "✓ Sheet Balanced" : `⚠ ${summary.totalShort} Cylinder Short`}
+                  {summary.totalShort === 0 ? "✓ Sheet Balanced" : `${summary.totalShort} Cylinder Short`}
                 </span>
               </div>
             </div>
 
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
               {productRows.length === 0 ? (
-                <div className="py-12 px-4 text-center text-slate-400 text-xs">
-                  <Package className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                  <p className="font-semibold text-slate-600">No cylinders allocated for this date</p>
+                <div className="py-12 px-4 text-center text-slate-500 dark:text-slate-400 text-xs">
+                  <Package className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">No cylinders allocated for this date</p>
                 </div>
               ) : productRows.map((row) => (
-                <div key={`mob-ds-${row.productId}`} className={`p-3.5 space-y-2 text-xs ${row.shortQty > 0 ? "bg-red-50/30" : ""}`}>
+                <div key={`mob-ds-${row.productId}`} className={`p-3.5 space-y-2 text-xs ${row.shortQty > 0 ? "bg-rose-50/40 dark:bg-rose-950/20" : ""}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-bold text-slate-900 dark:text-zinc-100">{row.productName}</p>
-                      <p className="text-[10px] text-slate-400">Allocated: <strong className="text-blue-700">{row.allocatedQty}</strong></p>
+                      <p className="font-semibold text-slate-900 dark:text-white">{row.productName}</p>
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                        Allocated: <strong className="text-blue-600 dark:text-blue-400">{row.allocatedQty}</strong>
+                      </p>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${row.shortQty > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold border tabular-nums ${
+                        row.shortQty > 0
+                          ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                          : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                      }`}
+                    >
                       {row.shortQty > 0 ? `Short: ${row.shortQty}` : "Balanced"}
                     </span>
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5 text-center">
-                    <div><p className="text-[10px] text-slate-400">Del</p><p className="font-semibold">{row.deliveredQty}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Empty</p><p className="font-semibold">{row.emptyReturnQty}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Full Ret</p><p className="font-semibold">{row.fullReturnQty}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Accounted</p><p className="font-bold text-indigo-700">{row.totalAccountedQty}</p></div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center font-mono tabular-nums">
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Del</p><p className="font-semibold text-slate-900 dark:text-white">{row.deliveredQty}</p></div>
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Empty</p><p className="font-semibold text-slate-900 dark:text-white">{row.emptyReturnQty}</p></div>
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Full Ret</p><p className="font-semibold text-slate-900 dark:text-white">{row.fullReturnQty}</p></div>
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Accounted</p><p className="font-semibold text-violet-600 dark:text-violet-400">{row.totalAccountedQty}</p></div>
                   </div>
                 </div>
               ))}
@@ -593,28 +553,28 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Cylinder Product</th>
-                    <th className="py-3 px-4 text-center bg-blue-50/40 text-blue-900 border-x border-slate-200/60">
+                  <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 px-4">Cylinder Product</th>
+                    <th className="py-2.5 px-4 text-center bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-x border-slate-200 dark:border-slate-800">
                       Allocated (Loaded)
                     </th>
-                    <th className="py-3 px-4 text-center">1. Delivered</th>
-                    <th className="py-3 px-4 text-center">2. Empty Return</th>
-                    <th className="py-3 px-4 text-center">3. Full Return</th>
-                    <th className="py-3 px-4 text-center bg-indigo-50/40 text-indigo-900 border-x border-slate-200/60">
+                    <th className="py-2.5 px-4 text-center">1. Delivered</th>
+                    <th className="py-2.5 px-4 text-center">2. Empty Return</th>
+                    <th className="py-2.5 px-4 text-center">3. Full Return</th>
+                    <th className="py-2.5 px-4 text-center bg-violet-50/50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 border-x border-slate-200 dark:border-slate-800">
                       4. Total (Accounted)
                     </th>
-                    <th className="py-3 px-4 text-center">5. Short (Difference)</th>
-                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-2.5 px-4 text-center">5. Short (Difference)</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                   {productRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
-                        <Package className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                        <p className="font-semibold text-slate-600">No cylinders allocated for this date</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                      <td colSpan={8} className="py-12 text-center text-slate-500 dark:text-slate-400">
+                        <Package className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                        <p className="font-semibold text-slate-700 dark:text-slate-200">No cylinders allocated for this date</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Assign cylinders to delivery vehicles in Godown &amp; Fleet to calculate daily sheets.
                         </p>
                       </td>
@@ -623,69 +583,71 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                     productRows.map((row) => (
                       <tr
                         key={row.productId}
-                        className={`hover:bg-slate-50/60 transition-colors ${
-                          row.shortQty > 0 ? "bg-red-50/30" : ""
+                        className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                          row.shortQty > 0 ? "bg-rose-50/30 dark:bg-rose-950/20" : ""
                         }`}
                       >
-                        <td className="py-3.5 px-4">
-                          <p className="font-bold text-slate-900">{row.productName}</p>
-                          <p className="text-[10px] text-slate-400">
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-slate-900 dark:text-white">{row.productName}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             {row.isCylinder ? "LPG Cylinder" : "General Product"}
                           </p>
                         </td>
 
                         {/* Allocated */}
-                        <td className="py-3.5 px-4 text-center font-extrabold text-blue-700 bg-blue-50/30 border-x border-slate-100 text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-950/20 border-x border-slate-200 dark:border-slate-800 text-[13px] tabular-nums">
                           {row.allocatedQty}
                         </td>
 
                         {/* Col 1: Delivered */}
-                        <td className="py-3.5 px-4 text-center font-bold text-emerald-700 text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400 text-[13px] tabular-nums">
                           {row.deliveredQty}
                         </td>
 
                         {/* Col 2: Empty Return */}
-                        <td className="py-3.5 px-4 text-center font-bold text-indigo-700 text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-violet-600 dark:text-violet-400 text-[13px] tabular-nums">
                           {row.emptyReturnQty}
                         </td>
 
                         {/* Col 3: Full Return */}
-                        <td className="py-3.5 px-4 text-center font-bold text-amber-700 text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-amber-600 dark:text-amber-400 text-[13px] tabular-nums">
                           {row.fullReturnQty}
                         </td>
 
                         {/* Col 4: Total Accounted */}
-                        <td className="py-3.5 px-4 text-center font-extrabold text-indigo-900 bg-indigo-50/30 border-x border-slate-100 text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-bold text-violet-700 dark:text-violet-300 bg-violet-50/30 dark:bg-violet-950/20 border-x border-slate-200 dark:border-slate-800 text-[13px] tabular-nums">
                           {row.totalAccountedQty}
                         </td>
 
                         {/* Col 5: Short */}
-                        <td className="py-3.5 px-4 text-center font-extrabold text-[13px]">
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-xs tabular-nums">
                           {row.shortQty > 0 ? (
-                            <span className="inline-flex items-center gap-1 text-red-600 bg-red-100 px-2.5 py-0.5 rounded-full font-bold">
+                            <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded font-semibold">
                               -{row.shortQty} Short
                             </span>
                           ) : row.shortQty < 0 ? (
-                            <span className="inline-flex items-center gap-1 text-purple-600 bg-purple-100 px-2.5 py-0.5 rounded-full font-bold">
+                            <span className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 px-2 py-0.5 rounded font-semibold">
                               +{Math.abs(row.shortQty)} Excess
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 bg-emerald-100 px-2.5 py-0.5 rounded-full font-bold">
+                            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded font-semibold">
                               0 Balanced
                             </span>
                           )}
                         </td>
 
                         {/* Status */}
-                        <td className="py-3.5 px-4 text-center">
+                        <td className="py-3 px-4 text-center">
                           {row.status === "BALANCED" ? (
-                            <span className="badge badge-approved text-[10px] font-bold">Matched</span>
+                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                              Matched
+                            </span>
                           ) : row.status === "SHORT" ? (
-                            <span className="badge badge-pending text-[10px] font-bold text-red-700 bg-red-100 border-red-200">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800">
                               Missing Addition
                             </span>
                           ) : (
-                            <span className="badge badge-neutral text-[10px] font-bold text-purple-700 bg-purple-100">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800">
                               Surplus Return
                             </span>
                           )}
@@ -698,34 +660,34 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                 {/* Table Footer Totals */}
                 {productRows.length > 0 && (
                   <tfoot>
-                    <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-300 text-xs text-slate-800">
-                      <td className="py-3.5 px-4 uppercase tracking-wider">Total Sum</td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-blue-700 border-x border-slate-200 text-sm">
+                    <tr className="bg-slate-50 dark:bg-slate-900/80 font-semibold border-t border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white">
+                      <td className="py-3 px-4">Total Sum</td>
+                      <td className="py-3 px-4 text-center font-mono font-bold text-blue-600 dark:text-blue-400 border-x border-slate-200 dark:border-slate-800 text-sm tabular-nums">
                         {summary.totalAllocated}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-emerald-700 text-sm">
+                      <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm tabular-nums">
                         {summary.totalDelivered}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-indigo-700 text-sm">
+                      <td className="py-3 px-4 text-center font-mono font-bold text-violet-600 dark:text-violet-400 text-sm tabular-nums">
                         {summary.totalEmptyReturned}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-amber-700 text-sm">
+                      <td className="py-3 px-4 text-center font-mono font-bold text-amber-600 dark:text-amber-400 text-sm tabular-nums">
                         {summary.totalFullReturned}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-indigo-900 border-x border-slate-200 text-sm">
+                      <td className="py-3 px-4 text-center font-mono font-bold text-violet-700 dark:text-violet-300 border-x border-slate-200 dark:border-slate-800 text-sm tabular-nums">
                         {summary.totalAccounted}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-extrabold text-sm">
+                      <td className="py-3 px-4 text-center font-mono font-bold text-sm tabular-nums">
                         {summary.totalShort > 0 ? (
-                          <span className="text-red-700 font-extrabold">-{summary.totalShort} Short</span>
+                          <span className="text-rose-600 dark:text-rose-400">-{summary.totalShort} Short</span>
                         ) : summary.totalShort < 0 ? (
-                          <span className="text-purple-700 font-extrabold">+{Math.abs(summary.totalShort)} Excess</span>
+                          <span className="text-violet-600 dark:text-violet-400">+{Math.abs(summary.totalShort)} Excess</span>
                         ) : (
-                          <span className="text-emerald-700 font-extrabold">0 Balanced</span>
+                          <span className="text-emerald-600 dark:text-emerald-400">0 Balanced</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="text-[11px] text-slate-500 font-bold">100% Calculated</span>
+                      <td className="py-3 px-4 text-center">
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 font-medium">100% Calculated</span>
                       </td>
                     </tr>
                   </tfoot>
@@ -738,9 +700,9 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
 
       {/* ── TAB 2: DELIVERY BOY & VEHICLE RECONCILIATION (SHEET 2) ─────────────── */}
       {effectiveTab === "deliveryBoys" && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Controls Bar: Search & Filter */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800">
             {/* Search */}
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -749,12 +711,13 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                 value={driverSearch}
                 onChange={(e) => setDriverSearch(e.target.value)}
                 placeholder="Search delivery boy name, vehicle number..."
-                className="input w-full pl-9 pr-4 py-2 text-xs rounded-lg border-slate-200 focus:border-emerald-500"
+                className="w-full pl-9 pr-4 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
               {driverSearch && (
                 <button
+                  type="button"
                   onClick={() => setDriverSearch("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                 >
                   ✕
                 </button>
@@ -762,49 +725,47 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
             </div>
 
             {/* Filter Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold text-slate-400 mr-1 flex items-center gap-1">
-                <Filter className="w-3 h-3" /> Filter:
-              </span>
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex-wrap">
               <button
+                type="button"
                 onClick={() => setDriverFilter("ALL")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                   driverFilter === "ALL"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 All ({deliveryBoyReconciliations.length})
               </button>
               <button
+                type="button"
                 onClick={() => setDriverFilter("SHORTAGE")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1 cursor-pointer ${
                   driverFilter === "SHORTAGE"
-                    ? "bg-red-600 text-white"
-                    : "bg-red-50 text-red-700 hover:bg-red-100"
+                    ? "bg-rose-600 text-white"
+                    : "text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                 }`}
               >
                 <span>Shortage / Pending</span>
-                {summary.totalBoyShortage > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" />
-                )}
               </button>
               <button
+                type="button"
                 onClick={() => setDriverFilter("PENDING_CUSTOMERS")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                   driverFilter === "PENDING_CUSTOMERS"
                     ? "bg-amber-600 text-white"
-                    : "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                    : "text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40"
                 }`}
               >
                 Pending Customers ({summary.totalCustomerPending || 0})
               </button>
               <button
+                type="button"
                 onClick={() => setDriverFilter("BALANCED")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                   driverFilter === "BALANCED"
                     ? "bg-emerald-600 text-white"
-                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : "text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
                 }`}
               >
                 Balanced
@@ -813,22 +774,24 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
           </div>
 
           {/* Real-time sync banner */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-blue-50/70 border border-blue-200/60 text-xs text-blue-900">
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/80 text-xs text-blue-900 dark:text-blue-200">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="font-medium">
                 Live Synchronization: Connected directly to Godown Vehicle Departure/Return &amp; Delivery Boy Mobile Submissions.
               </span>
             </div>
-            <span className="text-[11px] font-mono text-blue-700">Auto-updating</span>
+            <span className="text-[11px] font-mono text-blue-700 dark:text-blue-300">Auto-updating</span>
           </div>
 
           {/* List of Delivery Boy Reconciliation Cards */}
           {filteredDeliveryBoys.length === 0 ? (
-            <div className="p-12 text-center rounded-xl border border-dashed border-slate-200 bg-white">
-              <Truck className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-              <h4 className="font-bold text-slate-700 text-sm">No delivery boy records found</h4>
-              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+            <div className="p-12 text-center rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A]">
+              <Truck className="w-9 h-9 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <h4 className="font-semibold text-slate-900 dark:text-white text-sm">
+                No delivery boy records found
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
                 No delivery boy activity matches the selected filter for {selectedDate}. Assign vehicles in Godown or record deliveries in the Delivery Boy portal.
               </p>
             </div>
@@ -846,59 +809,63 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                 return (
                   <div
                     key={boy.deliveryBoyId}
-                    className={`rounded-2xl border transition-all duration-200 bg-white shadow-2xs overflow-hidden ${
-                      isShort ? "border-red-300 ring-1 ring-red-200" : "border-slate-200/80"
+                    className={`rounded-lg border transition-colors bg-white dark:bg-[#0F172A] overflow-hidden ${
+                      isShort
+                        ? "border-rose-300 dark:border-rose-800"
+                        : "border-slate-200 dark:border-slate-800"
                     }`}
                   >
                     {/* Card Header Bar */}
-                    <div className="p-4 sm:p-5 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                    <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                       {/* Driver & Vehicle Identity */}
-                      <div className="flex items-start gap-3.5">
+                      <div className="flex items-start gap-3">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
-                            isShort ? "bg-red-100 text-red-600" : "bg-emerald-100 text-emerald-700"
+                          className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 border ${
+                            isShort
+                              ? "bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800"
+                              : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800"
                           }`}
                         >
-                          <User className="w-6 h-6" />
+                          <User className="w-5 h-5" />
                         </div>
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
+                            <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
                               {boy.deliveryBoyName}
                             </h4>
-                            <span className="font-mono font-bold text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                            <span className="font-mono font-semibold text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                               {boy.vehicleNo}
                             </span>
-                            <span className="text-xs text-slate-500 font-medium">
-                              ({boy.vehicleName} • {boy.vehicleType})
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              ({boy.vehicleName} · {boy.vehicleType})
                             </span>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
                                 boy.tripStatus === "RETURNED"
-                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                  ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                                   : boy.tripStatus === "PARTIAL_RETURN"
-                                  ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                  ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
                                   : boy.tripStatus === "LOADED" || boy.tripStatus === "OUT_FOR_DELIVERY"
-                                  ? "bg-blue-100 text-blue-800 border border-blue-200"
-                                  : "bg-slate-100 text-slate-700 border border-slate-200"
+                                  ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                               }`}
                             >
                               {boy.tripStatus}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-3 mt-1 text-xs text-slate-500 flex-wrap">
+                          <div className="flex items-center gap-3 mt-1 text-xs text-slate-500 dark:text-slate-400 flex-wrap font-mono tabular-nums">
                             {boy.deliveryBoyPhone && (
                               <a
                                 href={`tel:${boy.deliveryBoyPhone}`}
-                                className="flex items-center gap-1 text-blue-600 hover:underline font-medium"
+                                className="flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-medium"
                               >
                                 <Phone className="w-3 h-3" />
                                 <span>{boy.deliveryBoyPhone}</span>
                               </a>
                             )}
                             {boy.departureTime && (
-                              <span className="flex items-center gap-1 text-slate-600">
+                              <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
                                 <Clock className="w-3 h-3 text-slate-400" />
                                 <span>
                                   Out: {new Date(boy.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -906,7 +873,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                               </span>
                             )}
                             {boy.returnTime && (
-                              <span className="flex items-center gap-1 text-slate-600">
+                              <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
                                 <RotateCcw className="w-3 h-3 text-slate-400" />
                                 <span>
                                   In: {new Date(boy.returnTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -918,81 +885,86 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                       </div>
 
                       {/* Header Quick Status Badges & Toggle */}
-                      <div className="flex items-center gap-3 self-stretch lg:self-auto justify-between lg:justify-end border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100 flex-wrap">
+                      <div className="flex items-center gap-2.5 self-stretch lg:self-auto justify-between lg:justify-end border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-200 dark:border-slate-800 flex-wrap">
                         {/* Shortage Flag */}
                         {isShort ? (
-                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-100/90 text-red-800 border border-red-200">
-                            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800">
+                            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                             <div className="text-left">
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">
+                              <p className="text-[10px] font-semibold text-rose-700 dark:text-rose-300">
                                 Short / Pending Cylinder
                               </p>
-                              <p className="text-xs font-extrabold">
+                              <p className="text-xs font-mono font-bold tabular-nums">
                                 {boy.totalShort} Cylinder{boy.totalShort !== 1 ? "s" : ""} Added to Boy Pending
                               </p>
                             </div>
                           </div>
                         ) : isExcess ? (
-                          <div className="px-3 py-1.5 rounded-xl bg-purple-100 text-purple-800 border border-purple-200 text-left">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Surplus Return</p>
-                            <p className="text-xs font-extrabold">+{Math.abs(boy.totalShort)} Cylinders Excess</p>
+                          <div className="px-3 py-1.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-200 border border-violet-200 dark:border-violet-800 text-left">
+                            <p className="text-[10px] font-semibold text-violet-700 dark:text-violet-300">Surplus Return</p>
+                            <p className="text-xs font-mono font-bold tabular-nums">+{Math.abs(boy.totalShort)} Cylinders Excess</p>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100/90 text-emerald-800 border border-emerald-200">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <div className="text-left">
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Reconciliation</p>
-                              <p className="text-xs font-extrabold">100% Balanced (0 Short)</p>
+                              <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Reconciliation</p>
+                              <p className="text-xs font-mono font-bold tabular-nums">100% Balanced (0 Short)</p>
                             </div>
                           </div>
                         )}
 
                         {/* Customer Pending Badge */}
                         {boy.totalCustomerPending > 0 && (
-                          <div className="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-left">
-                            <p className="text-[9px] font-bold uppercase tracking-wider text-amber-600">Pending Customers</p>
-                            <p className="text-xs font-extrabold">{boy.totalCustomerPending} Empties Due</p>
+                          <div className="px-2.5 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-left">
+                            <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">Pending Customers</p>
+                            <p className="text-xs font-mono font-bold tabular-nums">{boy.totalCustomerPending} Empties Due</p>
                           </div>
                         )}
 
                         {/* Expand Button */}
                         <button
+                          type="button"
                           onClick={() => setExpandedDriverId(isExpanded ? null : boy.deliveryBoyId)}
-                          className="btn btn-secondary text-xs font-bold py-1.5 px-3 flex items-center gap-1 shadow-2xs"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                         >
                           <span>{isExpanded ? "Collapse Details" : "View Breakdown"}</span>
-                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
 
                     {/* Quick Metric Ribbon */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-slate-100 bg-slate-50/40 text-center text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y sm:divide-y-0 divide-slate-200 dark:divide-slate-800 bg-slate-50/40 dark:bg-slate-900/40 text-center text-xs">
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">1. Assigned (Loaded)</p>
-                        <p className="text-base font-extrabold text-blue-700">{boy.totalLoaded}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">1. Assigned (Loaded)</p>
+                        <p className="text-base font-mono font-bold text-blue-600 dark:text-blue-400 tabular-nums mt-0.5">{boy.totalLoaded}</p>
                       </div>
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">2. Delivered</p>
-                        <p className="text-base font-extrabold text-emerald-700">{boy.totalDelivered}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">2. Delivered</p>
+                        <p className="text-base font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">{boy.totalDelivered}</p>
                       </div>
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">3. Full Return</p>
-                        <p className="text-base font-extrabold text-amber-700">{boy.totalFullReturned}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">3. Full Return</p>
+                        <p className="text-base font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">{boy.totalFullReturned}</p>
                       </div>
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">4. Empty Return</p>
-                        <p className="text-base font-extrabold text-indigo-700">{boy.totalEmptyReturned}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">4. Empty Return</p>
+                        <p className="text-base font-mono font-bold text-violet-600 dark:text-violet-400 tabular-nums mt-0.5">{boy.totalEmptyReturned}</p>
                       </div>
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">5. Pending Customer</p>
-                        <p className="text-base font-extrabold text-orange-700">{boy.totalCustomerPending}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">5. Pending Customer</p>
+                        <p className="text-base font-mono font-bold text-orange-600 dark:text-orange-400 tabular-nums mt-0.5">{boy.totalCustomerPending}</p>
                       </div>
                       <div className="p-3">
-                        <p className="text-[10px] font-bold uppercase text-slate-400">6. Delivery Boy Short</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">6. Delivery Boy Short</p>
                         <p
-                          className={`text-base font-extrabold ${
-                            isShort ? "text-red-600" : isBalanced ? "text-emerald-600" : "text-purple-600"
+                          className={`text-base font-mono font-bold tabular-nums mt-0.5 ${
+                            isShort
+                              ? "text-rose-600 dark:text-rose-400"
+                              : isBalanced
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-violet-600 dark:text-violet-400"
                           }`}
                         >
                           {isShort ? `-${boy.totalShort}` : isBalanced ? "0" : `+${Math.abs(boy.totalShort)}`}
@@ -1001,113 +973,122 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                     </div>
 
                     {/* Cash & Credit Collection Ribbon */}
-                    <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between text-xs text-slate-600 flex-wrap gap-2">
-                      <div className="flex items-center gap-4">
-                        <span className="flex items-center gap-1 font-semibold">
-                          <IndianRupee className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Cash Collected:</span>
-                          <strong className="text-emerald-700">₹{boy.totalCashCollected.toLocaleString()}</strong>
+                    <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 flex-wrap gap-2">
+                      <div className="flex items-center gap-4 font-mono tabular-nums">
+                        <span className="flex items-center gap-1 font-medium">
+                          <IndianRupee className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span className="font-sans">Cash Collected:</span>
+                          <strong className="text-emerald-600 dark:text-emerald-400">₹{boy.totalCashCollected.toLocaleString()}</strong>
                         </span>
                         {boy.totalCreditAmount > 0 && (
-                          <span className="flex items-center gap-1 font-semibold">
-                            <CreditCard className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Credit (Udhari):</span>
-                            <strong className="text-amber-700">₹{boy.totalCreditAmount.toLocaleString()}</strong>
+                          <span className="flex items-center gap-1 font-medium">
+                            <CreditCard className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span className="font-sans">Credit (Udhari):</span>
+                            <strong className="text-amber-600 dark:text-amber-400">₹{boy.totalCreditAmount.toLocaleString()}</strong>
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-400">
-                        {boy.customerDeliveries.length} Customer deliveries recorded today
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                        {boy.customerDeliveries.length} customer deliveries recorded today
                       </span>
                     </div>
 
                     {/* Expandable Breakdown Sections */}
                     {isExpanded && (
-                      <div className="p-4 sm:p-5 space-y-6 border-t border-slate-200 bg-slate-50/30">
+                      <div className="p-4 space-y-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/30">
                         {/* ── Section A: Assigned Products & Quantities Matrix ── */}
                         <div className="space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                              <Package className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Product-wise Allocation &amp; Return Calculator for {boy.deliveryBoyName}</span>
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h5 className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                              <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                              <span>Product-wise Allocation &amp; Return Calculator — {boy.deliveryBoyName}</span>
                             </h5>
-                            <span className="text-[11px] text-slate-500 font-medium">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
                               Matched = (Full Return + Empty Return + Customer Pending)
                             </span>
                           </div>
 
-                          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-x-auto">
                             <table className="w-full text-left border-collapse text-xs">
                               <thead>
-                                <tr className="bg-slate-100/70 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                                   <th className="py-2.5 px-3.5">Product Type</th>
-                                  <th className="py-2.5 px-3 text-center bg-blue-50/50 text-blue-900 border-x border-slate-200/60">
+                                  <th className="py-2.5 px-3 text-center bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border-x border-slate-200 dark:border-slate-800">
                                     Assigned (Loaded)
                                   </th>
                                   <th className="py-2.5 px-3 text-center">Delivered</th>
                                   <th className="py-2.5 px-3 text-center">Full Return (Unsold)</th>
                                   <th className="py-2.5 px-3 text-center">Empty Return</th>
-                                  <th className="py-2.5 px-3 text-center bg-amber-50/50 text-amber-900 border-x border-slate-200/60">
+                                  <th className="py-2.5 px-3 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-x border-slate-200 dark:border-slate-800">
                                     Customer Pending
                                   </th>
-                                  <th className="py-2.5 px-3 text-center bg-indigo-50/50 text-indigo-900 border-r border-slate-200/60">
+                                  <th className="py-2.5 px-3 text-center bg-violet-50/50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 border-r border-slate-200 dark:border-slate-800">
                                     Total Accounted
                                   </th>
                                   <th className="py-2.5 px-3 text-center">Shortage (Boy Pending)</th>
                                   <th className="py-2.5 px-3 text-center">Status</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-100">
+                              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                                 {boy.products.length === 0 ? (
                                   <tr>
-                                    <td colSpan={9} className="py-6 text-center text-slate-400">
+                                    <td colSpan={9} className="py-6 text-center text-slate-500 dark:text-slate-400">
                                       No products assigned or recorded for this driver today.
                                     </td>
                                   </tr>
                                 ) : (
                                   boy.products.map((p) => (
-                                    <tr key={p.productId} className={`hover:bg-slate-50/50 ${p.shortQty > 0 ? "bg-red-50/30" : ""}`}>
-                                      <td className="py-2.5 px-3.5 font-bold text-slate-900">{p.productName}</td>
-                                      <td className="py-2.5 px-3 text-center font-extrabold text-blue-700 bg-blue-50/30 border-x border-slate-100">
+                                    <tr
+                                      key={p.productId}
+                                      className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/40 ${
+                                        p.shortQty > 0 ? "bg-rose-50/30 dark:bg-rose-950/20" : ""
+                                      }`}
+                                    >
+                                      <td className="py-2.5 px-3.5 font-semibold text-slate-900 dark:text-white">
+                                        {p.productName}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50/30 dark:bg-blue-950/20 border-x border-slate-200 dark:border-slate-800 tabular-nums">
                                         {p.loadedQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-emerald-700">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                                         {p.deliveredQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-amber-700">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
                                         {p.fullReturnQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-indigo-700">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
                                         {p.emptyReturnQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-orange-700 bg-amber-50/30 border-x border-slate-100">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-orange-600 dark:text-orange-400 bg-amber-50/30 dark:bg-amber-950/20 border-x border-slate-200 dark:border-slate-800 tabular-nums">
                                         {p.customerPendingQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-extrabold text-indigo-900 bg-indigo-50/30 border-r border-slate-100">
+                                      <td className="py-2.5 px-3 text-center font-mono font-bold text-violet-700 dark:text-violet-300 bg-violet-50/30 dark:bg-violet-950/20 border-r border-slate-200 dark:border-slate-800 tabular-nums">
                                         {p.totalAccountedQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-extrabold">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold tabular-nums">
                                         {p.shortQty > 0 ? (
-                                          <span className="inline-flex items-center gap-1 text-red-600 bg-red-100 px-2 py-0.5 rounded-full font-bold text-[11px]">
+                                          <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded text-[11px]">
                                             -{p.shortQty} Short (Added)
                                           </span>
                                         ) : p.shortQty < 0 ? (
-                                          <span className="inline-flex items-center gap-1 text-purple-600 bg-purple-100 px-2 py-0.5 rounded-full font-bold text-[11px]">
+                                          <span className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 px-2 py-0.5 rounded text-[11px]">
                                             +{Math.abs(p.shortQty)} Excess
                                           </span>
                                         ) : (
-                                          <span className="text-emerald-600 font-bold">✓ Matched</span>
+                                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">✓ Matched</span>
                                         )}
                                       </td>
                                       <td className="py-2.5 px-3 text-center">
                                         {p.status === "BALANCED" ? (
-                                          <span className="badge badge-approved text-[10px] font-bold">Balanced</span>
+                                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                            Balanced
+                                          </span>
                                         ) : p.status === "SHORT" ? (
-                                          <span className="badge badge-pending text-[10px] font-bold text-red-700 bg-red-100">
+                                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800">
                                             Pending with Boy
                                           </span>
                                         ) : (
-                                          <span className="badge badge-neutral text-[10px] font-bold text-purple-700 bg-purple-100">
+                                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800">
                                             Surplus
                                           </span>
                                         )}
@@ -1124,37 +1105,39 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                         <div className="space-y-3">
                           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                             <div>
-                              <h5 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                                <Users className="w-3.5 h-3.5 text-amber-600" />
-                                <span>Customer Deliveries &amp; Pending Cylinders for {boy.deliveryBoyName}</span>
+                              <h5 className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                <span>Customer Deliveries &amp; Pending Cylinders — {boy.deliveryBoyName}</span>
                               </h5>
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 Real-time customer records where empty cylinder was not collected during delivery
                               </p>
                             </div>
 
                             {/* Toggle: Pending vs All Deliveries */}
-                            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/80 border border-slate-300/60 text-xs">
+                            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
                               <button
+                                type="button"
                                 onClick={() =>
                                   setViewCustomerMode((prev) => ({ ...prev, [boy.deliveryBoyId]: "PENDING" }))
                                 }
-                                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                                className={`px-2.5 py-1 rounded font-medium transition-colors cursor-pointer ${
                                   customerMode === "PENDING"
-                                    ? "bg-white text-amber-800 shadow-2xs"
-                                    : "text-slate-600 hover:text-slate-900"
+                                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                               >
                                 Pending Empties ({boy.pendingCustomers.length})
                               </button>
                               <button
+                                type="button"
                                 onClick={() =>
                                   setViewCustomerMode((prev) => ({ ...prev, [boy.deliveryBoyId]: "ALL" }))
                                 }
-                                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                                className={`px-2.5 py-1 rounded font-medium transition-colors cursor-pointer ${
                                   customerMode === "ALL"
-                                    ? "bg-white text-blue-700 shadow-2xs"
-                                    : "text-slate-600 hover:text-slate-900"
+                                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                                 }`}
                               >
                                 All Deliveries ({boy.customerDeliveries.length})
@@ -1164,55 +1147,59 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
 
                           {/* Customer Deliveries Table */}
                           {shownCustomers.length === 0 ? (
-                            <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 bg-white">
+                            <div className="p-6 text-center rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A]">
                               {customerMode === "PENDING" ? (
                                 <div className="space-y-1">
                                   <CheckCircle2 className="w-6 h-6 mx-auto text-emerald-500" />
-                                  <p className="text-xs font-bold text-slate-700">No pending cylinders with customers!</p>
-                                  <p className="text-[11px] text-slate-400">
+                                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                                    No pending cylinders with customers
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                     Every customer delivered by {boy.deliveryBoyName} today returned their empty cylinder.
                                   </p>
                                 </div>
                               ) : (
-                                <p className="text-xs text-slate-400">No customer deliveries recorded for this driver yet.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  No customer deliveries recorded for this driver yet.
+                                </p>
                               )}
                             </div>
                           ) : (
-                            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-x-auto">
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                  <tr className="bg-slate-100/70 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                                     <th className="py-2.5 px-3">Customer Name</th>
                                     <th className="py-2.5 px-3">Contact &amp; Address</th>
                                     <th className="py-2.5 px-3">Product</th>
                                     <th className="py-2.5 px-3 text-center">Delivered Full</th>
                                     <th className="py-2.5 px-3 text-center">Empty Given</th>
-                                    <th className="py-2.5 px-3 text-center bg-amber-50 text-amber-900 font-extrabold border-x border-slate-200/60">
+                                    <th className="py-2.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-semibold border-x border-slate-200 dark:border-slate-800">
                                       Pending Empty
                                     </th>
                                     <th className="py-2.5 px-3">Payment</th>
                                     <th className="py-2.5 px-3">Time &amp; Notes</th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                                   {shownCustomers.map((c) => (
                                     <tr
                                       key={c.id}
-                                      className={`hover:bg-slate-50/60 ${
-                                        c.pendingEmptyQty > 0 ? "bg-amber-50/20" : ""
+                                      className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
+                                        c.pendingEmptyQty > 0 ? "bg-amber-50/20 dark:bg-amber-950/10" : ""
                                       }`}
                                     >
-                                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                                      <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
                                         <p>{c.customerName}</p>
                                         {c.customerCode && (
-                                          <p className="text-[10px] font-mono text-slate-400">{c.customerCode}</p>
+                                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{c.customerCode}</p>
                                         )}
                                       </td>
-                                      <td className="py-2.5 px-3 text-slate-600">
+                                      <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
                                         {c.phone && c.phone !== "-" ? (
                                           <a
                                             href={`tel:${c.phone}`}
-                                            className="text-blue-600 hover:underline flex items-center gap-1 font-medium"
+                                            className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-mono font-medium"
                                           >
                                             <Phone className="w-3 h-3" />
                                             <span>{c.phone}</span>
@@ -1221,42 +1208,42 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                                           <span className="text-slate-400">—</span>
                                         )}
                                         {c.address && (
-                                          <p className="text-[10px] text-slate-400 truncate max-w-[150px]">
+                                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
                                             {c.address}
                                           </p>
                                         )}
                                       </td>
-                                      <td className="py-2.5 px-3 font-medium text-slate-700">{c.productName}</td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-emerald-700">
+                                      <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">{c.productName}</td>
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                                         {c.deliveredQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center font-bold text-indigo-700">
+                                      <td className="py-2.5 px-3 text-center font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
                                         {c.returnedQty}
                                       </td>
-                                      <td className="py-2.5 px-3 text-center bg-amber-50/30 border-x border-slate-100">
+                                      <td className="py-2.5 px-3 text-center bg-amber-50/30 dark:bg-amber-950/20 border-x border-slate-200 dark:border-slate-800">
                                         {c.pendingEmptyQty > 0 ? (
-                                          <span className="inline-flex items-center gap-1 text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full font-extrabold text-[11px]">
-                                            <AlertCircle className="w-3 h-3 text-amber-600" />
+                                          <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded font-mono font-semibold text-[11px] tabular-nums">
+                                            <AlertCircle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                                             <span>{c.pendingEmptyQty} Empty Due</span>
                                           </span>
                                         ) : (
-                                          <span className="text-emerald-600 font-bold text-[11px]">✓ Received</span>
+                                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]">✓ Received</span>
                                         )}
                                       </td>
-                                      <td className="py-2.5 px-3">
-                                        <span className="font-semibold text-slate-800">
+                                      <td className="py-2.5 px-3 font-mono tabular-nums">
+                                        <span className="font-sans font-semibold text-slate-900 dark:text-white">
                                           {c.paymentMode} {c.cashCollected > 0 && `₹${c.cashCollected}`}
                                         </span>
                                         {c.creditAmount > 0 && (
-                                          <p className="text-[10px] font-bold text-amber-600">
+                                          <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                                             Credit: ₹{c.creditAmount}
                                           </p>
                                         )}
                                       </td>
-                                      <td className="py-2.5 px-3 text-slate-500">
-                                        <p className="text-[10px] font-mono">{c.time}</p>
+                                      <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
+                                        <p className="text-[11px] font-mono tabular-nums">{c.time}</p>
                                         {c.notes && (
-                                          <p className="text-[10px] text-slate-600 italic truncate max-w-[140px]">
+                                          <p className="text-[11px] text-slate-600 dark:text-slate-300 italic truncate max-w-[140px]">
                                             {c.notes}
                                           </p>
                                         )}
@@ -1281,15 +1268,15 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       {/* ── TAB 3: CUSTOMER PENDING EMPTIES MASTER REGISTER ──────────────────── */}
       {effectiveTab === "customerPending" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-amber-600" />
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Users className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span>Master Customer Pending Cylinders Register</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Complete agency list of customers who received gas cylinders today but have not yet returned their empty cylinder
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Agency list of customers who received gas cylinders today without returning empties
                 </p>
               </div>
 
@@ -1301,87 +1288,89 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
                   placeholder="Search customer name, code, phone..."
-                  className="input w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border-slate-200"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
 
             {/* Total Empties Banner */}
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
+            <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>
-                  <strong>{allPendingCustomers.length} Customers</strong> currently owe empty cylinders from today's deliveries ({selectedDate}).
+                  <strong>{allPendingCustomers.length} Customers</strong> currently owe empty cylinders from today&apos;s deliveries ({selectedDate}).
                 </span>
               </div>
-              <span className="font-extrabold text-amber-800 text-sm">
+              <span className="font-mono font-bold text-amber-800 dark:text-amber-300 text-sm tabular-nums">
                 Total Due: {summary.totalCustomerPending || 0} Cylinders
               </span>
             </div>
 
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
               {filteredCustomers.length === 0 ? (
-                <div className="py-10 px-4 text-center text-slate-400 text-xs">
-                  <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-400" />
-                  <p className="font-semibold text-slate-600">No pending empty cylinders found</p>
+                <div className="py-10 px-4 text-center text-slate-500 dark:text-slate-400 text-xs">
+                  <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-500" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200">No pending empty cylinders found</p>
                 </div>
               ) : filteredCustomers.map((c) => (
-                <div key={`mob-dsc-${c.id}`} className="p-3.5 space-y-2 text-xs bg-amber-50/10">
+                <div key={`mob-dsc-${c.id}`} className="p-3.5 space-y-2 text-xs bg-amber-50/10 dark:bg-amber-950/10">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-slate-900 dark:text-zinc-100 truncate">{c.customerName}</p>
-                      <p className="text-[11px] text-slate-400">{c.phone !== "-" ? c.phone : ""}{c.customerCode ? ` · ${c.customerCode}` : ""}</p>
+                      <p className="font-semibold text-slate-900 dark:text-white truncate">{c.customerName}</p>
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {c.phone !== "-" ? c.phone : ""}{c.customerCode ? ` · ${c.customerCode}` : ""}
+                      </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 shrink-0">
+                    <span className="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0 tabular-nums">
                       Pending: {c.pendingEmptyQty}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-slate-400">Product</p><p className="truncate">{c.productName}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Delivered</p><p className="font-semibold">{c.deliveredQty}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Returned</p><p className="font-semibold">{c.returnedQty}</p></div>
+                  <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Product</p><p className="font-sans text-slate-800 dark:text-slate-200 truncate">{c.productName}</p></div>
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Delivered</p><p className="font-semibold text-slate-900 dark:text-white">{c.deliveredQty}</p></div>
+                    <div><p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Returned</p><p className="font-semibold text-slate-900 dark:text-white">{c.returnedQty}</p></div>
                   </div>
                 </div>
               ))}
             </div>
 
             {/* Customers Table */}
-            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Customer Details</th>
-                    <th className="py-3 px-4">Phone / Contact</th>
-                    <th className="py-3 px-4">Address</th>
-                    <th className="py-3 px-4">Cylinder Product</th>
-                    <th className="py-3 px-4 text-center">Delivered Qty</th>
-                    <th className="py-3 px-4 text-center">Empty Returned</th>
-                    <th className="py-3 px-4 text-center bg-amber-50 text-amber-900 font-extrabold border-x border-slate-200">
+                  <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 px-4">Customer Details</th>
+                    <th className="py-2.5 px-4">Phone / Contact</th>
+                    <th className="py-2.5 px-4">Address</th>
+                    <th className="py-2.5 px-4">Cylinder Product</th>
+                    <th className="py-2.5 px-4 text-center">Delivered Qty</th>
+                    <th className="py-2.5 px-4 text-center">Empty Returned</th>
+                    <th className="py-2.5 px-4 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-semibold border-x border-slate-200 dark:border-slate-800">
                       Pending Empty
                     </th>
-                    <th className="py-3 px-4">Payment</th>
-                    <th className="py-3 px-4">Time &amp; Notes</th>
+                    <th className="py-2.5 px-4">Payment</th>
+                    <th className="py-2.5 px-4">Time &amp; Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {filteredCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-10 text-center text-slate-400">
-                        <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-400" />
-                        <p className="font-semibold text-slate-600">No pending empty cylinders found</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                      <td colSpan={9} className="py-10 text-center text-slate-500 dark:text-slate-400">
+                        <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-500" />
+                        <p className="font-semibold text-slate-700 dark:text-slate-200">No pending empty cylinders found</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           All customers delivered today returned their empty cylinders successfully.
                         </p>
                       </td>
                     </tr>
                   ) : (
                     filteredCustomers.map((c) => (
-                      <tr key={c.id} className="hover:bg-slate-50/60 bg-amber-50/10">
-                        <td className="py-3 px-4 font-bold text-slate-900">
+                      <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 bg-amber-50/10 dark:bg-amber-950/10">
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                           <p>{c.customerName}</p>
                           {c.customerCode && (
-                            <span className="font-mono text-[10px] text-slate-400 font-medium">
+                            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 font-normal">
                               Code: {c.customerCode}
                             </span>
                           )}
@@ -1390,7 +1379,7 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                           {c.phone && c.phone !== "-" ? (
                             <a
                               href={`tel:${c.phone}`}
-                              className="text-blue-600 hover:underline flex items-center gap-1 font-semibold"
+                              className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-mono font-medium"
                             >
                               <Phone className="w-3.5 h-3.5" />
                               <span>{c.phone}</span>
@@ -1399,28 +1388,28 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-slate-600 max-w-[200px] truncate">
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">
                           {c.address || "—"}
                         </td>
-                        <td className="py-3 px-4 font-semibold text-slate-800">{c.productName}</td>
-                        <td className="py-3 px-4 text-center font-bold text-emerald-700">{c.deliveredQty}</td>
-                        <td className="py-3 px-4 text-center font-bold text-indigo-700">{c.returnedQty}</td>
-                        <td className="py-3 px-4 text-center bg-amber-50/40 border-x border-slate-200">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold text-xs">
-                            <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                        <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">{c.productName}</td>
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{c.deliveredQty}</td>
+                        <td className="py-3 px-4 text-center font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">{c.returnedQty}</td>
+                        <td className="py-3 px-4 text-center bg-amber-50/40 dark:bg-amber-950/20 border-x border-slate-200 dark:border-slate-800">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-mono font-semibold text-xs tabular-nums">
+                            <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                             <span>{c.pendingEmptyQty} Empty Due</span>
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-semibold text-slate-700">
-                          <p>{c.paymentMode}</p>
-                          {c.cashCollected > 0 && <p className="text-slate-500 font-normal">Cash: ₹{c.cashCollected}</p>}
+                        <td className="py-3 px-4 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                          <p className="font-sans font-semibold">{c.paymentMode}</p>
+                          {c.cashCollected > 0 && <p className="text-slate-500 dark:text-slate-400">Cash: ₹{c.cashCollected}</p>}
                           {c.creditAmount > 0 && (
-                            <p className="text-amber-600 font-bold text-[11px]">Udhari: ₹{c.creditAmount}</p>
+                            <p className="text-amber-600 dark:text-amber-400 font-semibold text-[11px]">Udhari: ₹{c.creditAmount}</p>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-slate-500">
-                          <p className="font-mono text-[11px]">{c.time}</p>
-                          {c.notes && <p className="text-[10px] text-slate-600 italic truncate max-w-[160px]">{c.notes}</p>}
+                        <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
+                          <p className="font-mono text-[11px] tabular-nums">{c.time}</p>
+                          {c.notes && <p className="text-[11px] text-slate-600 dark:text-slate-300 italic truncate max-w-[160px]">{c.notes}</p>}
                         </td>
                       </tr>
                     ))
@@ -1435,16 +1424,16 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
       {/* ── TAB 4: CLOSING NOTES & AUDIT ─────────────────────────────────────── */}
       {effectiveTab === "notes" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Daily Closing Remarks &amp; Audit</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Daily Closing Remarks &amp; Audit</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Record end-of-day supervisor observations, driver shortage explanations, or physical godown tally notes.
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Supervisor Remarks for {selectedDate}
               </label>
               <textarea
@@ -1452,19 +1441,19 @@ export function DailySheetClient({ initialData, selectedDate, userRole = "ADMIN"
                 onChange={(e) => setNotes(e.target.value)}
                 rows={5}
                 placeholder="Enter daily closing remarks, driver shortage explanations, or physical tally notes..."
-                className="input w-full text-xs resize-none p-3 border border-slate-200 rounded-xl"
+                className="w-full text-xs resize-none p-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <span className="text-xs text-slate-400">
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                 {data.savedAt ? `Last saved on ${new Date(data.savedAt).toLocaleString()}` : "Sheet not locked yet"}
               </span>
               <button
                 type="button"
                 onClick={handleSaveSheet}
                 disabled={isPending}
-                className="btn btn-primary text-xs font-bold py-2 px-5 flex items-center gap-2 shadow-sm"
+                className="inline-flex items-center gap-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-4 transition disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isPending ? "Saving..." : "Lock & Save Daily Sheet"}</span>

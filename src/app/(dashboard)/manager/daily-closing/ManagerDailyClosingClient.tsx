@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDate, formatCurrency } from "@/lib/utils";
-import { Plus, ClipboardCheck, CheckCircle2, ChevronDown, ChevronRight, CheckSquare, Calendar, AlertTriangle, AlertCircle, User, Edit2 } from "lucide-react";
+import { Plus, ClipboardCheck, CheckCircle2, CheckSquare, AlertTriangle, AlertCircle, User, Edit2 } from "lucide-react";
 import { ExportActions } from "@/components/ui/ExportActions";
 import {
   exportSingleClosingPDF,
@@ -103,9 +103,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
   const [cashVerified, setCashVerified] = useState(false);
   const [hasSavedAny, setHasSavedAny] = useState(false);
 
-  // Auto-fetch delivery boys and office staff for the selected date when the modal opens or the date changes
-  useEffect(() => {
-    if (!modalOpen) return;
+  const fetchEmployeesForClosingDate = (targetDate: string) => {
     setError("");
     setFetchedEmployees([]);
     setFetchedOfficeEmployees([]);
@@ -113,7 +111,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
 
     startTransition(async () => {
       // 1. Fetch delivery boys
-      const res = await getDeliveryBoysForDate(selectedDate);
+      const res = await getDeliveryBoysForDate(targetDate);
       if (res.error) {
         setError(res.error);
         return;
@@ -156,7 +154,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
       setFetchedEmployees(formatted);
 
       // 2. Fetch office staff
-      const officeRes = await getOfficeStaffForDate(selectedDate);
+      const officeRes = await getOfficeStaffForDate(targetDate);
       if (!officeRes.error && officeRes.officeStaff) {
         const formattedOffice = officeRes.officeStaff.map((db: any) => ({
           deliveryBoyId: db.deliveryBoyId,
@@ -179,7 +177,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
         setFetchedOfficeEmployees(formattedOffice);
       }
     });
-  }, [selectedDate, modalOpen]);
+  };
 
   const filteredClosings = closings.filter((c) => {
     const cDate = new Date(c.date);
@@ -190,16 +188,13 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
   });
 
   const handleOpenModal = () => {
-    setError("");
     setStep(1);
-    setFetchedEmployees([]);
-    setFetchedOfficeEmployees([]);
-    setSelectedBoyId(null);
     setSelectedEmployeeType("DELIVERY");
     setCashVerified(false);
     setGeneralNotes("");
     setHasSavedAny(false);
     setModalOpen(true);
+    fetchEmployeesForClosingDate(selectedDate);
   };
 
   const handleCloseModal = () => {
@@ -420,10 +415,12 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
   };
 
   return (
-    <>
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-4">
-        <div className="flex items-center gap-4 flex-wrap">
-          <span className="text-sm text-slate-500 font-semibold">{filteredClosings.length} closing records</span>
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+            {filteredClosings.length} closing records
+          </span>
           <DateRangePicker
             dateFrom={dateFrom}
             dateTo={dateTo}
@@ -433,75 +430,92 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             }}
           />
         </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <ExportActions
             onExportPDF={() => exportClosingsRegisterPDF(filteredClosings, dateFrom, dateTo)}
             onExportExcel={() => exportClosingsRegisterExcel(filteredClosings, dateFrom, dateTo)}
             disabled={filteredClosings.length === 0}
           />
           <button
+            type="button"
             onClick={handleOpenModal}
-            className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition shadow-sm"
+            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-md text-xs font-semibold transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Record Daily Closing
+            <Plus className="w-3.5 h-3.5" /> Record Daily Closing
           </button>
         </div>
       </div>
 
       {/* Closings List Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredClosings.length === 0 ? (
             <div className="px-5 py-12 text-center">
-              <ClipboardCheck className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-              <p className="text-slate-400 text-xs">No daily closing records found</p>
+              <ClipboardCheck className="w-9 h-9 mx-auto mb-2.5 text-slate-300 dark:text-slate-600" />
+              <p className="text-slate-500 dark:text-slate-400 text-xs">No daily closing records found</p>
             </div>
           ) : (
             filteredClosings.map((c) => (
-              <div key={`mob-mcls-${c.id}`} className="p-3.5 space-y-2.5 text-xs">
+              <div key={`mob-mcls-${c.id}`} className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-[13px] text-slate-800 dark:text-zinc-100">{formatDate(c.date)}</p>
-                    <p className="text-[11px] text-slate-400">{c.totalDeliveries} deliveries</p>
+                    <p className="font-mono font-semibold text-sm text-slate-900 dark:text-white tabular-nums">
+                      {formatDate(c.date)}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                      {c.totalDeliveries} deliveries
+                    </p>
                   </div>
                   <StatusBadge status={c.status === "PENDING" && c.managerApprovedAt ? "MANAGER_APPROVED" : c.status} />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/70 p-2.5 rounded-md border border-slate-200 dark:border-slate-800">
                   <div>
-                    <p className="text-[10px] uppercase text-slate-400">Cash Handover</p>
-                    <p className="font-bold text-green-700">{formatCurrency(c.cashOnHand)}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Cash Handover</p>
+                    <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {formatCurrency(c.cashOnHand)}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-slate-400">Online Payments</p>
-                    <p className="font-bold text-purple-700">{formatCurrency(c.totalOnlinePayment)}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Online Payments</p>
+                    <p className="font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
+                      {formatCurrency(c.totalOnlinePayment)}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-slate-400">Udhari (Credit)</p>
-                    <p className="font-bold text-amber-700">{formatCurrency(c.totalUdhari)}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Udhari (Credit)</p>
+                    <p className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {formatCurrency(c.totalUdhari)}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase text-slate-400">Shortage / Excess</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Shortage / Excess</p>
                     {c.shortageAmount > 0 ? (
-                      <p className="font-semibold text-rose-600">-{formatCurrency(c.shortageAmount)}</p>
+                      <p className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                        -{formatCurrency(c.shortageAmount)}
+                      </p>
                     ) : c.excessAmount > 0 ? (
-                      <p className="font-semibold text-emerald-600">+{formatCurrency(c.excessAmount)}</p>
+                      <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        +{formatCurrency(c.excessAmount)}
+                      </p>
                     ) : (
-                      <p className="text-slate-400">Balanced</p>
+                      <p className="font-mono text-slate-500 dark:text-slate-400">Balanced</p>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+                <div className="flex items-center justify-end gap-2 pt-1">
                   <button
+                    type="button"
                     onClick={() => { setDetailClosing(c); setEditMode(false); }}
-                    className="text-xs text-blue-700 font-bold bg-blue-50 px-3 py-1.5 rounded-lg"
+                    className="text-xs text-blue-700 dark:text-blue-300 font-semibold bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-md cursor-pointer"
                   >
                     View
                   </button>
                   {c.status !== "APPROVED" && (
                     <button
+                      type="button"
                       onClick={() => handleDirectEdit(c)}
-                      className="inline-flex items-center gap-1 text-xs text-amber-700 font-bold bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200"
+                      className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 rounded-md border border-amber-200 dark:border-amber-800 cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" /> Edit
                     </button>
@@ -513,66 +527,78 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[11px] tracking-wider">
-                <th className="px-5 py-3.5 text-left">Date</th>
-                <th className="px-5 py-3.5 text-center">Deliveries</th>
-                <th className="px-5 py-3.5 text-right">Cash Handover</th>
-                <th className="px-5 py-3.5 text-right">Online Payments</th>
-                <th className="px-5 py-3.5 text-right">Udhari (Credit)</th>
-                <th className="px-5 py-3.5 text-right">Shortage/Excess</th>
-                <th className="px-5 py-3.5 text-left">Status</th>
-                <th className="px-5 py-3.5 text-left">Cashier</th>
-                <th className="px-5 py-3.5 text-center">Action</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+                <th className="px-4 py-2.5 text-left">Date</th>
+                <th className="px-4 py-2.5 text-center">Deliveries</th>
+                <th className="px-4 py-2.5 text-right">Cash Handover</th>
+                <th className="px-4 py-2.5 text-right">Online Payments</th>
+                <th className="px-4 py-2.5 text-right">Udhari (Credit)</th>
+                <th className="px-4 py-2.5 text-right">Shortage / Excess</th>
+                <th className="px-4 py-2.5 text-left">Status</th>
+                <th className="px-4 py-2.5 text-left">Cashier</th>
+                <th className="px-4 py-2.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filteredClosings.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-14 text-center">
-                    <ClipboardCheck className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-                    <p className="text-slate-400">No daily closing records found</p>
+                  <td colSpan={9} className="px-5 py-12 text-center">
+                    <ClipboardCheck className="w-9 h-9 mx-auto mb-2.5 text-slate-300 dark:text-slate-600" />
+                    <p className="text-slate-500 dark:text-slate-400">No daily closing records found</p>
                   </td>
                 </tr>
               ) : (
                 filteredClosings.map((c) => (
-                  <tr key={c.id} className="table-row border-b border-slate-50 last:border-0 hover:bg-slate-50/20">
-                    <td className="px-5 py-3.5 font-semibold text-slate-800">{formatDate(c.date)}</td>
-                    <td className="px-5 py-3.5 text-center font-bold text-blue-700">{c.totalDeliveries}</td>
-                    <td className="px-5 py-3.5 text-right font-bold text-green-700">{formatCurrency(c.cashOnHand)}</td>
-                    <td className="px-5 py-3.5 text-right font-bold text-purple-700">{formatCurrency(c.totalOnlinePayment)}</td>
-                    <td className="px-5 py-3.5 text-right font-bold text-amber-700">{formatCurrency(c.totalUdhari)}</td>
-                    <td className="px-5 py-3.5 text-right font-semibold">
+                  <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {formatDate(c.date)}
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                      {c.totalDeliveries}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {formatCurrency(c.cashOnHand)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
+                      {formatCurrency(c.totalOnlinePayment)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                      {formatCurrency(c.totalUdhari)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
                       {c.shortageAmount > 0 ? (
-                        <span className="text-rose-600">-{formatCurrency(c.shortageAmount)}</span>
+                        <span className="text-rose-600 dark:text-rose-400">-{formatCurrency(c.shortageAmount)}</span>
                       ) : c.excessAmount > 0 ? (
-                        <span className="text-emerald-600">+{formatCurrency(c.excessAmount)}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">+{formatCurrency(c.excessAmount)}</span>
                       ) : (
-                        <span className="text-slate-400">Balanced</span>
+                        <span className="text-slate-500 dark:text-slate-400">Balanced</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3">
                       <StatusBadge status={c.status === "PENDING" && c.managerApprovedAt ? "MANAGER_APPROVED" : c.status} />
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3">
                       <CashierStatusPill cashierStatus={c.cashierStatus} cashierReport={c.cashierReport} />
                     </td>
-                    <td className="px-5 py-3.5 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
+                          type="button"
                           onClick={() => {
                             setDetailClosing(c);
                             setEditMode(false);
                           }}
-                          className="text-xs text-blue-700 hover:text-blue-800 font-bold bg-blue-50 px-2.5 py-1.5 rounded-lg transition"
+                          className="text-xs text-blue-700 dark:text-blue-300 font-semibold bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 px-2.5 py-1.5 rounded-md transition cursor-pointer"
                         >
                           View
                         </button>
                         {c.status !== "APPROVED" && (
                           <button
+                            type="button"
                             onClick={() => handleDirectEdit(c)}
-                            className="flex items-center gap-1 text-xs text-amber-700 hover:text-amber-800 font-bold bg-amber-50 hover:bg-amber-100 px-2.5 py-1.5 rounded-lg transition border border-amber-200"
+                            className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-md transition border border-amber-200 dark:border-amber-800 cursor-pointer"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                             Edit
@@ -590,26 +616,31 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
 
       {/* Record Daily Closing Wizard Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Record Daily Closing" size="xl" style={{ minHeight: "680px" }}>
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Step Indicator */}
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3.5">
             {[
               { num: 1, label: "Select Date" },
-              { num: 2, label: "Adjust Boy Records" },
+              { num: 2, label: "Adjust Staff Records" },
               { num: 3, label: "Verify Physical Cash" },
             ].map((s) => (
               <div key={s.num} className="flex items-center gap-2">
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step === s.num
-                    ? "bg-blue-700 text-white"
-                    : step > s.num
-                      ? "bg-green-600 text-white"
-                      : "bg-slate-100 text-slate-400"
-                    }`}
+                  className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-mono font-semibold ${
+                    step === s.num
+                      ? "bg-blue-600 text-white"
+                      : step > s.num
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                  }`}
                 >
                   {s.num}
                 </span>
-                <span className={`text-xs font-bold ${step === s.num ? "text-slate-800" : "text-slate-400"}`}>
+                <span
+                  className={`text-xs font-semibold ${
+                    step === s.num ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
                   {s.label}
                 </span>
               </div>
@@ -617,7 +648,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-xs flex items-center gap-2 font-medium">
+            <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-3.5 py-2.5 rounded-md text-xs flex items-center gap-2 font-medium">
               <AlertTriangle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
@@ -626,18 +657,28 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           {/* STEP 1: Select Date & Employee */}
           {step === 1 && (
             <div className="space-y-4 max-w-md mx-auto py-4 min-h-[480px]">
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Select Closing Date</label>
-                <CalendarPicker value={selectedDate} onChange={(val) => setSelectedDate(val)} />
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Select Closing Date
+                </label>
+                <CalendarPicker
+                  value={selectedDate}
+                  onChange={(val) => {
+                    setSelectedDate(val);
+                    fetchEmployeesForClosingDate(val);
+                  }}
+                />
               </div>
 
               {isPending ? (
-                <div className="text-center py-6 text-xs font-semibold text-slate-500">
+                <div className="text-center py-6 text-xs font-medium text-slate-500 dark:text-slate-400">
                   Fetching employee records for this date...
                 </div>
               ) : (fetchedEmployees.filter((emp) => !emp.alreadyClosed).length > 0 || fetchedOfficeEmployees.filter((emp) => !emp.alreadyClosed).length > 0) ? (
-                <div className="flex flex-col gap-2 animate-in fade-in duration-200">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Select Employee</label>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Select Employee
+                  </label>
                   <select
                     value={selectedBoyId ? `${selectedEmployeeType}:${selectedBoyId}` : ""}
                     onChange={(e) => {
@@ -650,25 +691,25 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                         setSelectedBoyId(null);
                       }
                     }}
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700 bg-white"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900"
                   >
                     <option value="">-- Choose Employee --</option>
                     {fetchedEmployees.filter((emp) => !emp.alreadyClosed).length > 0 && (
-                      <optgroup label="🚴 Delivery Boys">
+                      <optgroup label="Delivery Personnel">
                         {fetchedEmployees.filter((emp) => !emp.alreadyClosed).map((emp) => (
                           <option key={emp.deliveryBoyId} value={`DELIVERY:${emp.deliveryBoyId}`}>
                             {emp.deliveryBoyName}{" "}
                             {emp.submissionStatus === "SUBMITTED_TO_MANAGER"
-                              ? "🔵 (Submitted by Boy)"
+                              ? "(Submitted by Boy)"
                               : emp.submissionStatus === "VERIFIED_BY_MANAGER"
-                              ? "🟣 (Verified by Manager)"
-                              : "🟡 (Pending Boy Form)"}
+                              ? "(Verified by Manager)"
+                              : "(Pending Boy Form)"}
                           </option>
                         ))}
                       </optgroup>
                     )}
                     {fetchedOfficeEmployees.filter((emp) => !emp.alreadyClosed).length > 0 && (
-                      <optgroup label="🏪 Office Sales Staff">
+                      <optgroup label="Office Sales Staff">
                         {fetchedOfficeEmployees.filter((emp) => !emp.alreadyClosed).map((emp) => (
                           <option key={emp.deliveryBoyId} value={`OFFICE:${emp.deliveryBoyId}`}>
                             {emp.deliveryBoyName}
@@ -684,13 +725,13 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                       if (selectedBoyId) setStep(2);
                     }}
                     disabled={!selectedBoyId}
-                    className="w-full mt-2 bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs hover:bg-blue-800 transition disabled:opacity-50"
+                    className="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-md text-xs transition disabled:opacity-50 cursor-pointer"
                   >
                     Proceed to Reconcile
                   </button>
                 </div>
               ) : (
-                <div className="text-center py-6 text-xs text-slate-400 font-medium">
+                <div className="text-center py-6 text-xs text-slate-500 dark:text-slate-400">
                   {(fetchedEmployees.length > 0 || fetchedOfficeEmployees.length > 0)
                     ? "All employee records for this date have been reconciled."
                     : "No active records found for this date."}
@@ -713,12 +754,12 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
 
                 if (!emp) {
                   return (
-                    <div className="text-center py-6 text-xs text-slate-400 font-medium animate-in fade-in duration-200">
+                    <div className="text-center py-6 text-xs text-slate-500 dark:text-slate-400">
                       No active employee selected. Please go back and select one.
                       <button
                         type="button"
                         onClick={() => { setSelectedBoyId(null); setStep(1); }}
-                        className="mt-2 block mx-auto px-4 py-2 bg-blue-700 text-white rounded-xl"
+                        className="mt-2 block mx-auto px-4 py-2 bg-blue-600 text-white rounded-md font-semibold cursor-pointer"
                       >
                         Back to Selection
                       </button>
@@ -726,15 +767,16 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                   );
                 }
                 return (
-                  <div className="space-y-4 animate-in fade-in duration-200">
-                    <div className="flex justify-between items-center bg-blue-50/50 px-4 py-2.5 rounded-xl border border-blue-100">
-                      <p className="text-xs text-blue-700 font-semibold">
-                        Reconciling: <span className="font-bold">{emp.deliveryBoyName}</span> for {formatDate(selectedDate)}
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center bg-blue-50/60 dark:bg-blue-950/30 px-4 py-2.5 rounded-lg border border-blue-200 dark:border-blue-800/70">
+                      <p className="text-xs text-blue-800 dark:text-blue-200 font-medium">
+                        Reconciling: <span className="font-semibold">{emp.deliveryBoyName}</span> for{" "}
+                        <span className="font-mono tabular-nums">{formatDate(selectedDate)}</span>
                       </p>
                       <button
                         type="button"
                         onClick={() => { setSelectedBoyId(null); setStep(1); }}
-                        className="text-xs text-slate-600 hover:text-slate-800 font-bold bg-white border border-slate-200 px-3 py-1.5 rounded-lg transition"
+                        className="text-xs text-slate-700 dark:text-slate-200 font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-md transition cursor-pointer"
                       >
                         Change Employee
                       </button>
@@ -754,20 +796,20 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                       )}
                     </div>
 
-                    <div className="flex justify-between items-center pt-3 border-t border-slate-100">
+                    <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => { setSelectedBoyId(null); setStep(1); }}
-                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                        className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                       >
                         Back
                       </button>
                       <button
                         type="button"
                         onClick={() => setStep(3)}
-                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 transition"
+                        className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer"
                       >
-                        Next: Verify Cash & Submit
+                        Next: Verify Cash &amp; Submit
                       </button>
                     </div>
                   </div>
@@ -778,7 +820,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
 
           {/* STEP 3: Verify Physical Cash */}
           {step === 3 && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-4">
               {(() => {
                 const isOffice = selectedEmployeeType === "OFFICE";
                 const emp = (isOffice
@@ -789,36 +831,44 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                 const disc = emp.actualCashGiven - expectedCash;
                 return (
                   <>
-                    <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
-                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                        Reconciliation Summary for {emp.deliveryBoyName}
+                    <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+                      <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">
+                        Reconciliation Summary — {emp.deliveryBoyName}
                       </h4>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-xs font-medium text-slate-600">
-                        <div className="bg-white p-3 rounded-xl border border-slate-100">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">Online Payments (UPI)</p>
-                          <p className="text-sm font-black text-purple-700 mt-1">{formatCurrency(emp.onlineAmount)}</p>
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                        <div className="bg-white dark:bg-[#0F172A] p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">Online Payments (UPI)</p>
+                          <p className="text-sm font-mono font-semibold text-violet-600 dark:text-violet-400 mt-1 tabular-nums">
+                            {formatCurrency(emp.onlineAmount)}
+                          </p>
                         </div>
-                        <div className="bg-white p-3 rounded-xl border border-slate-100">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">Udhari (Credit)</p>
-                          <p className="text-sm font-black text-amber-700 mt-1">{formatCurrency(emp.udhariAmount)}</p>
+                        <div className="bg-white dark:bg-[#0F172A] p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">Udhari (Credit)</p>
+                          <p className="text-sm font-mono font-semibold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+                            {formatCurrency(emp.udhariAmount)}
+                          </p>
                         </div>
-                        <div className="bg-white p-3 rounded-xl border border-slate-100">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">Expected Cash</p>
-                          <p className="text-sm font-black text-slate-800 mt-1">{formatCurrency(expectedCash)}</p>
+                        <div className="bg-white dark:bg-[#0F172A] p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">Expected Cash</p>
+                          <p className="text-sm font-mono font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">
+                            {formatCurrency(expectedCash)}
+                          </p>
                         </div>
-                        <div className="bg-white p-3 rounded-xl border border-slate-100">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">Actual Cash Handover</p>
-                          <p className="text-sm font-black text-blue-700 mt-1">{formatCurrency(emp.actualCashGiven)}</p>
+                        <div className="bg-white dark:bg-[#0F172A] p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">Actual Cash Handover</p>
+                          <p className="text-sm font-mono font-semibold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">
+                            {formatCurrency(emp.actualCashGiven)}
+                          </p>
                         </div>
-                        <div className="bg-white p-3 rounded-xl border border-slate-100 col-span-1 md:col-span-2">
-                          <p className="text-[10px] text-slate-400 uppercase font-bold">Discrepancy</p>
-                          <p className="text-sm font-black mt-1 font-bold">
+                        <div className="bg-white dark:bg-[#0F172A] p-3 rounded-lg border border-slate-200 dark:border-slate-800 col-span-1 md:col-span-2">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">Discrepancy</p>
+                          <p className="text-sm font-mono font-semibold mt-1 tabular-nums">
                             {disc === 0 ? (
-                              <span className="text-green-600">Balanced</span>
+                              <span className="text-emerald-600 dark:text-emerald-400">Balanced</span>
                             ) : disc < 0 ? (
-                              <span className="text-rose-600">Shortage of -{formatCurrency(Math.abs(disc))}</span>
+                              <span className="text-rose-600 dark:text-rose-400">Shortage of -{formatCurrency(Math.abs(disc))}</span>
                             ) : (
-                              <span className="text-emerald-600">Excess of +{formatCurrency(disc)}</span>
+                              <span className="text-emerald-600 dark:text-emerald-400">Excess of +{formatCurrency(disc)}</span>
                             )}
                           </p>
                         </div>
@@ -826,14 +876,15 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                     </div>
 
                     {disc < 0 && (
-                      <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl flex items-start gap-3">
-                        <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                        <div className="text-xs text-amber-900">
-                          <span className="font-bold text-sm block">
+                      <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg flex items-start gap-3">
+                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="text-xs text-amber-900 dark:text-amber-200">
+                          <span className="font-semibold block">
                             Cash Shortage of {formatCurrency(Math.abs(disc))} detected
                           </span>
-                          <p className="mt-1 text-amber-800 text-[11px] leading-relaxed">
-                            ⚠️ This cash shortage of <strong>{formatCurrency(Math.abs(disc))}</strong> will be added directly into <strong>{emp.deliveryBoyName}</strong>&apos;s Udhari (Advance) account upon Manager verification and Admin confirmation.
+                          <p className="mt-1 text-amber-800 dark:text-amber-300/90 text-[11px] leading-relaxed">
+                            This cash shortage of <strong>{formatCurrency(Math.abs(disc))}</strong> will be added directly into{" "}
+                            <strong>{emp.deliveryBoyName}</strong>&apos;s Udhari (Advance) account upon Manager verification and Admin confirmation.
                           </p>
                         </div>
                       </div>
@@ -900,7 +951,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                         Closing Notes for {emp.deliveryBoyName}
                       </label>
                       <textarea
@@ -908,40 +959,40 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                         onChange={(e) => setGeneralNotes(e.target.value)}
                         placeholder="Explain any shortages, excess, or other reconciliation issues..."
                         rows={2}
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none font-medium text-slate-600"
+                        className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 resize-none text-slate-900 dark:text-slate-100"
                       />
                     </div>
 
                     {/* Physical Cash Verification Checkbox */}
-                    <div className="flex items-start gap-3 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl">
+                    <div className="flex items-start gap-3 p-3.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 rounded-lg">
                       <input
                         type="checkbox"
                         id="confirm-verified"
                         checked={cashVerified}
                         onChange={(e) => setCashVerified(e.target.checked)}
-                        className="mt-0.5 w-4.5 h-4.5 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer"
+                        className="mt-0.5 w-4 h-4 text-emerald-600 border-slate-300 dark:border-slate-700 rounded focus:ring-emerald-500 cursor-pointer"
                       />
-                      <label htmlFor="confirm-verified" className="text-xs text-emerald-800 font-bold cursor-pointer select-none">
-                        Cash Count Verified ✅
-                        <span className="block font-medium text-[11px] text-emerald-700/80 mt-1">
+                      <label htmlFor="confirm-verified" className="text-xs text-emerald-900 dark:text-emerald-200 font-semibold cursor-pointer select-none">
+                        Physical Cash Count Verified
+                        <span className="block font-normal text-[11px] text-emerald-700 dark:text-emerald-300/80 mt-0.5">
                           I confirm that I have physically counted all notes/coins handed over by {emp.deliveryBoyName} and verified all payments.
                         </span>
                       </label>
                     </div>
 
-                    <div className="flex justify-between items-center pt-3 border-t border-slate-100">
+                    <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => setStep(2)}
-                        className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                        className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                       >
                         Back
                       </button>
-                      <div className="flex gap-3">
+                      <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => { setSelectedBoyId(null); setStep(1); }}
-                          className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                          className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -949,7 +1000,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                           type="button"
                           onClick={handleSubmitClosing}
                           disabled={isPending || !cashVerified}
-                          className="px-6 py-2.5 rounded-xl text-xs font-black text-white bg-green-600 hover:bg-green-700 transition disabled:opacity-50"
+                          className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition disabled:opacity-50 cursor-pointer"
                         >
                           {isPending ? "Sending to Admin..." : `Verify Cash & Send to Admin for ${emp.deliveryBoyName}`}
                         </button>
@@ -966,30 +1017,38 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
       {/* Details view modal */}
       <Modal open={!!detailClosing} onClose={() => { setDetailClosing(null); setEditMode(false); }} title={`Closing Details: ${detailClosing ? formatDate(detailClosing.date) : ""}`} size="xl">
         {detailClosing && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-xs flex items-center gap-2 font-medium">
+              <div className="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-3.5 py-2.5 rounded-md text-xs flex items-center gap-2 font-medium">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             {/* Aggregate Stats */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Deliveries</p>
-                <p className="text-lg font-black text-blue-700">{detailClosing.totalDeliveries} cylinders</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Total Deliveries</p>
+                <p className="text-base font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums mt-0.5">
+                  {detailClosing.totalDeliveries} cylinders
+                </p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Cash Collected</p>
-                <p className="text-lg font-black text-green-700">{formatCurrency(detailClosing.cashOnHand)}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Cash Collected</p>
+                <p className="text-base font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                  {formatCurrency(detailClosing.cashOnHand)}
+                </p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Online Payments</p>
-                <p className="text-lg font-black text-purple-700">{formatCurrency(detailClosing.totalOnlinePayment)}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Online Payments</p>
+                <p className="text-base font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums mt-0.5">
+                  {formatCurrency(detailClosing.totalOnlinePayment)}
+                </p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Udhari (Credit)</p>
-                <p className="text-lg font-black text-amber-700">{formatCurrency(detailClosing.totalUdhari)}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Udhari (Credit)</p>
+                <p className="text-base font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+                  {formatCurrency(detailClosing.totalUdhari)}
+                </p>
               </div>
             </div>
 
@@ -1003,27 +1062,31 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             )}
 
             {/* Verification status and notes */}
-            <div className="flex items-center justify-between p-4 bg-blue-50/40 border border-blue-100/50 rounded-2xl">
+            <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg">
               <div>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded">
                   <CheckSquare className="w-3.5 h-3.5" /> Cash Counts Verified
                 </span>
-                <p className="text-xs text-slate-500 mt-2">
-                  Status: <StatusBadge status={detailClosing.status === "PENDING" && detailClosing.managerApprovedAt ? "MANAGER_APPROVED" : detailClosing.status} />
-                </p>
+                <div className="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+                  <span>Status:</span>
+                  <StatusBadge status={detailClosing.status === "PENDING" && detailClosing.managerApprovedAt ? "MANAGER_APPROVED" : detailClosing.status} />
+                </div>
               </div>
               <div className="text-right flex items-center gap-4">
                 {!editMode && detailClosing.status !== "APPROVED" && (
                   <button
+                    type="button"
                     onClick={() => handleStartEdit(detailClosing)}
-                    className="flex items-center gap-1.5 text-xs text-blue-700 hover:text-blue-800 font-bold bg-blue-50 px-3 py-1.5 rounded-lg transition"
+                    className="flex items-center gap-1.5 text-xs text-blue-700 dark:text-blue-300 font-semibold bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-md transition cursor-pointer"
                   >
                     <Edit2 className="w-3.5 h-3.5" /> Edit Closing Records
                   </button>
                 )}
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Grand Expected Total</p>
-                  <p className="text-lg font-black text-slate-800">{formatCurrency(detailClosing.grandExpected)}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Grand Expected Total</p>
+                  <p className="text-lg font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {formatCurrency(detailClosing.grandExpected)}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1037,8 +1100,8 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
               managerApprovedAt={detailClosing.managerApprovedAt}
             />
 
-            <div className="space-y-4">
-              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            <div className="space-y-3">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {editMode ? "Edit Employee Closing Records" : "Employee Closing Breakdown"}
               </h4>
               <div className="max-h-[40vh] overflow-y-auto pr-1">
@@ -1120,13 +1183,13 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
             </div>
 
             {detailClosing.notes && (
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs text-slate-600">
-                <h5 className="font-bold text-slate-700 mb-1">General Notes</h5>
+              <div className="bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+                <h5 className="font-semibold text-slate-900 dark:text-white mb-1">General Notes</h5>
                 <p>{detailClosing.notes}</p>
               </div>
             )}
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-100 flex-wrap gap-2">
+            <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800 flex-wrap gap-2">
               <ExportActions
                 onExportPDF={() => exportSingleClosingPDF(detailClosing)}
                 onExportExcel={() => exportSingleClosingExcel(detailClosing)}
@@ -1134,13 +1197,13 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                 excelLabel="Closing Excel"
               />
 
-              <div className="flex gap-3">
+              <div className="flex gap-2">
                 {editMode ? (
                   <>
                     <button
                       type="button"
                       onClick={() => setEditMode(false)}
-                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                      className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       Cancel Edit
                     </button>
@@ -1148,7 +1211,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                       type="button"
                       onClick={handleSaveChanges}
                       disabled={isPending}
-                      className="px-6 py-2.5 rounded-xl text-xs font-black text-white bg-blue-700 hover:bg-blue-800 transition disabled:opacity-50"
+                      className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer"
                     >
                       {isPending ? "Saving..." : "Save Changes"}
                     </button>
@@ -1157,18 +1220,19 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                   <>
                     {detailClosing.status === "PENDING" && !detailClosing.managerApprovedAt && (
                       <button
+                        type="button"
                         onClick={() => handleApprove(detailClosing.id)}
                         disabled={isPending}
-                        className="flex items-center gap-1.5 text-xs bg-green-600 hover:bg-green-700 text-white font-bold px-5 py-2.5 rounded-xl transition disabled:opacity-50"
+                        className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-md transition disabled:opacity-50 cursor-pointer"
                       >
-                        <CheckCircle2 className="w-4 h-4" /> Submit for Admin Approval
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Submit for Admin Approval
                       </button>
                     )}
                     {detailClosing.status !== "APPROVED" && (
                       <button
                         type="button"
                         onClick={() => handleStartEdit(detailClosing)}
-                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition"
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 transition cursor-pointer"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                         Edit Records
@@ -1177,7 +1241,7 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
                     <button
                       type="button"
                       onClick={() => { setDetailClosing(null); setEditMode(false); }}
-                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                      className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       Close
                     </button>
@@ -1188,6 +1252,6 @@ export function ManagerDailyClosingClient({ initialClosings, role }: ManagerDail
           </div>
         )}
       </Modal>
-    </>
+    </div>
   );
 }

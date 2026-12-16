@@ -30,12 +30,14 @@ export default async function StaffManagementPage() {
   });
 
   return (
-    <div>
-      <PageHeader
-        title="Staff Management"
-        subtitle="Manage all staff accounts, roles and access permissions"
-        icon={<Users className="w-5 h-5" />}
-      />
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5">
+        <PageHeader
+          title="Staff Management"
+          subtitle="Manage all staff accounts, roles and access permissions"
+          icon={<Users className="w-5 h-5" />}
+        />
+      </div>
       <StaffManagementClient initialStaff={staff} />
     </div>
   );

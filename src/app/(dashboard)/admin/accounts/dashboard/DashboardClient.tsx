@@ -1,44 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { formatCurrency } from "@/lib/utils";
+import Link from "next/link";
+import { MotionConfig } from "framer-motion";
+import { formatCurrency, cn } from "@/lib/utils";
 import {
   Wallet,
-  TrendingUp,
-  TrendingDown,
   ArrowUpRight,
   ArrowDownRight,
-  Plus,
-  ArrowRight,
   BookOpen,
   ArrowRightLeft,
   Building2,
-  PieChart as PieIcon,
+  Percent,
+  ListChecks,
+  Landmark,
+  Users,
   Activity,
-  Layers,
-  Sparkles
 } from "lucide-react";
-import Link from "next/link";
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   PieChart,
   Pie,
   Cell,
-  LineChart,
-  Line,
-  CartesianGrid
+  CartesianGrid,
 } from "recharts";
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
-import { cn } from "@/lib/utils";
+import {
+  ErpMiniStatTile,
+  ErpQuickNavBar,
+  ErpSparklineKpiCard,
+  ErpStatusChip,
+  formatCompactINR,
+  useMounted,
+} from "@/components/dashboard/DashboardErpPrimitives";
 
-// Theme Colors
-const COLORS = ["#6366f1", "#10b981", "#3b82f6", "#f59e0b", "#ec4899", "#ef4444"];
+const PALETTE = ["#2563EB", "#0D9488", "#D97706", "#7C3AED", "#E11D48", "#64748B"];
+const BRAND = "#2563EB";
 
 interface Account {
   id: string;
@@ -85,6 +86,44 @@ interface DashboardClientProps {
   companyPayments: CompanyPayment[];
 }
 
+interface ChartTooltipProps {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number; color?: string }>;
+  label?: string;
+}
+
+function CashflowTooltip({ active, payload, label }: ChartTooltipProps) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs shadow-sm space-y-1">
+      <p className="font-semibold text-slate-900 dark:text-white">{label}</p>
+      <div className="font-mono tabular-nums space-y-0.5 text-[11px]">
+        {payload.map((entry, idx) => (
+          <div key={idx} className="flex justify-between gap-4">
+            <span style={{ color: entry.color }}>{entry.name}</span>
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {formatCurrency(Number(entry.value ?? 0))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AllocationTooltip({ active, payload }: ChartTooltipProps) {
+  if (!active || !payload?.length) return null;
+  const item = payload[0];
+  return (
+    <div className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs shadow-sm">
+      <p className="font-semibold text-slate-900 dark:text-white">{item?.name}</p>
+      <p className="font-mono font-semibold tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+        {formatCurrency(Number(item?.value ?? 0))}
+      </p>
+    </div>
+  );
+}
+
 export function DashboardClient({
   accounts,
   transactions,
@@ -92,13 +131,8 @@ export function DashboardClient({
   salaryDrawings,
   companyPayments,
 }: DashboardClientProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Compute Net Worth
   const totalAssets = accounts
     .filter((a) => a.accountType !== "LOAN")
     .reduce((sum, a) => sum + a.currentBalance, 0);
@@ -112,9 +146,9 @@ export function DashboardClient({
   const agencyAccounts = accounts.filter((a) => a.isAgencyAccount);
   const totalAgencyBalance = agencyAccounts.reduce((sum, a) => sum + a.currentBalance, 0);
 
-  // Monthly Cash Flow (Current Calendar Month)
-  const currentMonth = new Date().getMonth();
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
 
   const thisMonthTxns = transactions.filter((t) => {
     const d = new Date(t.date);
@@ -122,14 +156,25 @@ export function DashboardClient({
   });
 
   const monthlyInflow = thisMonthTxns
-    .filter((t) => ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED"].includes(t.type))
+    .filter((t) =>
+      ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT", "RECEIVED_FROM"].includes(
+        t.type
+      )
+    )
     .reduce((sum, t) => sum + t.amount, 0);
 
   const monthlyOutflow = thisMonthTxns
-    .filter((t) => ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type))
+    .filter((t) =>
+      ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN", "AGENCY_WITHDRAWAL", "PAID_TO"].includes(
+        t.type
+      )
+    )
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // Udhaari Net Position
+  const monthlyNet = monthlyInflow - monthlyOutflow;
+  const monthlyMarginPct =
+    monthlyInflow > 0 ? Math.round((monthlyNet / monthlyInflow) * 100) : monthlyOutflow > 0 ? -100 : null;
+
   const udhaariGivenOut = udhaariList
     .filter((u) => u.direction === "GIVEN")
     .reduce((sum, u) => {
@@ -146,349 +191,489 @@ export function DashboardClient({
 
   const netUdhaari = udhaariGivenOut - udhaariTakenOut;
 
-  // YTD Metrics
   const totalSalariesYTD = salaryDrawings.reduce((sum, d) => sum + d.amount, 0);
   const totalCompanyPaymentsYTD = companyPayments.reduce((sum, p) => sum + p.amount, 0);
 
-  // Chart 1: Asset Allocation data
-  const assetAllocationData = accounts.map((a) => ({
-    name: a.isAgencyAccount ? `${a.name} (Agency)` : a.name,
-    value: Math.max(0, a.currentBalance),
-  })).filter((d) => d.value > 0);
+  const assetAllocationData = accounts
+    .map((a) => ({
+      name: a.isAgencyAccount ? `${a.name} (Agency)` : a.name,
+      value: Math.max(0, a.currentBalance),
+    }))
+    .filter((d) => d.value > 0);
 
-  // Chart 2: Last 6 Months Inflows vs Outflows
-  const getLast6MonthsData = () => {
-    const data = [];
-    for (let i = 5; i >= 0; i--) {
-      const targetDate = new Date();
-      targetDate.setMonth(targetDate.getMonth() - i);
-      const m = targetDate.getMonth();
-      const y = targetDate.getFullYear();
-      const monthName = targetDate.toLocaleString("default", { month: "short" });
+  const totalAllocated = assetAllocationData.reduce((s, d) => s + d.value, 0);
 
-      const filtered = transactions.filter((t) => {
-        const d = new Date(t.date);
-        return d.getMonth() === m && d.getFullYear() === y;
-      });
+  const monthlyTrendData = Array.from({ length: 6 }, (_, idx) => {
+    const i = 5 - idx;
+    const targetDate = new Date();
+    targetDate.setMonth(targetDate.getMonth() - i);
+    const m = targetDate.getMonth();
+    const y = targetDate.getFullYear();
+    const monthName = targetDate.toLocaleString("en-IN", { month: "short" });
 
-      const inflow = filtered
-        .filter((t) => ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED"].includes(t.type))
-        .reduce((sum, t) => sum + t.amount, 0);
+    const filtered = transactions.filter((t) => {
+      const d = new Date(t.date);
+      return d.getMonth() === m && d.getFullYear() === y;
+    });
 
-      const outflow = filtered
-        .filter((t) => ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type))
-        .reduce((sum, t) => sum + t.amount, 0);
+    const inflow = filtered
+      .filter((t) =>
+        ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT", "RECEIVED_FROM"].includes(
+          t.type
+        )
+      )
+      .reduce((sum, t) => sum + t.amount, 0);
 
-      data.push({
-        month: monthName,
-        Inflow: inflow,
-        Outflow: outflow,
-      });
-    }
-    return data;
-  };
+    const outflow = filtered
+      .filter((t) =>
+        ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN", "AGENCY_WITHDRAWAL", "PAID_TO"].includes(
+          t.type
+        )
+      )
+      .reduce((sum, t) => sum + t.amount, 0);
 
-  const monthlyTrendData = getLast6MonthsData();
+    return {
+      month: monthName,
+      Inflow: inflow,
+      Outflow: outflow,
+      Net: inflow - outflow,
+    };
+  });
 
-  if (!mounted) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600" />
-      </div>
-    );
-  }
+  const prevMonthInflow = monthlyTrendData[4]?.Inflow ?? 0;
+  const inflowDeltaPct =
+    prevMonthInflow > 0 ? Math.round(((monthlyInflow - prevMonthInflow) / prevMonthInflow) * 100) : null;
+
+  const sortedAccounts = [...accounts].sort((a, b) => b.currentBalance - a.currentBalance);
 
   return (
-    <div className="space-y-6 mt-4">
-      {/* ── Net Worth Gradient Banner ── */}
-      <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 rounded-3xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 text-white/5 pointer-events-none">
-          <Sparkles className="w-80 h-80" />
-        </div>
+    <MotionConfig reducedMotion="user">
+      <div className="max-w-[1600px] mx-auto space-y-5 pb-8">
+        {/* ── ROW 1: Enterprise 3-Column Analytics Hero (Matches Admin Dashboard) ── */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Col 1 (3 cols): Stacked Sparkline KPI Cards */}
+          <div className="lg:col-span-3 flex flex-col gap-4">
+            <ErpSparklineKpiCard
+              label={`Consolidated Net Worth (${accounts.length} Ledgers)`}
+              value={formatCurrency(netWorth)}
+              accentColor={BRAND}
+              icon={<Wallet className="w-4 h-4" />}
+              delta={inflowDeltaPct}
+              deltaLabel="vs prev month inflow"
+              subItems={[
+                `Assets ${formatCompactINR(totalAssets)}`,
+                `Loans ${formatCompactINR(totalLiabilities)}`,
+              ]}
+              sparkData={monthlyTrendData}
+              dataKey="Inflow"
+              mounted={mounted}
+            />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-          <div className="md:col-span-2 space-y-2">
-            <span className="text-[10px] bg-indigo-500/30 text-indigo-300 font-extrabold uppercase px-2.5 py-1 rounded-full tracking-wider border border-indigo-400/20">
-              Personal Wealth Command Center
-            </span>
-            <h2 className="text-3xl md:text-4xl font-black tracking-tight mt-2">
-              {formatCurrency(netWorth)}
-            </h2>
-            <p className="text-xs text-slate-300 max-w-md">
-              Total consolidated net worth across all asset holdings, cash drawers, and liabilities.
-            </p>
+            <ErpSparklineKpiCard
+              label="This Month Net Margin"
+              value={`${monthlyNet >= 0 ? "+" : ""}${formatCurrency(monthlyNet)}`}
+              accentColor="#D97706"
+              icon={<Activity className="w-4 h-4" />}
+              iconBgClass="bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
+              delta={monthlyMarginPct}
+              deltaLabel="net margin rate"
+              subItems={[
+                `In +${formatCompactINR(monthlyInflow)}`,
+                `Out -${formatCompactINR(monthlyOutflow)}`,
+              ]}
+              sparkData={monthlyTrendData}
+              dataKey="Outflow"
+              mounted={mounted}
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t md:border-t-0 md:border-l border-slate-700/50 pt-4 md:pt-0 md:pl-6">
-            <div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">Assets</span>
-              <span className="text-base md:text-lg font-black text-emerald-400">+{formatCurrency(totalAssets)}</span>
+          {/* Col 2 (5 cols): Cash Inflow vs Outflow Area Chart */}
+          <div className="lg:col-span-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Cash Inflow vs Outflow
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  6-month rolling ledger comparison
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-blue-600" /> Inflow
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-amber-600" /> Outflow
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">Liabilities</span>
-              <span className="text-base md:text-lg font-black text-rose-400">-{formatCurrency(totalLiabilities)}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-amber-300 font-bold uppercase block">Agency ({agencyAccounts.length})</span>
-              <span className="text-base md:text-lg font-black text-amber-400">{formatCurrency(totalAgencyBalance)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* ── Key Indicators Row ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Monthly Cash Flow */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">This Month Margin</span>
-            <Activity className="w-4 h-4 text-indigo-600" />
-          </div>
-          <div>
-            <h4 className={cn("text-xl font-black", (monthlyInflow - monthlyOutflow) >= 0 ? "text-emerald-600" : "text-rose-600")}>
-              {formatCurrency(monthlyInflow - monthlyOutflow)}
-            </h4>
-            <p className="text-[10px] text-slate-400 font-semibold mt-1">
-              +{formatCurrency(monthlyInflow)} In / -{formatCurrency(monthlyOutflow)} Out
-            </p>
-          </div>
-        </div>
-
-        {/* Udhaari Net */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Udhaari Net Position</span>
-            <BookOpen className="w-4 h-4 text-amber-600" />
-          </div>
-          <div>
-            <h4 className={cn("text-xl font-black", netUdhaari >= 0 ? "text-emerald-600" : "text-rose-600")}>
-              {formatCurrency(netUdhaari)}
-            </h4>
-            <p className="text-[10px] text-slate-400 font-semibold mt-1">
-              Given: {formatCurrency(udhaariGivenOut)} | Taken: {formatCurrency(udhaariTakenOut)}
-            </p>
-          </div>
-        </div>
-
-        {/* Salaries burn */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Salary Drawings YTD</span>
-            <Building2 className="w-4 h-4 text-blue-600" />
-          </div>
-          <div>
-            <h4 className="text-xl font-black text-slate-800">
-              {formatCurrency(totalSalariesYTD)}
-            </h4>
-            <p className="text-[10px] text-slate-400 font-semibold mt-1">
-              Total payroll payouts tracked
-            </p>
-          </div>
-        </div>
-
-        {/* Oil Company Payouts */}
-        <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Company Payouts YTD</span>
-            <ArrowRightLeft className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div>
-            <h4 className="text-xl font-black text-slate-800">
-              {formatCurrency(totalCompanyPaymentsYTD)}
-            </h4>
-            <p className="text-[10px] text-slate-400 font-semibold mt-1">
-              Payments made to Oil Companies
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Recharts Chart Layouts ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Trend Bar Chart */}
-        <div className="lg:col-span-2 bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex justify-between items-center">
-            <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">Cash Inflow vs Outflow Trend</h4>
-            <span className="text-[10px] text-slate-400 font-bold bg-slate-50 px-2.5 py-1 rounded-full">Last 6 Months</span>
-          </div>
-
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyTrendData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" tickLine={false} style={{ fontSize: 10, fill: "#94a3b8" }} />
-                <YAxis tickLine={false} axisLine={false} style={{ fontSize: 10, fill: "#94a3b8" }} />
-                <Tooltip
-                  cursor={{ fill: "#f8fafc" }}
-                  contentStyle={{ background: "#ffffff", borderRadius: 12, border: "1px solid #e2e8f0" }}
-                />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="Inflow" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Outflow" fill="#ef4444" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Asset Allocation Pie Chart */}
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex justify-between items-center">
-            <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">Asset Allocation</h4>
-            <PieIcon className="w-4 h-4 text-indigo-600" />
-          </div>
-
-          {assetAllocationData.length === 0 ? (
-            <div className="flex items-center justify-center h-72 text-slate-400 text-xs">
-              No balances configured to show.
-            </div>
-          ) : (
-            <div className="h-72 flex flex-col justify-between">
-              <div className="h-52 relative">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={assetAllocationData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={55}
-                      outerRadius={75}
-                      paddingAngle={4}
-                      dataKey="value"
-                    >
-                      {assetAllocationData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ background: "#ffffff", borderRadius: 12, border: "1px solid #e2e8f0" }} />
-                  </PieChart>
+            <div className="h-[225px] w-full min-w-0">
+              {mounted ? (
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <AreaChart data={monthlyTrendData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="finInflowArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={BRAND} stopOpacity={0.2} />
+                        <stop offset="95%" stopColor={BRAND} stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="finOutflowArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#D97706" stopOpacity={0.18} />
+                        <stop offset="95%" stopColor="#D97706" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.2)" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      tick={{ fontSize: 11, fill: "#64748B" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => formatCompactINR(Number(v))}
+                    />
+                    <Tooltip content={<CashflowTooltip />} />
+                    <Area type="monotone" dataKey="Inflow" stroke={BRAND} strokeWidth={2} fill="url(#finInflowArea)" />
+                    <Area type="monotone" dataKey="Outflow" stroke="#D97706" strokeWidth={2} fill="url(#finOutflowArea)" />
+                  </AreaChart>
                 </ResponsiveContainer>
-              </div>
+              ) : (
+                <div className="h-full w-full bg-slate-50 dark:bg-slate-900/50 rounded" />
+              )}
+            </div>
 
-              {/* Pie Labels Legend */}
-              <div className="flex flex-wrap gap-x-3 gap-y-1.5 justify-center text-[10px] text-slate-500 font-semibold px-2">
-                {assetAllocationData.map((d, index) => (
-                  <span key={d.name} className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                    {d.name}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Sub-navigation Cards ── */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-        <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">Quick Navigation Ledger Hubs</h4>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Link
-            href="/admin/accounts"
-            className="flex items-center gap-3 p-4 bg-slate-50 hover:bg-indigo-50 border border-slate-100 rounded-2xl transition group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center font-bold">
-              <Wallet className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-indigo-900 block">Personal Accounts</span>
-              <span className="text-[10px] text-slate-400 font-medium">CRUD & Wallets</span>
-            </div>
-          </Link>
-
-          <Link
-            href="/admin/accounts/agency-account"
-            className="flex items-center gap-3 p-4 bg-slate-50 hover:bg-indigo-50 border border-slate-100 rounded-2xl transition group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
-              <Building2 className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-indigo-900 block">
-                Agency Accounts ({agencyAccounts.length})
+            <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <span>This Month In: {formatCurrency(monthlyInflow)}</span>
+              <span>
+                Agency Pool:{" "}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {formatCurrency(totalAgencyBalance)}
+                </strong>
               </span>
-              <span className="text-[10px] text-slate-400 font-medium">Auto-Sync Logs</span>
             </div>
-          </Link>
-
-          <Link
-            href="/admin/accounts/udhaari"
-            className="flex items-center gap-3 p-4 bg-slate-50 hover:bg-indigo-50 border border-slate-100 rounded-2xl transition group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-indigo-900 block">Udhaari Ledger</span>
-              <span className="text-[10px] text-slate-400 font-medium">Outstanding Balances</span>
-            </div>
-          </Link>
-
-          <Link
-            href="/admin/accounts/transfer"
-            className="flex items-center gap-3 p-4 bg-slate-50 hover:bg-indigo-50 border border-slate-100 rounded-2xl transition group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center font-bold">
-              <ArrowRightLeft className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-indigo-900 block">Fund Transfer</span>
-              <span className="text-[10px] text-slate-400 font-medium">Double-Entry Booking</span>
-            </div>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── Recent Consolidated Activity ── */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-        <div className="flex justify-between items-center">
-          <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">Recent Personal Transactions Log</h4>
-          <Link
-            href="/admin/accounts"
-            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 transition"
-          >
-            View All Ledger Statements <ArrowRight className="w-3 h-3" />
-          </Link>
-        </div>
-
-        {transactions.length === 0 ? (
-          <div className="text-center py-10 text-slate-400 text-xs">
-            No transactions found.
           </div>
-        ) : (
-          <div className="space-y-3">
-            {transactions.slice(0, 5).map((t) => {
-              const isDebit = ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
 
-              return (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between p-3.5 hover:bg-slate-50 border border-slate-50 rounded-2xl transition"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={cn(
-                        "w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs",
-                        isDebit ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"
-                      )}
-                    >
-                      {isDebit ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 block">{t.description}</span>
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+          {/* Col 3 (4 cols): Asset Allocation Donut */}
+          <div className="lg:col-span-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Asset Allocation
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Holdings distribution across accounts
+                </p>
+              </div>
+              <Link
+                href="/admin/accounts"
+                className="text-xs font-medium hover:underline text-blue-600 dark:text-blue-400"
+              >
+                Manage
+              </Link>
+            </div>
+
+            {assetAllocationData.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                No positive account balances configured yet.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-4">
+                  <div className="relative w-[136px] h-[136px] shrink-0">
+                    {mounted && (
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                        <PieChart>
+                          <Pie
+                            data={assetAllocationData}
+                            dataKey="value"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={42}
+                            outerRadius={60}
+                            paddingAngle={3}
+                            strokeWidth={0}
+                          >
+                            {assetAllocationData.map((_, idx) => (
+                              <Cell key={idx} fill={PALETTE[idx % PALETTE.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={<AllocationTooltip />} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                        {formatCompactINR(totalAllocated)}
                       </span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Holdings</span>
                     </div>
                   </div>
-                  <span className={cn("text-xs font-black", isDebit ? "text-rose-600" : "text-emerald-600")}>
-                    {isDebit ? "-" : "+"}{formatCurrency(t.amount)}
+
+                  <div className="flex-1 space-y-2 text-xs max-h-[140px] overflow-y-auto pr-1">
+                    {assetAllocationData.slice(0, 6).map((d, idx) => {
+                      const pct = totalAllocated > 0 ? Math.round((d.value / totalAllocated) * 100) : 0;
+                      return (
+                        <div key={d.name} className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 min-w-0 text-slate-600 dark:text-slate-300">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: PALETTE[idx % PALETTE.length] }}
+                            />
+                            <span className="truncate">{d.name}</span>
+                          </span>
+                          <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white shrink-0">
+                            {pct}%
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                  <span>{assetAllocationData.length} Funded Accounts</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {formatCurrency(totalAllocated)}
                   </span>
                 </div>
-              );
-            })}
+              </>
+            )}
           </div>
-        )}
+        </section>
+
+        {/* ── ROW 2: 5-Tile Executive Financial Strip (ErpMiniStatTile) ─────────── */}
+        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <ErpMiniStatTile
+            label="Total Assets"
+            value={formatCompactINR(totalAssets)}
+            subtext={`Loans: -${formatCompactINR(totalLiabilities)}`}
+            icon={<Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+            href="/admin/accounts"
+            accentColor="#10B981"
+          />
+          <ErpMiniStatTile
+            label={`Agency Books (${agencyAccounts.length})`}
+            value={formatCompactINR(totalAgencyBalance)}
+            subtext="Auto-sync bank ledgers"
+            icon={<Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+            href="/admin/accounts/agency-account"
+            accentColor={BRAND}
+          />
+          <ErpMiniStatTile
+            label="Udhaari Net Position"
+            value={formatCompactINR(netUdhaari)}
+            subtext={`Given ${formatCompactINR(udhaariGivenOut)} · Taken ${formatCompactINR(udhaariTakenOut)}`}
+            icon={<BookOpen className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+            href="/admin/accounts/udhaari"
+            accentColor="#D97706"
+          />
+          <ErpMiniStatTile
+            label="Salary Drawings YTD"
+            value={formatCompactINR(totalSalariesYTD)}
+            subtext={`${salaryDrawings.length} payroll vouchers`}
+            icon={<Users className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+            href="/admin/accounts/agency-account"
+            accentColor="#7C3AED"
+          />
+          <ErpMiniStatTile
+            label="Company Payouts YTD"
+            value={formatCompactINR(totalCompanyPaymentsYTD)}
+            subtext={`${companyPayments.length} plant remittances`}
+            icon={<ArrowRightLeft className="w-4 h-4 text-teal-600 dark:text-teal-400" />}
+            href="/admin/accounts/agency-account"
+            accentColor="#0D9488"
+          />
+        </section>
+
+        {/* ── ROW 3: Account Watchlist + Recent Transactions Ledger ─────────────── */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Active Accounts Watchlist (4 cols) */}
+          <div className="lg:col-span-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden flex flex-col">
+            <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-4 h-4 text-slate-500" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Account Watchlist
+                </h2>
+              </div>
+              <Link
+                href="/admin/accounts"
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+
+            {sortedAccounts.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-400">No accounts configured yet.</div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {sortedAccounts.slice(0, 6).map((acc) => (
+                  <Link
+                    key={acc.id}
+                    href={`/admin/accounts/${acc.id}`}
+                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {acc.name}
+                        </span>
+                        {acc.isAgencyAccount && <ErpStatusChip status="PENDING" label="Agency" />}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {acc.accountType}
+                        {acc.bankName ? ` · ${acc.bankName}` : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "text-xs font-mono font-semibold tabular-nums shrink-0",
+                        acc.accountType === "LOAN"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-900 dark:text-white"
+                      )}
+                    >
+                      {formatCurrency(acc.currentBalance)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Personal Transactions Log (8 cols) */}
+          <div className="lg:col-span-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden flex flex-col">
+            <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Recent Personal Transactions
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Latest debits, credits & transfers across wallets
+                </p>
+              </div>
+              <Link
+                href="/admin/accounts"
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+              >
+                All Statements
+              </Link>
+            </div>
+
+            {transactions.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-400">
+                No transactions recorded yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {transactions.slice(0, 6).map((t) => {
+                  const isDebit = [
+                    "EXPENSE",
+                    "TRANSFER_OUT",
+                    "UDHAARI_GIVEN",
+                    "AGENCY_WITHDRAWAL",
+                    "PAID_TO",
+                  ].includes(t.type);
+
+                  return (
+                    <div
+                      key={t.id}
+                      className={cn(
+                        "px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors border-l-2",
+                        isDebit ? "border-l-rose-500" : "border-l-emerald-500"
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={cn(
+                            "w-7 h-7 rounded-md flex items-center justify-center shrink-0",
+                            isDebit
+                              ? "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                              : "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          )}
+                        >
+                          {isDebit ? (
+                            <ArrowDownRight className="w-3.5 h-3.5" />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {t.description}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-mono">
+                              {new Date(t.date).toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-medium">
+                              {t.type.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        className={cn(
+                          "text-xs font-mono font-semibold tabular-nums shrink-0",
+                          isDebit
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-emerald-600 dark:text-emerald-400"
+                        )}
+                      >
+                        {isDebit ? "-" : "+"}
+                        {formatCurrency(t.amount)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ── ROW 4: Quick Navigation Bar (Identical to Admin Dashboard) ─────────── */}
+        <ErpQuickNavBar
+          label="Finance Workspace Directory"
+          brand={BRAND}
+          items={[
+            {
+              label: "Personal Accounts",
+              href: "/admin/accounts",
+              icon: <Wallet className="w-3.5 h-3.5" />,
+            },
+            {
+              label: "Agency Account",
+              href: "/admin/accounts/agency-account",
+              icon: <Building2 className="w-3.5 h-3.5" />,
+              badge: agencyAccounts.length,
+            },
+            {
+              label: "Fund Transfer",
+              href: "/admin/accounts/transfer",
+              icon: <ArrowRightLeft className="w-3.5 h-3.5" />,
+            },
+            {
+              label: "Tax & ITR Summary",
+              href: "/admin/accounts/tax-summary",
+              icon: <Percent className="w-3.5 h-3.5" />,
+            },
+            {
+              label: "Priority Checklist",
+              href: "/admin/accounts/checklist",
+              icon: <ListChecks className="w-3.5 h-3.5" />,
+            },
+            {
+              label: "Udhaari Ledger",
+              href: "/admin/accounts/udhaari",
+              icon: <BookOpen className="w-3.5 h-3.5" />,
+            },
+          ]}
+        />
       </div>
-    </div>
+    </MotionConfig>
   );
 }

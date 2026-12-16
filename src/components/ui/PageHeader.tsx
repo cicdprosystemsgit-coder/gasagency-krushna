@@ -52,7 +52,7 @@ export function PageHeader({ title, subtitle, actions, icon }: PageHeaderProps) 
     >
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
         {icon && (
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600/15 via-indigo-500/10 to-sky-500/5 dark:from-blue-500/20 dark:via-indigo-500/15 dark:to-transparent border border-blue-500/20 dark:border-blue-400/25 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
             {icon}
           </div>
         )}
@@ -99,7 +99,7 @@ export function PageHeader({ title, subtitle, actions, icon }: PageHeaderProps) 
         <div
           role="dialog"
           aria-label={`${title} overview`}
-          className="absolute left-0 top-full mt-2 z-50 w-[min(calc(100vw-24px),380px)] rounded-2xl bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 shadow-xl p-3.5 animate-in fade-in zoom-in-95 duration-150"
+          className="absolute left-0 top-full mt-2 z-50 w-[min(calc(100vw-24px),380px)] rounded-lg bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg p-3.5 animate-in fade-in zoom-in-95 duration-150"
           onPointerEnter={(e) => {
             if (e.pointerType === "mouse") setHovered(true);
           }}

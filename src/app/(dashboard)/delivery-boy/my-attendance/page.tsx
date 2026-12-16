@@ -19,12 +19,12 @@ export default async function MyAttendancePage() {
   const history = await getMyAttendanceHistory(currentMonth, currentYear);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3.5 sm:px-5">
+        <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
           My Attendance
         </h1>
-        <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>
+        <p className="text-xs mt-0.5 text-slate-500 dark:text-slate-400">
           Track your monthly clock-in history and request corrections.
         </p>
       </div>

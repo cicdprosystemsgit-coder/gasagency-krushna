@@ -20,6 +20,7 @@ import {
   regenerateCustomerPortalToken,
 } from "@/app/actions/customers";
 import { Modal } from "@/components/ui/Modal";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { BulkImportModal } from "@/components/customers/BulkImportModal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ExportActions } from "@/components/ui/ExportActions";
@@ -72,19 +73,20 @@ const BUSINESS_TYPES = [
   "Bakery", "Canteen", "Factory", "Caterer", "Other",
 ];
 
-const inputClass = "input";
-const labelClass = "block text-[12px] font-medium mb-1";
-const labelStyle = { color: "var(--color-text-secondary)" };
+const inputClass =
+  "w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20";
+const labelClass = "block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1";
+const labelStyle = undefined;
 
 function EmptyState({ tab }: { tab: "DOMESTIC" | "COMMERCIAL" | "DELETED" }) {
   if (tab === "DELETED") {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <div className="w-14 h-14 rounded-full flex items-center justify-center mb-4 bg-zinc-100">
-          <Trash2 className="w-7 h-7 text-zinc-400" />
+      <div className="flex flex-col items-center justify-center py-16 text-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+        <div className="w-12 h-12 rounded-lg flex items-center justify-center mb-3 bg-slate-100 dark:bg-slate-800">
+          <Trash2 className="w-6 h-6 text-slate-400 dark:text-slate-500" />
         </div>
-        <p className="text-[14px] font-medium text-zinc-700">Trash is empty</p>
-        <p className="text-[12px] mt-1 text-zinc-400">
+        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Trash is empty</p>
+        <p className="text-xs mt-1 text-slate-500 dark:text-slate-400 max-w-md px-4">
           No soft-deleted customers found. Deleted customers will appear here for recovery or unlinking.
         </p>
       </div>
@@ -92,21 +94,18 @@ function EmptyState({ tab }: { tab: "DOMESTIC" | "COMMERCIAL" | "DELETED" }) {
   }
 
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
-      <div
-        className="w-14 h-14 rounded-full flex items-center justify-center mb-4"
-        style={{ background: "#F4F4F5" }}
-      >
+    <div className="flex flex-col items-center justify-center py-16 text-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+      <div className="w-12 h-12 rounded-lg flex items-center justify-center mb-3 bg-slate-100 dark:bg-slate-800">
         {tab === "DOMESTIC" ? (
-          <User className="w-7 h-7" style={{ color: "#A1A1AA" }} />
+          <User className="w-6 h-6 text-slate-400 dark:text-slate-500" />
         ) : (
-          <Building2 className="w-7 h-7" style={{ color: "#A1A1AA" }} />
+          <Building2 className="w-6 h-6 text-slate-400 dark:text-slate-500" />
         )}
       </div>
-      <p className="text-[14px] font-medium" style={{ color: "#52525B" }}>
+      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
         No {tab === "DOMESTIC" ? "regular" : "commercial"} customers yet
       </p>
-      <p className="text-[12px] mt-1" style={{ color: "#A1A1AA" }}>
+      <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">
         Add your first {tab === "DOMESTIC" ? "domestic connection holder" : "commercial establishment"}
       </p>
     </div>
@@ -511,262 +510,272 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
   const addTypeLabel = activeTab === "COMMERCIAL" ? "Commercial Customer" : "Regular Customer";
 
   return (
-    <div>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Stats strip */}
-      <div className="grid grid-cols-2 gap-3 mb-5 sm:grid-cols-4">
-        {[
-          { label: "Regular Customers", value: counts.domestic, color: "#2563EB", icon: <User className="w-4 h-4" /> },
-          { label: "Commercial Customers", value: counts.commercial, color: "#7C3AED", icon: <Building2 className="w-4 h-4" /> },
-          { label: "Active Status", value: counts.active, color: "#16A34A", icon: <CheckCircle className="w-4 h-4" /> },
-          { label: "Trash / Deleted", value: counts.deleted, color: "#DC2626", icon: <Trash2 className="w-4 h-4" /> },
-        ].map((s) => (
-          <div
-            key={s.label}
-            className="rounded-xl px-4 py-3 flex items-center gap-3 bg-white border border-zinc-200 shadow-xs"
-          >
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-              style={{ background: s.color + "18", color: s.color }}
-            >
-              {s.icon}
-            </div>
-            <div>
-              <p className="text-[11px] font-medium text-zinc-500 uppercase tracking-wide">{s.label}</p>
-              <p className="text-[18px] font-bold text-zinc-900 leading-tight">
-                {s.value.toLocaleString()}
-              </p>
-            </div>
-          </div>
-        ))}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <ErpMiniStatTile
+          label="Regular Customers"
+          value={counts.domestic.toLocaleString()}
+          subtext="Domestic connections"
+          icon={<User className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Commercial Customers"
+          value={counts.commercial.toLocaleString()}
+          subtext="B2B & institutional"
+          icon={<Building2 className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          accentColor="#7C3AED"
+        />
+        <ErpMiniStatTile
+          label="Active Status"
+          value={counts.active.toLocaleString()}
+          subtext="Eligible for dispatch"
+          icon={<CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Trash / Deleted"
+          value={counts.deleted.toLocaleString()}
+          subtext="Recoverable archive"
+          icon={<Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          accentColor="#E11D48"
+        />
       </div>
 
-      {/* Tabs */}
-      {noTabsPermitted ? (
-        <NoTabsPermittedBanner pageName="Customer Management" />
-      ) : (
-      <div className="flex gap-2 mb-4 p-1 rounded-xl bg-zinc-100 w-fit">
-        {isTabAllowed("DOMESTIC") && (
-          <button
-            onClick={() => setActiveTab("DOMESTIC")}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
-            style={
-              effectiveTab === "DOMESTIC"
-                ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-                : { color: "#71717A" }
-            }
-          >
-            <User className="w-3.5 h-3.5" />
-            Regular Customers
-            <span
-              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-              style={{
-                background: effectiveTab === "DOMESTIC" ? "#EFF6FF" : "#E4E4E7",
-                color: effectiveTab === "DOMESTIC" ? "#2563EB" : "#71717A",
-              }}
+      {/* Tabs + Toolbar Container */}
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-3.5 sm:p-4 space-y-3">
+        {/* Tabs */}
+        {noTabsPermitted ? (
+          <NoTabsPermittedBanner pageName="Customer Management" />
+        ) : (
+        <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+          {isTabAllowed("DOMESTIC") && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("DOMESTIC")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                effectiveTab === "DOMESTIC"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
             >
-              {counts.domestic.toLocaleString()}
-            </span>
-          </button>
-        )}
-
-        {isTabAllowed("COMMERCIAL") && (
-          <button
-            onClick={() => setActiveTab("COMMERCIAL")}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
-            style={
-              effectiveTab === "COMMERCIAL"
-                ? { background: "#FFFFFF", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-                : { color: "#71717A" }
-            }
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            Commercial Customers
-            <span
-              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-              style={{
-                background: effectiveTab === "COMMERCIAL" ? "#F5F3FF" : "#E4E4E7",
-                color: effectiveTab === "COMMERCIAL" ? "#7C3AED" : "#71717A",
-              }}
-            >
-              {counts.commercial.toLocaleString()}
-            </span>
-          </button>
-        )}
-
-        {canDelete && isTabAllowed("DELETED") && (
-          <button
-            onClick={() => setActiveTab("DELETED")}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-all cursor-pointer"
-            style={
-              effectiveTab === "DELETED"
-                ? { background: "#FFFFFF", color: "#DC2626", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }
-                : { color: "#71717A" }
-            }
-          >
-            <Trash2 className="w-3.5 h-3.5 text-red-500" />
-            Deleted / Trash
-            <span
-              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-              style={{
-                background: effectiveTab === "DELETED" ? "#FEE2E2" : "#E4E4E7",
-                color: effectiveTab === "DELETED" ? "#DC2626" : "#71717A",
-              }}
-            >
-              {counts.deleted.toLocaleString()}
-            </span>
-          </button>
-        )}
-      </div>
-      )}
-
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="relative flex-1 min-w-[200px]">
-          {isFetching ? (
-            <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-blue-500" />
-          ) : (
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+              <User className="w-3.5 h-3.5" />
+              Regular Customers
+              <span
+                className={`ml-0.5 px-1.5 py-0.5 rounded font-mono tabular-nums text-[10px] font-semibold ${
+                  effectiveTab === "DOMESTIC"
+                    ? "bg-blue-600 text-white"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {counts.domestic.toLocaleString()}
+              </span>
+            </button>
           )}
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              activeTab === "DELETED"
-                ? "Search deleted customers by name, phone, code..."
-                : activeTab === "DOMESTIC"
-                ? "Search by name, phone, connection no..."
-                : "Search by name, phone, GST, reg no..."
-            }
-            className="w-full pl-9 pr-3 py-2 rounded-lg text-[13px] border border-zinc-300 bg-zinc-50 outline-none focus:border-blue-400"
-          />
+
+          {isTabAllowed("COMMERCIAL") && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("COMMERCIAL")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                effectiveTab === "COMMERCIAL"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              Commercial Customers
+              <span
+                className={`ml-0.5 px-1.5 py-0.5 rounded font-mono tabular-nums text-[10px] font-semibold ${
+                  effectiveTab === "COMMERCIAL"
+                    ? "bg-violet-600 text-white"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {counts.commercial.toLocaleString()}
+              </span>
+            </button>
+          )}
+
+          {canDelete && isTabAllowed("DELETED") && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("DELETED")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                effectiveTab === "DELETED"
+                  ? "bg-rose-600 text-white"
+                  : "text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Deleted / Trash
+              <span
+                className={`ml-0.5 px-1.5 py-0.5 rounded font-mono tabular-nums text-[10px] font-semibold ${
+                  effectiveTab === "DELETED"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {counts.deleted.toLocaleString()}
+              </span>
+            </button>
+          )}
         </div>
-
-        {activeTab !== "DELETED" && (
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="px-3 py-2 rounded-lg text-[13px] border border-zinc-300 bg-zinc-50 text-zinc-900 outline-none cursor-pointer"
-          >
-            <option value="ALL">All Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </select>
         )}
 
-        {activeTab !== "DELETED" && (
-          <ExportActions
-            onExportPDF={async () => {
-              const agency = await getClientAgencyHeader();
-              await buildPdfReport({
-                agencyName: agency.name,
-                agencySubtitle: agency.subtitle,
-                title: `Customer Directory (${activeTab})`,
-                subtitle: `Loaded Page ${page} of ${totalPages} (${customers.length} records shown)`,
-                filename: `Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.pdf`,
-                orientation: "landscape",
-                kpis: [
-                  { label: "Shown Records", value: pdfInt(customers.length), tone: "info" },
-                  { label: "Total Domestic", value: pdfInt(counts.domestic), tone: "neutral" },
-                  { label: "Total Commercial", value: pdfInt(counts.commercial), tone: "positive" },
-                ],
-                sections: [
-                  {
-                    kind: "table",
-                    head: [["Code", "Customer Name", "Phone", "Type", "Area / Route", "Address", "GST No", "Status"]],
-                    body: customers.map((c) => [
-                      c.customerCode || "-",
-                      c.name,
-                      c.phone,
-                      c.type,
-                      c.areaRoute || "-",
-                      c.address || "-",
-                      c.gstNumber || "-",
-                      c.isActive ? "Active" : "Inactive",
-                    ]),
-                  },
-                ],
-              });
-            }}
-            onExportExcel={async () => {
-              await exportSheetsToExcel(`Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.xlsx`, [
-                {
-                  name: `${activeTab} Customers`,
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px]">
+            {isFetching ? (
+              <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-blue-600 dark:text-blue-400" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+            )}
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                activeTab === "DELETED"
+                  ? "Search deleted customers by name, phone, code..."
+                  : activeTab === "DOMESTIC"
+                  ? "Search by name, phone, connection no..."
+                  : "Search by name, phone, GST, reg no..."
+              }
+              className="w-full pl-8 pr-3 py-2 rounded-md text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          {activeTab !== "DELETED" && (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="px-3 py-2 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none cursor-pointer focus:border-blue-600"
+            >
+              <option value="ALL">All Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
+          )}
+
+          {activeTab !== "DELETED" && (
+            <ExportActions
+              onExportPDF={async () => {
+                const agency = await getClientAgencyHeader();
+                await buildPdfReport({
+                  agencyName: agency.name,
+                  agencySubtitle: agency.subtitle,
                   title: `Customer Directory (${activeTab})`,
-                  subtitle: `Page ${page} of ${totalPages} | Filter: ${statusFilter}`,
+                  subtitle: `Loaded Page ${page} of ${totalPages} (${customers.length} records shown)`,
+                  filename: `Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.pdf`,
                   orientation: "landscape",
-                  columns: [
-                    { header: "Code", key: "code", type: "text" },
-                    { header: "Name", key: "name", type: "text", width: 24 },
-                    { header: "Phone", key: "phone", type: "text" },
-                    { header: "Type", key: "type", type: "text" },
-                    { header: "Area / Route", key: "areaRoute", type: "text" },
-                    { header: "Address", key: "address", type: "text", wrap: true, width: 32 },
-                    { header: "Email", key: "email", type: "text" },
-                    { header: "GST Number", key: "gstNumber", type: "text" },
-                    { header: "Status", key: "status", type: "text" },
+                  kpis: [
+                    { label: "Shown Records", value: pdfInt(customers.length), tone: "info" },
+                    { label: "Total Domestic", value: pdfInt(counts.domestic), tone: "neutral" },
+                    { label: "Total Commercial", value: pdfInt(counts.commercial), tone: "positive" },
                   ],
-                  rows: customers.map((c) => ({
-                    code: c.customerCode ?? "",
-                    name: c.name,
-                    phone: c.phone,
-                    type: c.type,
-                    areaRoute: c.areaRoute ?? "",
-                    address: c.address ?? "",
-                    email: c.email ?? "",
-                    gstNumber: c.gstNumber ?? "",
-                    status: c.isActive ? "Active" : "Inactive",
-                  })),
-                },
-              ]);
-            }}
-            disabled={customers.length === 0}
-          />
-        )}
+                  sections: [
+                    {
+                      kind: "table",
+                      head: [["Code", "Customer Name", "Phone", "Type", "Area / Route", "Address", "GST No", "Status"]],
+                      body: customers.map((c) => [
+                        c.customerCode || "-",
+                        c.name,
+                        c.phone,
+                        c.type,
+                        c.areaRoute || "-",
+                        c.address || "-",
+                        c.gstNumber || "-",
+                        c.isActive ? "Active" : "Inactive",
+                      ]),
+                    },
+                  ],
+                });
+              }}
+              onExportExcel={async () => {
+                await exportSheetsToExcel(`Customers_${activeTab}_Page${page}_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+                  {
+                    name: `${activeTab} Customers`,
+                    title: `Customer Directory (${activeTab})`,
+                    subtitle: `Page ${page} of ${totalPages} | Filter: ${statusFilter}`,
+                    orientation: "landscape",
+                    columns: [
+                      { header: "Code", key: "code", type: "text" },
+                      { header: "Name", key: "name", type: "text", width: 24 },
+                      { header: "Phone", key: "phone", type: "text" },
+                      { header: "Type", key: "type", type: "text" },
+                      { header: "Area / Route", key: "areaRoute", type: "text" },
+                      { header: "Address", key: "address", type: "text", wrap: true, width: 32 },
+                      { header: "Email", key: "email", type: "text" },
+                      { header: "GST Number", key: "gstNumber", type: "text" },
+                      { header: "Status", key: "status", type: "text" },
+                    ],
+                    rows: customers.map((c) => ({
+                      code: c.customerCode ?? "",
+                      name: c.name,
+                      phone: c.phone,
+                      type: c.type,
+                      areaRoute: c.areaRoute ?? "",
+                      address: c.address ?? "",
+                      email: c.email ?? "",
+                      gstNumber: c.gstNumber ?? "",
+                      status: c.isActive ? "Active" : "Inactive",
+                    })),
+                  },
+                ]);
+              }}
+              disabled={customers.length === 0}
+            />
+          )}
 
-        {activeTab !== "DELETED" && (
-          <button
-            onClick={() => setImportOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-medium border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 transition shadow-xs cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            Import Excel
-          </button>
-        )}
+          {activeTab !== "DELETED" && (
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              Import Excel
+            </button>
+          )}
 
-        {canDelete && activeTab !== "DELETED" && totalCount > 0 && (
-          <button
-            onClick={handleDeleteAll}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition shadow-xs cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4 text-red-600" />
-            Move All {activeTab === "DOMESTIC" ? "Regular" : "Commercial"} to Trash
-          </button>
-        )}
+          {canDelete && activeTab !== "DELETED" && totalCount > 0 && (
+            <button
+              type="button"
+              onClick={handleDeleteAll}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              Move All {activeTab === "DOMESTIC" ? "Regular" : "Commercial"} to Trash
+            </button>
+          )}
 
-        {activeTab !== "DELETED" && (
-          <button
-            onClick={() => { setFormError(""); setAddOpen(true); }}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium text-white transition-colors hover:opacity-90 shadow-xs cursor-pointer"
-            style={{ background: "#2563EB" }}
-          >
-            <Plus className="w-4 h-4" />
-            Add {addTypeLabel}
-          </button>
-        )}
+          {activeTab !== "DELETED" && (
+            <button
+              type="button"
+              onClick={() => { setFormError(""); setAddOpen(true); }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add {addTypeLabel}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Selected Action Banner */}
       {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 mb-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 animate-fade-in shadow-xs">
-          <div className="flex items-center gap-2 text-[13px] font-medium">
-            <CheckSquare className="w-4 h-4 text-blue-600" />
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-100">
+          <div className="flex items-center gap-2 text-xs font-medium">
+            <CheckSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <span>
-              <strong>{selectedIds.length}</strong> customer{selectedIds.length > 1 ? "s" : ""} selected
+              <strong className="font-mono tabular-nums">{selectedIds.length}</strong> customer{selectedIds.length > 1 ? "s" : ""} selected
             </span>
             <button
+              type="button"
               onClick={deselectAll}
-              className="text-xs text-blue-600 underline hover:text-blue-800 ml-2 cursor-pointer"
+              className="text-xs text-blue-600 dark:text-blue-400 underline hover:text-blue-800 dark:hover:text-blue-200 ml-2 cursor-pointer"
             >
               Clear Selection
             </button>
@@ -776,16 +785,18 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
             {activeTab === "DELETED" ? (
               <>
                 <button
+                  type="button"
                   onClick={handleRecoverSelected}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Restore Selected ({selectedIds.length})
                 </button>
                 {canDelete && (
                   <button
+                    type="button"
                     onClick={handlePermanentDeleteSelected}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 transition shadow-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Permanently Delete ({selectedIds.length})
@@ -795,8 +806,9 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
             ) : (
               canDelete && (
                 <button
+                  type="button"
                   onClick={handleDeleteSelected}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 transition shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Move Selected ({selectedIds.length}) to Trash
@@ -849,31 +861,33 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
 
       {/* Pagination Controls */}
       {totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-zinc-200 text-[13px] text-zinc-600">
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
           <div>
-            Showing <span className="font-semibold text-zinc-900">{((page - 1) * 50) + 1}</span> to{" "}
-            <span className="font-semibold text-zinc-900">{Math.min(page * 50, totalCount)}</span> of{" "}
-            <span className="font-semibold text-zinc-900">{totalCount.toLocaleString()}</span> customers
+            Showing <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{((page - 1) * 50) + 1}</span> to{" "}
+            <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{Math.min(page * 50, totalCount)}</span> of{" "}
+            <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{totalCount.toLocaleString()}</span> customers
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1 || isFetching}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white disabled:opacity-40 hover:bg-zinc-50 transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5" />
               Previous
             </button>
-            <span className="px-3 py-1.5 font-medium text-zinc-700">
+            <span className="px-2.5 py-1.5 font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
               Page {page} of {totalPages}
             </span>
             <button
+              type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages || isFetching}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white disabled:opacity-40 hover:bg-zinc-50 transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               Next
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -888,7 +902,7 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
       >
         <form onSubmit={handleAdd} className="space-y-4">
           {formError && (
-            <div className="px-3 py-2 rounded-lg text-[12px] bg-red-50 text-red-600 border border-red-200">
+            <div className="px-3 py-2 rounded-md text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
               {formError}
             </div>
           )}
@@ -901,14 +915,14 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
             <button
               type="button"
               onClick={() => setAddOpen(false)}
-              className="flex-1 py-2 rounded-lg text-[13px] font-medium border border-zinc-300 text-zinc-600 transition-colors hover:bg-zinc-50"
+              className="flex-1 py-2 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={formLoading}
-              className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white transition-colors disabled:opacity-60 bg-blue-600 hover:bg-blue-700"
+              className="flex-1 py-2 rounded-md text-xs font-semibold text-white transition-colors disabled:opacity-60 bg-blue-600 hover:bg-blue-700 cursor-pointer"
             >
               {formLoading ? "Saving..." : `Add ${addTypeLabel}`}
             </button>
@@ -926,7 +940,7 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
         {editCustomer && (
           <form onSubmit={handleEdit} className="space-y-4">
             {formError && (
-              <div className="px-3 py-2 rounded-lg text-[12px] bg-red-50 text-red-600 border border-red-200">
+              <div className="px-3 py-2 rounded-md text-xs font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                 {formError}
               </div>
             )}
@@ -939,14 +953,14 @@ export function CustomerManagementClient({ initialCustomers, canDelete, initialC
               <button
                 type="button"
                 onClick={() => setEditCustomer(null)}
-                className="flex-1 py-2 rounded-lg text-[13px] font-medium border border-zinc-300 text-zinc-600 transition-colors hover:bg-zinc-50"
+                className="flex-1 py-2 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={formLoading}
-                className="flex-1 py-2 rounded-lg text-[13px] font-medium text-white transition-colors disabled:opacity-60 bg-blue-600 hover:bg-blue-700"
+                className="flex-1 py-2 rounded-md text-xs font-semibold text-white transition-colors disabled:opacity-60 bg-blue-600 hover:bg-blue-700 cursor-pointer"
               >
                 {formLoading ? "Saving..." : "Save Changes"}
               </button>
@@ -1015,25 +1029,25 @@ function DeletedCustomersTable({
   const allSelected = customers.length > 0 && customers.every((c) => selectedIds.includes(c.id));
 
   return (
-    <div className="rounded-xl overflow-hidden border border-zinc-200 bg-white shadow-xs">
-      <table className="w-full text-[13px]">
+    <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-x-auto">
+      <table className="w-full text-xs">
         <thead>
-          <tr className="bg-zinc-50 border-b border-zinc-200">
-            <th className="w-10 px-4 py-3 text-center">
+          <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+            <th className="w-10 px-4 py-2.5 text-center">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={onToggleSelectAll}
-                className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
               />
             </th>
             {["Customer Name & Phone", "Address", "Type", "Deleted Date", "Actions"].map((h) => (
-              <th key={h} className="px-4 py-3 text-left font-medium text-zinc-500">{h}</th>
+              <th key={h} className="px-4 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px]">{h}</th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {customers.map((c, i) => {
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {customers.map((c) => {
             const isChecked = selectedIds.includes(c.id);
             const displayName = c.name.replace(/\s*\(Deleted\)$/i, "").trim();
             const deletedDateStr = c.deletedAt ? new Date(c.deletedAt).toLocaleDateString("en-IN", {
@@ -1043,82 +1057,86 @@ function DeletedCustomersTable({
             return (
               <tr
                 key={c.id}
-                className={`border-b border-zinc-100 transition-colors ${isChecked ? "bg-blue-50/50" : i % 2 === 0 ? "bg-white" : "bg-zinc-50/40"}`}
+                className={`transition-colors ${isChecked ? "bg-blue-50/60 dark:bg-blue-950/30" : "hover:bg-slate-50 dark:hover:bg-slate-900/50"}`}
               >
-                <td className="w-10 px-4 py-3 text-center">
+                <td className="w-10 px-4 py-2.5 text-center">
                   <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => onToggleSelect(c.id)}
-                    className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => onView(c)}
-                      className="text-left hover:underline font-semibold text-zinc-900"
+                      className="text-left hover:underline font-semibold text-slate-900 dark:text-white cursor-pointer"
                     >
                       {displayName}
                     </button>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-700">
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
                       Deleted
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 mt-0.5 text-zinc-500">
-                    <Phone className="w-3 h-3 text-zinc-400" />
-                    <span className="text-[12px]">{c.phone}</span>
+                  <div className="flex items-center gap-1 mt-0.5 text-slate-500 dark:text-slate-400">
+                    <Phone className="w-3 h-3 text-slate-400" />
+                    <span className="font-mono tabular-nums text-xs">{c.phone}</span>
                   </div>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-2.5">
                   {c.areaRoute && (
                     <div className="mb-1">
-                      <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                         Route: {c.areaRoute}
                       </span>
                     </div>
                   )}
                   {c.address ? (
                     <div className="flex items-start gap-1 max-w-[200px]">
-                      <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0 text-zinc-400" />
-                      <span className="text-[12px] text-zinc-600 line-clamp-2">{c.address}</span>
+                      <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0 text-slate-400" />
+                      <span className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{c.address}</span>
                     </div>
-                  ) : <span className="text-zinc-400">—</span>}
+                  ) : <span className="text-slate-400">—</span>}
                 </td>
-                <td className="px-4 py-3">
-                  <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${c.type === "DOMESTIC" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>
+                <td className="px-4 py-2.5">
+                  <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${c.type === "DOMESTIC" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300" : "bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300"}`}>
                     {c.type === "DOMESTIC" ? "Regular" : "Commercial"}
                   </span>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1 text-zinc-500 text-[12px]">
-                    <Clock className="w-3 h-3 text-zinc-400" />
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-1 font-mono tabular-nums text-slate-500 dark:text-slate-400 text-xs">
+                    <Clock className="w-3 h-3 text-slate-400" />
                     <span>{deletedDateStr}</span>
                   </div>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-2.5">
                   <div className="flex items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={() => onRecover(c)}
                       title="Restore / Recover Customer"
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Restore
                     </button>
                     <button
+                      type="button"
                       onClick={() => onManageLinks(c)}
                       title="Manage Linked Records & Unlink History"
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition cursor-pointer"
                     >
                       <Unlink className="w-3.5 h-3.5" />
                       Linked Records
                     </button>
                     {onPermanentDelete && (
                       <button
+                        type="button"
                         onClick={() => onPermanentDelete(c)}
                         title="Permanently Delete from Database"
-                        className="p-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 transition cursor-pointer"
+                        className="p-1.5 rounded-md text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1222,12 +1240,12 @@ function LinkedHistoryModal({
     >
       <div className="space-y-4">
         {/* Info banner */}
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start justify-between gap-4">
+        <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-100 text-xs flex items-start justify-between gap-4">
           <div className="flex items-start gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-sm">Decouple &amp; Archive System</p>
-              <p className="mt-1 text-amber-800">
+              <p className="font-semibold text-sm">Decouple &amp; Archive System</p>
+              <p className="mt-1 text-amber-800 dark:text-amber-300">
                 This customer is linked to past transactions. Click <strong>&quot;Unlink&quot;</strong> to decouple each record and stamp its name as <em>&quot;{cleanCustomerName} (Permanently Deleted)&quot;</em>. This preserves all financial audits while allowing this customer to be permanently deleted.
               </p>
             </div>
@@ -1235,9 +1253,10 @@ function LinkedHistoryModal({
 
           {totalCount > 0 && (
             <button
+              type="button"
               onClick={handleUnlinkAll}
               disabled={isUnlinkingAll || loading}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg disabled:opacity-50 transition shadow-xs flex-shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-md disabled:opacity-50 transition flex-shrink-0 cursor-pointer"
             >
               {isUnlinkingAll ? (
                 <>
@@ -1256,54 +1275,55 @@ function LinkedHistoryModal({
 
         {/* Content table */}
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-zinc-500 gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+          <div className="py-12 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 gap-2">
+            <Loader2 className="w-6 h-6 animate-spin text-blue-600 dark:text-blue-400" />
             <span className="text-xs">Loading linked records...</span>
           </div>
         ) : records.length === 0 ? (
-          <div className="py-10 text-center rounded-xl bg-emerald-50 border border-emerald-200">
-            <CheckCircle className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
-            <p className="font-bold text-emerald-900 text-sm">0 Linked Records Remaining</p>
-            <p className="text-xs text-emerald-700 mt-1">
+          <div className="py-10 text-center rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+            <CheckCircle className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto mb-2" />
+            <p className="font-semibold text-emerald-900 dark:text-emerald-200 text-sm">0 Linked Records Remaining</p>
+            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
               All history has been decoupled. This customer is completely clean and safe to permanently delete!
             </p>
           </div>
         ) : (
-          <div className="max-h-[400px] overflow-y-auto border border-zinc-200 rounded-xl">
+          <div className="max-h-[400px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg">
             <table className="w-full text-xs">
-              <thead className="bg-zinc-50 sticky top-0 border-b border-zinc-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/90 sticky top-0 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="px-3 py-2.5 text-left font-semibold text-zinc-600">Type</th>
-                  <th className="px-3 py-2.5 text-left font-semibold text-zinc-600">Date</th>
-                  <th className="px-3 py-2.5 text-left font-semibold text-zinc-600">Details</th>
-                  <th className="px-3 py-2.5 text-left font-semibold text-zinc-600">Amount / Qty</th>
-                  <th className="px-3 py-2.5 text-right font-semibold text-zinc-600">Action</th>
+                  <th className="px-3 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300">Type</th>
+                  <th className="px-3 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300">Date</th>
+                  <th className="px-3 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300">Details</th>
+                  <th className="px-3 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300">Amount / Qty</th>
+                  <th className="px-3 py-2.5 text-right font-semibold text-slate-600 dark:text-slate-300">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {records.map((rec) => (
-                  <tr key={`${rec.type}-${rec.id}`} className="hover:bg-zinc-50 transition">
-                    <td className="px-3 py-2.5 font-medium text-zinc-800">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                  <tr key={`${rec.type}-${rec.id}`} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition">
+                    <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-200">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {rec.typeName}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-zinc-500 whitespace-nowrap">
+                    <td className="px-3 py-2.5 font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {new Date(rec.date).toLocaleDateString("en-IN", {
                         day: "numeric", month: "short", year: "numeric"
                       })}
                     </td>
-                    <td className="px-3 py-2.5 text-zinc-700 max-w-[280px] truncate" title={rec.details}>
+                    <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300 max-w-[280px] truncate" title={rec.details}>
                       {rec.details}
                     </td>
-                    <td className="px-3 py-2.5 font-semibold text-zinc-900 whitespace-nowrap">
+                    <td className="px-3 py-2.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                       {rec.amountOrQty}
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       <button
+                        type="button"
                         onClick={() => handleUnlinkSingle(rec.type, rec.id)}
                         disabled={unlinkingId === rec.id}
-                        className="flex items-center gap-1 ml-auto px-2.5 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg disabled:opacity-50 transition cursor-pointer"
+                        className="flex items-center gap-1 ml-auto px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 rounded-md disabled:opacity-50 transition cursor-pointer"
                       >
                         {unlinkingId === rec.id ? (
                           <>
@@ -1325,10 +1345,11 @@ function LinkedHistoryModal({
           </div>
         )}
 
-        <div className="flex justify-end pt-2 border-t border-zinc-100">
+        <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-lg transition"
+            className="px-4 py-2 text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-md transition cursor-pointer"
           >
             Close
           </button>
@@ -1363,87 +1384,92 @@ function DomesticTable({
           return (
             <div
               key={`mob-dom-${c.id}`}
-              className={`p-4 rounded-xl border transition-all ${
+              className={`p-3.5 rounded-lg border transition-colors ${
                 isChecked
-                  ? "border-blue-300 bg-blue-50/40 shadow-xs"
-                  : "border-zinc-200 bg-white shadow-xs"
-              } space-y-3`}
+                  ? "border-blue-400 dark:border-blue-700 bg-blue-50/40 dark:bg-blue-950/30"
+                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]"
+              } space-y-2.5`}
             >
-              <div className="flex items-start gap-3 justify-between">
+              <div className="flex items-start gap-2.5 justify-between">
                 <div className="flex items-start gap-2.5">
                   <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => onToggleSelect(c.id)}
-                    className="w-4 h-4 mt-0.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <div>
                     <button
+                      type="button"
                       onClick={() => onView(c)}
-                      className="font-bold text-zinc-900 text-sm text-left hover:underline"
+                      className="font-semibold text-slate-900 dark:text-white text-sm text-left hover:underline cursor-pointer"
                     >
                       {c.name}
                     </button>
                     {c.customerCode && (
-                      <span className="ml-2 font-mono text-[11px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                      <span className="ml-2 font-mono tabular-nums text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.5 rounded">
                         #{c.customerCode}
                       </span>
                     )}
                   </div>
                 </div>
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold flex-shrink-0"
-                  style={c.isActive
-                    ? { background: "#DCFCE7", color: "#16A34A" }
-                    : { background: "#FEE2E2", color: "#DC2626" }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold flex-shrink-0 ${
+                    c.isActive
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                      : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                  }`}
                 >
                   {c.isActive ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
                   {c.isActive ? "Active" : "Inactive"}
                 </span>
               </div>
 
-              <div className="space-y-1 text-xs text-zinc-600 pl-6.5">
+              <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300 pl-6.5">
                 <div className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-zinc-400" />
-                  <a href={`tel:${c.phone}`} className="text-blue-600 hover:underline font-semibold">
+                  <Phone className="w-3.5 h-3.5 text-slate-400" />
+                  <a href={`tel:${c.phone}`} className="font-mono tabular-nums text-blue-600 dark:text-blue-400 hover:underline font-semibold">
                     {c.phone}
                   </a>
                 </div>
                 {c.areaRoute && (
                   <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                       Route: {c.areaRoute}
                     </span>
                   </div>
                 )}
                 {c.address && (
                   <div className="flex items-start gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 mt-0.5 text-zinc-400 flex-shrink-0" />
+                    <MapPin className="w-3.5 h-3.5 mt-0.5 text-slate-400 flex-shrink-0" />
                     <span className="line-clamp-2">{c.address}</span>
                   </div>
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
+                  type="button"
                   onClick={() => onEdit(c)}
                   title="Edit"
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                 >
                   <Edit2 className="w-3.5 h-3.5 inline mr-1" /> Edit
                 </button>
                 <button
+                  type="button"
                   onClick={() => onToggle(c.id)}
                   title={c.isActive ? "Deactivate" : "Activate"}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 inline mr-1" /> {c.isActive ? "Deactivate" : "Activate"}
                 </button>
                 {onDelete && (
                   <button
+                    type="button"
                     onClick={() => onDelete(c)}
                     title="Delete"
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1455,89 +1481,92 @@ function DomesticTable({
       </div>
 
       {/* DESKTOP TABLE (>=768px) */}
-      <div className="hidden md:block rounded-xl overflow-hidden" style={{ border: "1px solid #E4E4E7" }}>
-        <table className="w-full text-[13px]">
+      <div className="hidden md:block rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-x-auto">
+        <table className="w-full text-xs">
           <thead>
-            <tr style={{ background: "#F8F8F8", borderBottom: "1px solid #E4E4E7" }}>
-              <th className="w-10 px-4 py-3 text-center">
+            <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <th className="w-10 px-4 py-2.5 text-center">
                 <input
                   type="checkbox"
                   checked={allSelected}
                   onChange={onToggleSelectAll}
-                  className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
               </th>
               {["Name & Phone", "Address & Area", "Connection No.", "Status", "Actions"].map((h) => (
-                <th key={h} className="px-4 py-3 text-left font-medium" style={{ color: "#71717A" }}>{h}</th>
+                <th key={h} className="px-4 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px]">{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody>
-            {customers.map((c, i) => {
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {customers.map((c) => {
               const isChecked = selectedIds.includes(c.id);
               return (
                 <tr
                   key={c.id}
-                  style={{
-                    background: isChecked ? "#EFF6FF" : (i % 2 === 0 ? "#FFFFFF" : "#FAFAFA"),
-                    borderBottom: "1px solid #F4F4F5",
-                  }}
+                  className={`transition-colors ${
+                    isChecked
+                      ? "bg-blue-50/60 dark:bg-blue-950/30"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                  }`}
                 >
-                  <td className="w-10 px-4 py-3 text-center">
+                  <td className="w-10 px-4 py-2.5 text-center">
                     <input
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => onToggleSelect(c.id)}
-                      className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
                   </td>
-                  <td className="px-4 py-3">
-                    <button onClick={() => onView(c)} className="text-left hover:underline font-medium" style={{ color: "#18181B" }}>
+                  <td className="px-4 py-2.5">
+                    <button type="button" onClick={() => onView(c)} className="text-left hover:underline font-semibold text-slate-900 dark:text-white cursor-pointer">
                       {c.name}
                     </button>
-                    <div className="flex items-center gap-1 mt-0.5" style={{ color: "#71717A" }}>
+                    <div className="flex items-center gap-1 mt-0.5 text-slate-500 dark:text-slate-400">
                       <Phone className="w-3 h-3" />
-                      <span className="text-[12px]">{c.phone}</span>
+                      <span className="font-mono tabular-nums text-xs">{c.phone}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.areaRoute && (
                       <div className="mb-1">
-                        <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                           {c.areaRoute}
                         </span>
                       </div>
                     )}
                     {c.address ? (
                       <div className="flex items-start gap-1 max-w-[200px]">
-                        <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0 text-zinc-400" />
-                        <span className="text-[12px] line-clamp-2 text-zinc-600">{c.address}</span>
+                        <MapPin className="w-3 h-3 mt-0.5 flex-shrink-0 text-slate-400" />
+                        <span className="text-xs line-clamp-2 text-slate-600 dark:text-slate-300">{c.address}</span>
                       </div>
-                    ) : <span className="text-zinc-400">—</span>}
+                    ) : <span className="text-slate-400">—</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.customerCode ? (
                       <div className="flex items-center gap-1">
-                        <Hash className="w-3 h-3" style={{ color: "#A1A1AA" }} />
-                        <span className="font-mono text-[12px]" style={{ color: "#2563EB" }}>{c.customerCode}</span>
+                        <Hash className="w-3 h-3 text-slate-400" />
+                        <span className="font-mono tabular-nums text-xs text-blue-600 dark:text-blue-400">{c.customerCode}</span>
                       </div>
-                    ) : <span style={{ color: "#A1A1AA" }}>Not assigned</span>}
+                    ) : <span className="text-slate-400">Not assigned</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-                      style={c.isActive
-                        ? { background: "#DCFCE7", color: "#16A34A" }
-                        : { background: "#FEE2E2", color: "#DC2626" }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        c.isActive
+                          ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                          : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                      }`}
                     >
                       {c.isActive ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
                       {c.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-1.5">
                       {c.portalToken && (
                         <button
+                          type="button"
                           onClick={() => onCopyPortalLink(c)}
                           title="Copy Customer Portal Link"
                           className="btn-action cursor-pointer"
@@ -1546,6 +1575,7 @@ function DomesticTable({
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={() => onEdit(c)}
                         title="Edit"
                         className="btn-action btn-action-primary cursor-pointer"
@@ -1553,6 +1583,7 @@ function DomesticTable({
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => onToggle(c.id)}
                         title={c.isActive ? "Deactivate" : "Activate"}
                         className="btn-action cursor-pointer"
@@ -1561,6 +1592,7 @@ function DomesticTable({
                       </button>
                       {onDelete && (
                         <button
+                          type="button"
                           onClick={() => onDelete(c)}
                           title="Delete"
                           className="btn-action btn-action-danger cursor-pointer"
@@ -1605,55 +1637,57 @@ function CommercialTable({
           return (
             <div
               key={`mob-com-${c.id}`}
-              className={`p-4 rounded-xl border transition-all ${
+              className={`p-3.5 rounded-lg border transition-colors ${
                 isChecked
-                  ? "border-blue-300 bg-blue-50/40 shadow-xs"
-                  : "border-zinc-200 bg-white shadow-xs"
-              } space-y-3`}
+                  ? "border-blue-400 dark:border-blue-700 bg-blue-50/40 dark:bg-blue-950/30"
+                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]"
+              } space-y-2.5`}
             >
-              <div className="flex items-start gap-3 justify-between">
+              <div className="flex items-start gap-2.5 justify-between">
                 <div className="flex items-start gap-2.5">
                   <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => onToggleSelect(c.id)}
-                    className="w-4 h-4 mt-0.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <div>
                     <button
+                      type="button"
                       onClick={() => onView(c)}
-                      className="font-bold text-zinc-900 text-sm text-left hover:underline"
+                      className="font-semibold text-slate-900 dark:text-white text-sm text-left hover:underline cursor-pointer"
                     >
                       {c.name}
                     </button>
                     {c.businessType && (
-                      <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-purple-50 text-purple-700">
+                      <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300">
                         {c.businessType}
                       </span>
                     )}
                   </div>
                 </div>
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold flex-shrink-0"
-                  style={c.isActive
-                    ? { background: "#DCFCE7", color: "#16A34A" }
-                    : { background: "#FEE2E2", color: "#DC2626" }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold flex-shrink-0 ${
+                    c.isActive
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                      : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                  }`}
                 >
                   {c.isActive ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
                   {c.isActive ? "Active" : "Inactive"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs text-zinc-600 pl-6.5">
+              <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300 pl-6.5">
                 {c.contactPerson && (
                   <div>
-                    <span className="text-[10px] text-zinc-400 block font-semibold uppercase">Contact</span>
-                    <span className="font-semibold text-zinc-800">{c.contactPerson}</span>
+                    <span className="text-[10px] text-slate-400 block font-semibold uppercase">Contact</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{c.contactPerson}</span>
                   </div>
                 )}
                 <div>
-                  <span className="text-[10px] text-zinc-400 block font-semibold uppercase">Phone</span>
-                  <a href={`tel:${c.phone}`} className="text-blue-600 hover:underline font-semibold">
+                  <span className="text-[10px] text-slate-400 block font-semibold uppercase">Phone</span>
+                  <a href={`tel:${c.phone}`} className="font-mono tabular-nums text-blue-600 dark:text-blue-400 hover:underline font-semibold">
                     {c.phone}
                   </a>
                 </div>
@@ -1661,49 +1695,52 @@ function CommercialTable({
 
               {c.areaRoute && (
                 <div className="pl-6.5">
-                  <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                     Route: {c.areaRoute}
                   </span>
                 </div>
               )}
 
               {(c.gstNumber || c.customerCode) && (
-                <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-zinc-50 p-2 rounded-lg ml-6.5">
+                <div className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums bg-slate-50 dark:bg-slate-900/70 p-2 rounded-md ml-6.5 border border-slate-100 dark:border-slate-800">
                   {c.gstNumber && (
                     <div>
-                      <span className="text-[10px] text-purple-600 font-sans block">GSTIN</span>
-                      <span className="font-semibold">{c.gstNumber}</span>
+                      <span className="text-[10px] text-purple-600 dark:text-purple-400 font-sans block">GSTIN</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{c.gstNumber}</span>
                     </div>
                   )}
                   {c.customerCode && (
                     <div>
-                      <span className="text-[10px] text-blue-600 font-sans block">Reg No</span>
-                      <span className="font-semibold">{c.customerCode}</span>
+                      <span className="text-[10px] text-blue-600 dark:text-blue-400 font-sans block">Reg No</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{c.customerCode}</span>
                     </div>
                   )}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <button
+                  type="button"
                   onClick={() => onEdit(c)}
                   title="Edit"
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                 >
                   <Edit2 className="w-3.5 h-3.5 inline mr-1" /> Edit
                 </button>
                 <button
+                  type="button"
                   onClick={() => onToggle(c.id)}
                   title={c.isActive ? "Deactivate" : "Activate"}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 inline mr-1" /> {c.isActive ? "Deactivate" : "Activate"}
                 </button>
                 {onDelete && (
                   <button
+                    type="button"
                     onClick={() => onDelete(c)}
                     title="Delete"
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1715,115 +1752,118 @@ function CommercialTable({
       </div>
 
       {/* DESKTOP TABLE (>=768px) */}
-      <div className="hidden md:block rounded-xl overflow-hidden" style={{ border: "1px solid #E4E4E7" }}>
-        <table className="w-full text-[13px]">
+      <div className="hidden md:block rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-x-auto">
+        <table className="w-full text-xs">
           <thead>
-            <tr style={{ background: "#F8F8F8", borderBottom: "1px solid #E4E4E7" }}>
-              <th className="w-10 px-4 py-3 text-center">
+            <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <th className="w-10 px-4 py-2.5 text-center">
                 <input
                   type="checkbox"
                   checked={allSelected}
                   onChange={onToggleSelectAll}
-                  className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
               </th>
               {["Firm / Business", "Contact", "Area / Route", "GST Number", "Reg. Number", "Type", "Status", "Actions"].map((h) => (
-                <th key={h} className="px-4 py-3 text-left font-medium" style={{ color: "#71717A" }}>{h}</th>
+                <th key={h} className="px-4 py-2.5 text-left font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px]">{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody>
-            {customers.map((c, i) => {
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {customers.map((c) => {
               const isChecked = selectedIds.includes(c.id);
               return (
                 <tr
                   key={c.id}
-                  style={{
-                    background: isChecked ? "#EFF6FF" : (i % 2 === 0 ? "#FFFFFF" : "#FAFAFA"),
-                    borderBottom: "1px solid #F4F4F5",
-                  }}
+                  className={`transition-colors ${
+                    isChecked
+                      ? "bg-blue-50/60 dark:bg-blue-950/30"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                  }`}
                 >
-                  <td className="w-10 px-4 py-3 text-center">
+                  <td className="w-10 px-4 py-2.5 text-center">
                     <input
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => onToggleSelect(c.id)}
-                      className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
                   </td>
-                  <td className="px-4 py-3">
-                    <button onClick={() => onView(c)} className="text-left hover:underline font-medium" style={{ color: "#18181B" }}>
+                  <td className="px-4 py-2.5">
+                    <button type="button" onClick={() => onView(c)} className="text-left hover:underline font-semibold text-slate-900 dark:text-white cursor-pointer">
                       {c.name}
                     </button>
                     {c.address && (
-                      <div className="flex items-center gap-1 mt-0.5" style={{ color: "#71717A" }}>
+                      <div className="flex items-center gap-1 mt-0.5 text-slate-500 dark:text-slate-400">
                         <MapPin className="w-3 h-3" />
-                        <span className="text-[12px] truncate max-w-[160px]">{c.address}</span>
+                        <span className="text-xs truncate max-w-[160px]">{c.address}</span>
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     <div>
                       {c.contactPerson && (
                         <div className="flex items-center gap-1">
-                          <User className="w-3 h-3" style={{ color: "#A1A1AA" }} />
-                          <span style={{ color: "#52525B" }}>{c.contactPerson}</span>
+                          <User className="w-3 h-3 text-slate-400" />
+                          <span className="text-slate-700 dark:text-slate-300">{c.contactPerson}</span>
                         </div>
                       )}
                       <div className="flex items-center gap-1 mt-0.5">
-                        <Phone className="w-3 h-3" style={{ color: "#A1A1AA" }} />
-                        <span className="text-[12px]" style={{ color: "#71717A" }}>{c.phone}</span>
+                        <Phone className="w-3 h-3 text-slate-400" />
+                        <span className="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{c.phone}</span>
                       </div>
                       {c.email && (
                         <div className="flex items-center gap-1 mt-0.5">
-                          <Mail className="w-3 h-3" style={{ color: "#A1A1AA" }} />
-                          <span className="text-[12px]" style={{ color: "#71717A" }}>{c.email}</span>
+                          <Mail className="w-3 h-3 text-slate-400" />
+                          <span className="text-xs text-slate-500 dark:text-slate-400">{c.email}</span>
                         </div>
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.areaRoute ? (
-                      <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                         {c.areaRoute}
                       </span>
-                    ) : <span style={{ color: "#A1A1AA" }}>—</span>}
+                    ) : <span className="text-slate-400">—</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.gstNumber ? (
-                      <span className="font-mono text-[12px]" style={{ color: "#7C3AED" }}>{c.gstNumber}</span>
-                    ) : <span style={{ color: "#A1A1AA" }}>—</span>}
+                      <span className="font-mono text-xs text-purple-700 dark:text-purple-400">{c.gstNumber}</span>
+                    ) : <span className="text-slate-400">—</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.customerCode ? (
                       <div className="flex items-center gap-1">
-                        <Hash className="w-3 h-3" style={{ color: "#A1A1AA" }} />
-                        <span className="font-mono text-[12px]" style={{ color: "#2563EB" }}>{c.customerCode}</span>
+                        <Hash className="w-3 h-3 text-slate-400" />
+                        <span className="font-mono tabular-nums text-xs text-blue-600 dark:text-blue-400">{c.customerCode}</span>
                       </div>
-                    ) : <span style={{ color: "#A1A1AA" }}>—</span>}
+                    ) : <span className="text-slate-400">—</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     {c.businessType ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 text-zinc-700">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                         {c.businessType}
                       </span>
-                    ) : <span style={{ color: "#A1A1AA" }}>—</span>}
+                    ) : <span className="text-slate-400">—</span>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-                      style={c.isActive
-                        ? { background: "#DCFCE7", color: "#16A34A" }
-                        : { background: "#FEE2E2", color: "#DC2626" }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        c.isActive
+                          ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                          : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                      }`}
                     >
                       {c.isActive ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
                       {c.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center gap-1.5">
                       {c.portalToken && (
                         <button
+                          type="button"
                           onClick={() => onCopyPortalLink(c)}
                           title="Copy Customer Portal Link"
                           className="btn-action cursor-pointer"
@@ -1832,6 +1872,7 @@ function CommercialTable({
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={() => onEdit(c)}
                         title="Edit"
                         className="btn-action btn-action-primary cursor-pointer"
@@ -1839,6 +1880,7 @@ function CommercialTable({
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => onToggle(c.id)}
                         title={c.isActive ? "Deactivate" : "Activate"}
                         className="btn-action cursor-pointer"
@@ -1847,6 +1889,7 @@ function CommercialTable({
                       </button>
                       {onDelete && (
                         <button
+                          type="button"
                           onClick={() => onDelete(c)}
                           title="Delete"
                           className="btn-action btn-action-danger cursor-pointer"
@@ -2078,22 +2121,22 @@ function CustomerDetailView({
   const displayName = customer.name.replace(/\s*\(Deleted\)$/i, "").trim();
 
   return (
-    <div className="space-y-4 text-[13px]">
-      <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+    <div className="space-y-4 text-xs">
+      <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
         <div
-          className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-base flex-shrink-0"
+          className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-white text-sm flex-shrink-0"
           style={{ background: isDomestic ? "#2563EB" : "#7C3AED" }}
         >
           {displayName.charAt(0).toUpperCase()}
         </div>
         <div>
-          <p className="font-bold text-zinc-900 text-sm">{displayName}</p>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${isDomestic ? "bg-blue-100 text-blue-800" : "bg-purple-100 text-purple-800"}`}>
+          <p className="font-semibold text-slate-900 dark:text-white text-sm">{displayName}</p>
+          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+            <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-semibold ${isDomestic ? "bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300" : "bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300"}`}>
               {isDomestic ? "Regular Customer" : `Commercial (${customer.businessType || "Business"})`}
             </span>
             {customer.areaRoute && (
-              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">
+              <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
                 Route: {customer.areaRoute}
               </span>
             )}
@@ -2102,45 +2145,45 @@ function CustomerDetailView({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-          <p className="text-[11px] text-zinc-400 font-medium">Mobile / Phone</p>
-          <a href={`tel:${customer.phone}`} className="font-semibold text-blue-600 hover:underline">{customer.phone}</a>
+        <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Mobile / Phone</p>
+          <a href={`tel:${customer.phone}`} className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400 hover:underline">{customer.phone}</a>
         </div>
-        <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-          <p className="text-[11px] text-zinc-400 font-medium">{isDomestic ? "Consumer No." : "Reg. Number"}</p>
-          <p className="font-mono font-semibold text-zinc-900">{customer.customerCode || "—"}</p>
+        <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{isDomestic ? "Consumer No." : "Reg. Number"}</p>
+          <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">{customer.customerCode || "—"}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-          <p className="text-[11px] text-zinc-400 font-medium">Area / Route</p>
-          <p className="font-semibold text-zinc-800">{customer.areaRoute || "—"}</p>
+        <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Area / Route</p>
+          <p className="font-semibold text-slate-900 dark:text-slate-100">{customer.areaRoute || "—"}</p>
         </div>
         {!isDomestic && customer.gstNumber ? (
-          <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-            <p className="text-[11px] text-zinc-400 font-medium">GSTIN</p>
-            <p className="font-mono font-semibold text-purple-700">{customer.gstNumber}</p>
+          <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">GSTIN</p>
+            <p className="font-mono font-semibold text-purple-700 dark:text-purple-400">{customer.gstNumber}</p>
           </div>
         ) : (
-          <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-            <p className="text-[11px] text-zinc-400 font-medium">Status</p>
-            <p className="font-semibold text-zinc-800">{customer.isActive ? "Active" : "Inactive"}</p>
+          <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Status</p>
+            <p className="font-semibold text-slate-900 dark:text-slate-100">{customer.isActive ? "Active" : "Inactive"}</p>
           </div>
         )}
       </div>
 
       {customer.address && (
-        <div className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-100">
-          <p className="text-[11px] text-zinc-400 font-medium">Delivery Address</p>
-          <p className="text-zinc-800">{customer.address}</p>
+        <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Delivery Address</p>
+          <p className="text-slate-800 dark:text-slate-200 mt-0.5">{customer.address}</p>
         </div>
       )}
 
       {!customer.isDeleted && (
-        <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200/80 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-blue-800 font-semibold flex items-center gap-1.5">
+        <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-[11px] text-blue-800 dark:text-blue-300 font-semibold flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5" />
               Customer Self-Service Portal Link
             </p>
@@ -2160,13 +2203,13 @@ function CustomerDetailView({
                   await onRegeneratePortalLink(customer.id);
                   setRotating(false);
                 }}
-                className="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-blue-300 bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-50 cursor-pointer"
+                className="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 disabled:opacity-50 cursor-pointer"
               >
                 {rotating ? "Rotating..." : "Rotate Link"}
               </button>
             </div>
           </div>
-          <p className="font-mono text-[11px] text-blue-900/80 break-all">
+          <p className="font-mono text-[11px] text-blue-900/80 dark:text-blue-300 break-all">
             {customer.portalToken ? `/customer/${customer.portalToken}` : "Not generated yet — click Rotate Link."}
           </p>
         </div>

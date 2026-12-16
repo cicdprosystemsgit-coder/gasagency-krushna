@@ -89,11 +89,12 @@ export function NotificationToast() {
       const json = await res.json();
       const list: AppNotification[] = json.data ?? [];
       const unreadCount: number = json.unreadCount ?? 0;
+      const todayDateKey: string | undefined = json.todayDateKey;
 
       // Broadcast latest notifications so NotificationBell stays synced
       window.dispatchEvent(
         new CustomEvent("ga:notifications-updated", {
-          detail: { notifications: list, unreadCount },
+          detail: { notifications: list, unreadCount, todayDateKey },
         })
       );
 
@@ -202,7 +203,7 @@ export function NotificationToast() {
               onDragEnd={(_, info) => {
                 if (info.offset.y < -30) dismissToast(n.id);
               }}
-              className="pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-700/80 shadow-[0_14px_34px_-6px_rgba(0,0,0,0.18)] touch-manipulation cursor-pointer"
+              className="pointer-events-auto relative overflow-hidden rounded-lg bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-lg touch-manipulation cursor-pointer"
               onClick={() => handleOpen(n)}
             >
               <div className="flex items-start gap-3 p-3.5">

@@ -40,7 +40,8 @@ export function SecuritySettingsModal({ userName, role }: SecuritySettingsModalP
         subtitle={userName ? `Manage 2-step verification settings for ${userName}` : "Manage your 2-step verification settings"}
         size="md"
       >
-        <div className="py-2">
+        {/* Account security stays usable in subscription read-only mode */}
+        <div className="py-2" data-readonly="allow">
           <TwoFactorToggle
             variant="card"
             onStatusChange={(enabled) => setIs2FAEnabled(enabled)}

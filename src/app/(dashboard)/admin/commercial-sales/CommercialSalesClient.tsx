@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useTransition, useMemo, useEffect } from "react";
+import { useState, useTransition, useMemo } from "react";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
+import { ErpMiniStatTile, ErpStatusChip } from "@/components/dashboard/DashboardErpPrimitives";
 import { Modal } from "@/components/ui/Modal";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
@@ -109,11 +111,6 @@ export function CommercialSalesClient({
   const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("commercialSales");
   const CS_TABS = ["sales", "cylinders"] as const;
   const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, CS_TABS);
-  useEffect(() => {
-    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
-      setActiveTab(effectiveTab);
-    }
-  }, [noTabsPermitted, effectiveTab, activeTab]);
 
   // Sales tab states
   const [sales, setSales] = useState(initialSales);
@@ -573,12 +570,12 @@ export function CommercialSalesClient({
   }
 
   return (
-    <>
+    <div className="max-w-[1600px] mx-auto space-y-5 pb-8">
       {/* Unified Segmented Tab Selector */}
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Commercial Sales" />
       ) : (
-        <div className="mb-6">
+        <div>
           <PageTabs
             tabs={[
               ...(isTabAllowed("sales")
@@ -605,46 +602,59 @@ export function CommercialSalesClient({
       {!noTabsPermitted && effectiveTab === "sales" ? (
         <>
           {/* Date + Totals bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between bg-white rounded-3xl border border-slate-100 shadow-sm px-6 py-5 mb-6 gap-4 hover:shadow-md transition duration-300">
-            <div className="flex items-center gap-6 flex-wrap">
-              <div className="flex flex-col gap-1.5">
-                <label className="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  Select Sale Date
+          <div
+            className="flex flex-col md:flex-row md:items-center justify-between bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 px-4 sm:px-5 py-4 gap-4"
+            style={{ borderTopWidth: "2px", borderTopColor: "#2563EB" }}
+          >
+            <div className="flex items-center gap-5 flex-wrap">
+              <div className="flex flex-col gap-1">
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Sale Date
                 </label>
                 <CalendarPicker value={selectedDate} onChange={setSelectedDate} />
               </div>
-              <div className="pl-6 border-l border-slate-100">
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+              <div className="pl-5 border-l border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   Deliveries Logged
                 </p>
-                <p className="text-2xl font-black text-slate-800 mt-1">{filteredSales.length}</p>
+                <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                  {filteredSales.length}
+                </p>
               </div>
-              <div className="pl-6 border-l border-slate-100">
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+              <div className="pl-5 border-l border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   Total Day Sales
                 </p>
-                <p className="text-2xl font-black text-green-700 mt-1">{formatCurrency(dayTotal)}</p>
+                <p className="text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {formatCurrency(dayTotal)}
+                </p>
               </div>
             </div>
             {canEdit && (
               <button
+                type="button"
                 onClick={() => {
                   setError("");
                   setModalOpen(true);
                 }}
-                className="flex items-center gap-2 bg-blue-600 text-white px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider hover:bg-blue-700 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 self-stretch md:self-auto text-center justify-center"
+                className="inline-flex items-center justify-center gap-1.5 h-9 bg-blue-600 hover:bg-blue-700 text-white px-4 rounded-md text-xs font-semibold transition-colors cursor-pointer self-stretch md:self-auto"
               >
-                <Plus className="w-4 h-4" /> Log Commercial Sale
+                <Plus className="w-3.5 h-3.5" /> Log Commercial Sale
               </button>
             )}
           </div>
 
           {/* Sales Table / Cards */}
-          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition duration-300">
-            <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/20 flex items-center justify-between flex-wrap gap-3">
-              <h3 className="font-extrabold text-slate-800 text-base tracking-tight">
-                Sales Ledger Statement — {formatDate(selectedDate)}
-              </h3>
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Sales Ledger Statement
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  {formatDate(selectedDate)}
+                </p>
+              </div>
               <ExportActions
                 onExportPDF={handleExportCommercialSalesPDF}
                 onExportExcel={handleExportCommercialSalesExcel}
@@ -653,12 +663,14 @@ export function CommercialSalesClient({
             </div>
 
             {/* MOBILE STACKED CARDS (<768px) */}
-            <div className="block md:hidden divide-y divide-slate-100">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {filteredSales.length === 0 ? (
                 <div className="px-6 py-12 text-center text-slate-400">
-                  <ShoppingCart className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                  <p className="font-extrabold text-slate-700 text-xs">No Sales Documented</p>
-                  <p className="text-[10px] text-slate-400 mt-1">
+                  <ShoppingCart className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-200 text-xs">
+                    No Sales Documented
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
                     No commercial invoices recorded for chosen date.
                   </p>
                 </div>
@@ -667,44 +679,54 @@ export function CommercialSalesClient({
                   <div key={`mob-sale-${s.id}`} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-extrabold text-slate-800 text-sm">{s.customer.name}</p>
-                        <span className={`inline-flex items-center text-[9px] font-extrabold px-2 py-0.5 rounded-full mt-1 ${
-                          s.isOfficeSale 
-                            ? "bg-slate-100 text-slate-600 border border-slate-200" 
-                            : "bg-indigo-50 text-indigo-600 border border-indigo-100"
-                        }`}>
-                          {s.isOfficeSale ? "Office Invoice" : "Mobile Delivery"}
-                        </span>
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm">
+                          {s.customer.name}
+                        </p>
+                        <div className="mt-1">
+                          <ErpStatusChip
+                            status={s.isOfficeSale ? "UNPUNCHED" : "LOADED"}
+                            label={s.isOfficeSale ? "Office Invoice" : "Mobile Delivery"}
+                          />
+                        </div>
                       </div>
                       <div className="text-right">
-                        <span className="font-black text-slate-900 text-sm block">{formatCurrency(s.amount)}</span>
-                        <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-100 font-extrabold px-2 py-0.5 rounded-lg inline-block mt-0.5">
+                        <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white text-sm block">
+                          {formatCurrency(s.amount)}
+                        </span>
+                        <span className="text-[11px] font-mono bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-500/30 font-semibold px-2 py-0.5 rounded inline-block mt-0.5">
                           {s.qty} {s.product.name} @ ₹{s.rate}
                         </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center text-xs">
+                    <div className="grid grid-cols-3 gap-2 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 rounded-md border border-slate-200 dark:border-slate-800 text-center text-xs">
                       <div>
-                        <span className="text-[9px] text-slate-400 uppercase font-bold block">Cash</span>
-                        <span className="font-bold text-emerald-600">{formatCurrency(s.cashCollected)}</span>
+                        <span className="text-[10px] text-slate-400 font-medium block">Cash</span>
+                        <span className="font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {formatCurrency(s.cashCollected)}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-[9px] text-slate-400 uppercase font-bold block">New Udhari</span>
-                        <span className="font-bold text-orange-600">{formatCurrency(s.udhariNew)}</span>
+                        <span className="text-[10px] text-slate-400 font-medium block">New Udhari</span>
+                        <span className="font-mono font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                          {formatCurrency(s.udhariNew)}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-[9px] text-slate-400 uppercase font-bold block">Balance</span>
-                        <span className="font-bold text-rose-600">{formatCurrency(s.balance)}</span>
+                        <span className="text-[10px] text-slate-400 font-medium block">Balance</span>
+                        <span className="font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                          {formatCurrency(s.balance)}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
                       <span>Delivered By: {s.deliveredBy?.name || "Office/Staff"}</span>
                       {canEdit && s.isOfficeSale && (
                         <button
+                          type="button"
                           onClick={() => handleDelete(s.id)}
-                          className="text-rose-600 font-bold hover:underline flex items-center gap-1"
+                          className="text-rose-600 dark:text-rose-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Delete
                         </button>
@@ -717,87 +739,96 @@ export function CommercialSalesClient({
 
             {/* DESKTOP TABLE VIEW (>=768px) */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-[11px] uppercase tracking-wider text-slate-500 font-extrabold">
-                    <th className="px-6 py-4 text-left">Customer</th>
-                    <th className="px-6 py-4 text-left">Product</th>
-                    <th className="px-6 py-4 text-left">Delivered By</th>
-                    <th className="px-6 py-4 text-center">Qty</th>
-                    <th className="px-6 py-4 text-right">Rate</th>
-                    <th className="px-6 py-4 text-right">Amount</th>
-                    <th className="px-6 py-4 text-right">Cash Collected</th>
-                    <th className="px-6 py-4 text-right">Udhari (NEW)</th>
-                    <th className="px-6 py-4 text-right">Udhari (PRE)</th>
-                    <th className="px-6 py-4 text-right">Balance</th>
-                    {canEdit && <th className="px-6 py-4 text-center">Action</th>}
+                  <tr className="bg-slate-50/70 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
+                    <th className="px-4 py-3 text-left">Customer</th>
+                    <th className="px-4 py-3 text-left">Product</th>
+                    <th className="px-4 py-3 text-left">Delivered By</th>
+                    <th className="px-4 py-3 text-center">Qty</th>
+                    <th className="px-4 py-3 text-right">Rate</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3 text-right">Cash</th>
+                    <th className="px-4 py-3 text-right">Udhari (New)</th>
+                    <th className="px-4 py-3 text-right">Udhari (Prev)</th>
+                    <th className="px-4 py-3 text-right">Balance</th>
+                    {canEdit && <th className="px-4 py-3 text-center">Action</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredSales.length === 0 ? (
                     <tr>
-                      <td colSpan={canEdit ? 11 : 10} className="px-6 py-20 text-center">
-                        <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-100">
-                          <ShoppingCart className="w-8 h-8 text-slate-300" />
+                      <td colSpan={canEdit ? 11 : 10} className="px-6 py-16 text-center">
+                        <div className="w-12 h-12 bg-slate-50 dark:bg-slate-800 rounded-md flex items-center justify-center mx-auto mb-3 border border-slate-200 dark:border-slate-700">
+                          <ShoppingCart className="w-6 h-6 text-slate-400" />
                         </div>
-                        <p className="font-extrabold text-slate-700">No Sales Documented</p>
-                        <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                          There are no commercial invoices recorded for the chosen date. Use the button above to log one.
+                        <p className="font-semibold text-slate-800 dark:text-slate-100 text-xs">
+                          No Sales Documented
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
+                          There are no commercial invoices recorded for the chosen date.
                         </p>
                       </td>
                     </tr>
                   ) : (
                     filteredSales.map((s: any) => (
-                      <tr key={s.id} className="hover:bg-slate-50/50 transition">
-                        <td className="px-6 py-4">
-                          <div className="font-extrabold text-slate-800">{s.customer.name}</div>
-                          <span className={`inline-flex items-center text-[9px] font-extrabold px-2 py-0.5 rounded-full mt-1.5 ${
-                            s.isOfficeSale 
-                              ? "bg-slate-100 text-slate-600 border border-slate-200" 
-                              : "bg-indigo-50 text-indigo-600 border border-indigo-100"
-                          }`}>
-                            {s.isOfficeSale ? "Office Invoice" : "Mobile Delivery"}
-                          </span>
+                      <tr
+                        key={s.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {s.customer.name}
+                          </div>
+                          <div className="mt-1">
+                            <ErpStatusChip
+                              status={s.isOfficeSale ? "UNPUNCHED" : "LOADED"}
+                              label={s.isOfficeSale ? "Office Invoice" : "Mobile Delivery"}
+                            />
+                          </div>
                         </td>
-                        <td className="px-6 py-4 text-slate-600 font-semibold">{s.product.name}</td>
-                        <td className="px-6 py-4 text-slate-600 font-semibold">{s.deliveredBy?.name || "Office/Staff"}</td>
-                        <td className="px-6 py-4 text-center">
-                          <span className="bg-blue-50 text-blue-700 border border-blue-100 font-extrabold text-xs px-2.5 py-1 rounded-lg">
+                        <td className="px-4 py-3 text-slate-700 dark:text-slate-200 font-medium">
+                          {s.product.name}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-medium">
+                          {s.deliveredBy?.name || "Office/Staff"}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-500/30 font-mono font-semibold text-xs px-2 py-0.5 rounded">
                             {s.qty}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-right text-slate-600 font-mono font-bold">
+                        <td className="px-4 py-3 text-right text-slate-600 dark:text-slate-300 font-mono tabular-nums font-medium">
                           {formatCurrency(s.rate)}
                         </td>
-                        <td className="px-6 py-4 text-right font-black text-slate-800 font-mono">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                           {formatCurrency(s.amount)}
                         </td>
-                        <td className="px-6 py-4 text-right text-emerald-600 font-mono font-bold">
+                        <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-mono tabular-nums font-semibold">
                           {formatCurrency(s.cashCollected)}
                         </td>
-                        <td className="px-6 py-4 text-right text-orange-600 font-mono font-bold">
+                        <td className="px-4 py-3 text-right text-amber-600 dark:text-amber-400 font-mono tabular-nums font-semibold">
                           {formatCurrency(s.udhariNew)}
                         </td>
-                        <td className="px-6 py-4 text-right text-slate-500 font-mono font-bold">
+                        <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {formatCurrency(s.udhariPrev)}
                         </td>
-                        <td className="px-6 py-4 text-right font-black text-rose-600 font-mono">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400">
                           {formatCurrency(s.balance)}
                         </td>
                         {canEdit && (
-                          <td className="px-6 py-4 text-center">
+                          <td className="px-4 py-3 text-center">
                             {s.isOfficeSale ? (
                               <button
+                                type="button"
                                 onClick={() => handleDelete(s.id)}
                                 title="Delete entry"
-                                className="p-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700 rounded-xl transition duration-150 active:scale-95"
+                                className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded transition-colors cursor-pointer"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             ) : (
-                              <span className="text-[10px] bg-indigo-50 text-indigo-500 font-extrabold px-2.5 py-1 rounded-lg border border-indigo-100">
-                                Logged via App
-                              </span>
+                              <ErpStatusChip status="LOADED" label="App Sync" />
                             )}
                           </td>
                         )}
@@ -805,21 +836,24 @@ export function CommercialSalesClient({
                     ))
                   )}
                   {filteredSales.length > 0 && (
-                    <tr className="bg-slate-50/70 font-black text-slate-700">
-                      <td colSpan={5} className="px-6 py-4 text-right font-extrabold text-xs uppercase tracking-wider text-slate-500">
+                    <tr className="bg-slate-50/70 dark:bg-slate-900/60 font-semibold text-slate-800 dark:text-slate-100 border-t border-slate-200 dark:border-slate-800">
+                      <td
+                        colSpan={5}
+                        className="px-4 py-3 text-right text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                      >
                         Total Day Summary
                       </td>
-                      <td className="px-6 py-4 text-right text-slate-800 font-mono">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
                         {formatCurrency(filteredSales.reduce((a, s) => a + s.amount, 0))}
                       </td>
-                      <td className="px-6 py-4 text-right text-emerald-600 font-mono">
+                      <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                         {formatCurrency(filteredSales.reduce((a, s) => a + s.cashCollected, 0))}
                       </td>
-                      <td className="px-6 py-4 text-right text-orange-600 font-mono">
+                      <td className="px-4 py-3 text-right text-amber-600 dark:text-amber-400 font-mono tabular-nums">
                         {formatCurrency(filteredSales.reduce((a, s) => a + s.udhariNew, 0))}
                       </td>
-                      <td className="px-6 py-4"></td>
-                      <td className="px-6 py-4 text-right text-rose-600 font-mono">
+                      <td className="px-4 py-3"></td>
+                      <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400 font-mono tabular-nums">
                         {formatCurrency(filteredSales.reduce((a, s) => a + s.balance, 0))}
                       </td>
                       {canEdit && <td></td>}
@@ -832,70 +866,67 @@ export function CommercialSalesClient({
         </>
       ) : (
         /* Tab 2: Cylinder Directory and ledger statement */
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Cylinder Analytics Cards Panel */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col hover:shadow-md transition duration-200 bg-gradient-to-br from-blue-50/10 to-white">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Total Cylinders Delivered</span>
-              <span className="text-2xl font-black text-blue-600 mt-2 flex items-center gap-2">
-                <ArrowUpCircle className="w-6 h-6 text-blue-500 flex-shrink-0" />
-                {overallCylStats.delivered} <span className="text-xs font-semibold text-slate-500 ml-0.5">pcs</span>
-              </span>
-              <span className="text-[10px] text-slate-400 font-semibold mt-1">Refills dispatched to clients</span>
-            </div>
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col hover:shadow-md transition duration-200 bg-gradient-to-br from-emerald-50/10 to-white">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Total Empty Returned</span>
-              <span className="text-2xl font-black text-emerald-600 mt-2 flex items-center gap-2">
-                <ArrowDownCircle className="w-6 h-6 text-emerald-500 flex-shrink-0" />
-                {overallCylStats.returned} <span className="text-xs font-semibold text-slate-500 ml-0.5">pcs</span>
-              </span>
-              <span className="text-[10px] text-slate-400 font-semibold mt-1">Empty cylinders recovered back</span>
-            </div>
-            <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col hover:shadow-md transition duration-200 bg-gradient-to-br from-purple-50/10 to-white">
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400">Total Empty Pending</span>
-              <span className="text-2xl font-black text-purple-600 mt-2 flex items-center gap-2">
-                <AlertCircle className="w-6 h-6 text-purple-500 flex-shrink-0" />
-                {overallCylStats.pending} <span className="text-xs font-semibold text-slate-500 ml-0.5">pcs</span>
-              </span>
-              <span className="text-[10px] text-slate-400 font-semibold mt-1">Cylinder liabilities outstanding</span>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <ErpMiniStatTile
+              label="Total Cylinders Delivered"
+              value={`${overallCylStats.delivered} pcs`}
+              subtext="Refills dispatched to clients"
+              icon={<ArrowUpCircle className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+              accentColor="#2563EB"
+            />
+            <ErpMiniStatTile
+              label="Total Empty Returned"
+              value={`${overallCylStats.returned} pcs`}
+              subtext="Empty cylinders recovered back"
+              icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+              accentColor="#10B981"
+            />
+            <ErpMiniStatTile
+              label="Total Empty Pending"
+              value={`${overallCylStats.pending} pcs`}
+              subtext="Cylinder liabilities outstanding"
+              icon={<AlertCircle className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+              accentColor="#7C3AED"
+            />
           </div>
 
-          <div className="grid lg:grid-cols-3 gap-6">
+          <div className="grid lg:grid-cols-3 gap-4">
             {/* Left directory panel */}
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col overflow-hidden transition-all duration-300 hover:shadow-md">
-              <div className="p-5 border-b border-slate-100 bg-slate-50/40 backdrop-blur-md">
-                <h4 className="font-extrabold text-slate-800 text-sm uppercase tracking-wider mb-3">
+            <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+              <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Account Selection
-                </h4>
-                {/* Search */}
-                <div className="relative mb-3">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                </h3>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                   <input
                     value={cylinderSearch}
                     onChange={(e) => setCylinderSearch(e.target.value)}
                     placeholder="Search by name or connection code..."
-                    className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white placeholder:text-slate-400/80 transition-all duration-200 shadow-inner"
+                    className="w-full pl-8 pr-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
                   />
                 </div>
-                {/* Status Toggle Filter */}
-                <div className="flex bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/50">
+                <div className="flex bg-slate-100 dark:bg-slate-900 p-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                   <button
+                    type="button"
                     onClick={() => setCylinderFilterStatus("ALL")}
-                    className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase transition ${
+                    className={`flex-1 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                       cylinderFilterStatus === "ALL"
-                        ? "bg-white text-slate-800 shadow-sm"
-                        : "text-slate-500 hover:text-slate-800"
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
                     All Accounts
                   </button>
                   <button
+                    type="button"
                     onClick={() => setCylinderFilterStatus("PENDING")}
-                    className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold uppercase transition ${
+                    className={`flex-1 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                       cylinderFilterStatus === "PENDING"
-                        ? "bg-white text-slate-800 shadow-sm"
-                        : "text-slate-500 hover:text-slate-800"
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
                     Pending Empties
@@ -903,8 +934,8 @@ export function CommercialSalesClient({
                 </div>
               </div>
 
-              {/* Customer Directory List scroll area */}
-              <div className="overflow-y-auto max-h-[450px] min-h-[300px] divide-y divide-slate-100/60 pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-200 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-300">
+              {/* Customer Directory List */}
+              <div className="overflow-y-auto max-h-[450px] min-h-[300px] divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredCylCustomers.map((c) => {
                   const isSelected = selectedCylCustomer?.id === c.id;
                   const totalDelivered = c.deliveries?.reduce((acc, d) => acc + d.deliveredQty, 0) || 0;
@@ -913,38 +944,37 @@ export function CommercialSalesClient({
 
                   return (
                     <button
+                      type="button"
                       key={c.id}
                       onClick={() => {
                         setSelectedCylCustomer(c);
                         setCylDateFrom("");
                         setCylDateTo("");
                       }}
-                      className={`w-full px-5 py-3.5 flex items-center justify-between text-left border-l-4 transition-all duration-200 ${
+                      className={`w-full px-4 py-3 flex items-center justify-between text-left border-l-2 transition-colors cursor-pointer ${
                         isSelected
-                          ? "bg-blue-50/40 border-l-blue-600 shadow-sm"
-                          : "border-l-transparent hover:bg-slate-50/80 hover:translate-x-0.5"
+                          ? "bg-blue-50/60 dark:bg-blue-500/10 border-l-blue-600"
+                          : "border-l-transparent hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs flex-shrink-0 shadow-sm bg-gradient-to-tr from-slate-900 to-slate-800 text-white">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-md flex items-center justify-center font-semibold text-xs flex-shrink-0 bg-slate-900 dark:bg-slate-800 text-white">
                           {c.name.charAt(0).toUpperCase()}
                         </div>
                         <div className="overflow-hidden">
-                          <p className="text-xs font-bold text-slate-800 truncate">{c.name}</p>
-                          <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                            {c.name}
+                          </p>
+                          <p className="text-[11px] text-slate-400 font-mono mt-0.5">
                             #{c.customerCode || "NO CODE"}
                           </p>
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0 pl-2">
                         {pending > 0 ? (
-                          <span className="bg-purple-50 text-purple-700 border border-purple-100 font-extrabold text-[10px] px-2 py-0.5 rounded-full">
-                            {pending} pending
-                          </span>
+                          <ErpStatusChip status="VERIFIED_BY_GODOWN" label={`${pending} pending`} />
                         ) : (
-                          <span className="bg-emerald-50 text-emerald-700 border border-emerald-100 font-extrabold text-[10px] px-2 py-0.5 rounded-full">
-                            Settled
-                          </span>
+                          <ErpStatusChip status="CONFIRMED" label="Settled" />
                         )}
                       </div>
                     </button>
@@ -952,43 +982,46 @@ export function CommercialSalesClient({
                 })}
                 {filteredCylCustomers.length === 0 && (
                   <div className="px-4 py-16 text-center text-slate-400">
-                    <User className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                    <p className="font-extrabold text-slate-700 text-xs">No Profiles Found</p>
+                    <User className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="font-semibold text-slate-700 dark:text-slate-200 text-xs">
+                      No Profiles Found
+                    </p>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Right detailed timeline and date controls */}
-            <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-sm flex flex-col overflow-hidden min-h-[500px] transition-all duration-300 hover:shadow-md">
+            {/* Right detailed timeline */}
+            <div className="lg:col-span-2 bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden min-h-[500px]">
               {!selectedCylCustomer ? (
-                <div className="flex flex-col items-center justify-center flex-1 py-32 text-center text-slate-400 px-6">
-                  <ShoppingCart className="w-12 h-12 text-slate-300 mb-3" />
-                  <h5 className="font-extrabold text-slate-700 text-sm">No Profile Selected</h5>
+                <div className="flex flex-col items-center justify-center flex-1 py-28 text-center text-slate-400 px-6">
+                  <ShoppingCart className="w-10 h-10 text-slate-300 dark:text-slate-600 mb-3" />
+                  <h4 className="font-semibold text-slate-700 dark:text-slate-200 text-sm">
+                    No Profile Selected
+                  </h4>
                   <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                    Please select a commercial customer from the directory to review their detailed cylinder logs.
+                    Select a commercial customer from the directory to review detailed cylinder logs.
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col flex-1">
-                  {/* Detailed Customer Header */}
-                  <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-blue-50/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg bg-indigo-600 text-white shadow">
+                  <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-md flex items-center justify-center font-bold text-sm bg-blue-600 text-white shrink-0">
                         {selectedCylCustomer.name.charAt(0).toUpperCase()}
                       </div>
                       <div>
-                        <h4 className="font-black text-slate-800 text-base tracking-tight">
+                        <h3 className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base">
                           {selectedCylCustomer.name}
-                        </h4>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap text-xs text-slate-500 font-semibold">
+                        </h3>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap text-xs text-slate-500 dark:text-slate-400 font-mono">
                           <span className="flex items-center gap-1">
-                            <Hash className="w-3 h-3 text-slate-400" />
+                            <Hash className="w-3 h-3" />
                             {selectedCylCustomer.customerCode || "No Code"}
                           </span>
-                          <span>•</span>
+                          <span>·</span>
                           <span className="flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-slate-400" />
+                            <Phone className="w-3 h-3" />
                             {selectedCylCustomer.phone}
                           </span>
                         </div>
@@ -1002,49 +1035,58 @@ export function CommercialSalesClient({
                     />
                   </div>
 
-                  {/* Summary row for this specific customer */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 sm:p-6 border-b border-slate-100 bg-slate-50/20">
-                    <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm text-center">
-                      <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Refills Delivered</span>
-                      <p className="text-lg font-black text-blue-600 mt-1">{selectedCylStats.delivered} pcs</p>
+                  {/* Summary row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/30">
+                    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-md border border-slate-200 dark:border-slate-800 text-center">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Refills Delivered
+                      </span>
+                      <p className="text-lg font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+                        {selectedCylStats.delivered} pcs
+                      </p>
                     </div>
-                    <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm text-center">
-                      <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Empty Returned</span>
-                      <p className="text-lg font-black text-emerald-600 mt-1">{selectedCylStats.returned} pcs</p>
+                    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-md border border-slate-200 dark:border-slate-800 text-center">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Empty Returned
+                      </span>
+                      <p className="text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {selectedCylStats.returned} pcs
+                      </p>
                     </div>
-                    <div className="bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm text-center">
-                      <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Pending Liability</span>
-                      <p className="text-lg font-black text-purple-600 mt-1">{selectedCylStats.pending} pcs</p>
+                    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-md border border-slate-200 dark:border-slate-800 text-center">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Pending Liability
+                      </span>
+                      <p className="text-lg font-bold font-mono tabular-nums text-violet-600 dark:text-violet-400 mt-0.5">
+                        {selectedCylStats.pending} pcs
+                      </p>
                     </div>
                   </div>
 
-                  {/* Date Range calendar picker */}
-                  <div className="px-6 py-4 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {/* Date Filter */}
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
                       <Calendar className="w-4 h-4 text-slate-400" />
-                      Filter Transactions By Date
+                      Filter By Date
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <input
-                        type="date"
-                        value={cylDateFrom}
-                        onChange={(e) => setCylDateFrom(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 bg-slate-50/50"
-                      />
-                      <span className="text-slate-400 text-xs font-medium">to</span>
-                      <input
-                        type="date"
-                        value={cylDateTo}
-                        onChange={(e) => setCylDateTo(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 bg-slate-50/50"
+                      <DateRangePicker
+                        dateFrom={cylDateFrom}
+                        dateTo={cylDateTo}
+                        onChange={(from, to) => {
+                          setCylDateFrom(from);
+                          setCylDateTo(to);
+                        }}
+                        align="right"
                       />
                       {(cylDateFrom || cylDateTo) && (
                         <button
+                          type="button"
                           onClick={() => {
                             setCylDateFrom("");
                             setCylDateTo("");
                           }}
-                          className="text-[10px] text-blue-600 hover:text-blue-800 font-extrabold uppercase tracking-wide ml-1 transition"
+                          className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium ml-1 cursor-pointer"
                         >
                           Clear Date
                         </button>
@@ -1052,76 +1094,84 @@ export function CommercialSalesClient({
                     </div>
                   </div>
 
-                  {/* Chronological detailed delivery table */}
-                  <div className="overflow-y-auto max-h-[380px] p-6 bg-slate-50/30">
+                  {/* Timeline logs */}
+                  <div className="overflow-y-auto max-h-[380px] p-4 sm:p-5 bg-slate-50/40 dark:bg-slate-900/20">
                     {deliveriesWithRunningBalance.length === 0 ? (
-                      <div className="text-center py-16 text-slate-400">
-                        <FileText className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                        <p className="font-extrabold text-slate-700 text-xs">No Deliveries Found</p>
-                        <p className="text-[10px] text-slate-400 mt-1">
-                          No delivery boy records match the selected calendar bounds.
+                      <div className="text-center py-14 text-slate-400">
+                        <FileText className="w-9 h-9 mx-auto mb-2 opacity-40" />
+                        <p className="font-semibold text-slate-700 dark:text-slate-200 text-xs">
+                          No Deliveries Found
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          No delivery records match the selected dates.
                         </p>
                       </div>
                     ) : (
-                      <div className="relative border-l-2 border-slate-200/80 ml-4 pl-6 space-y-5">
+                      <div className="relative border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-5 space-y-3">
                         {deliveriesWithRunningBalance.map((d) => {
                           const netChange = d.deliveredQty - d.returnedQty;
                           return (
-                            <div key={d.id} className="relative group">
-                              {/* Timeline indicator circle */}
-                              <span className="absolute -left-[32.5px] top-1.5 w-4 h-4 rounded-full border-2 border-white shadow bg-indigo-500 transition-transform group-hover:scale-110 duration-200" />
+                            <div key={d.id} className="relative">
+                              <span className="absolute -left-[27px] top-2 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 bg-blue-600" />
 
-                              <div className="bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                              <div className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                                 <div>
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full border bg-slate-50 text-slate-600 border-slate-200">
+                                    <span className="text-[11px] font-medium px-2 py-0.5 rounded border bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700">
                                       {d.product?.name ?? "Cylinder"}
                                     </span>
-                                    <span className="text-[10px] text-slate-400 font-bold">
+                                    <span className="text-[11px] font-mono text-slate-400">
                                       {formatDate(d.date)}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-4 mt-2.5">
+                                  <div className="flex items-center gap-4 mt-2">
                                     <div>
-                                      <p className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Delivered</p>
-                                      <p className="text-xs font-black text-slate-800 mt-0.5">{d.deliveredQty} pcs</p>
+                                      <p className="text-[10px] text-slate-400">Delivered</p>
+                                      <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
+                                        {d.deliveredQty} pcs
+                                      </p>
                                     </div>
-                                    <div className="pl-4 border-l border-slate-100">
-                                      <p className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Returned</p>
-                                      <p className="text-xs font-black text-slate-800 mt-0.5">{d.returnedQty} pcs</p>
+                                    <div className="pl-4 border-l border-slate-200 dark:border-slate-800">
+                                      <p className="text-[10px] text-slate-400">Returned</p>
+                                      <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
+                                        {d.returnedQty} pcs
+                                      </p>
                                     </div>
-                                    <div className="pl-4 border-l border-slate-100">
-                                      <p className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400">Change</p>
-                                      <p className={`text-xs font-black mt-0.5 ${netChange > 0 ? "text-purple-600" : netChange < 0 ? "text-emerald-600" : "text-slate-400"}`}>
+                                    <div className="pl-4 border-l border-slate-200 dark:border-slate-800">
+                                      <p className="text-[10px] text-slate-400">Change</p>
+                                      <p
+                                        className={`text-xs font-mono font-semibold ${
+                                          netChange > 0
+                                            ? "text-violet-600 dark:text-violet-400"
+                                            : netChange < 0
+                                            ? "text-emerald-600 dark:text-emerald-400"
+                                            : "text-slate-400"
+                                        }`}
+                                      >
                                         {netChange > 0 ? `+${netChange}` : netChange}
                                       </p>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-2 mt-2.5 flex-wrap">
-                                    <span className="inline-flex text-[9px] font-bold text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200/40">
+                                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                                    <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                                       Handled by {d.deliveredBy?.name || "Delivery Staff"}
                                     </span>
                                     {d.notes && (
-                                      <span className="text-[9px] font-medium text-slate-400 italic">
+                                      <span className="text-[10px] text-slate-400 italic">
                                         Note: {d.notes}
                                       </span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="text-right border-t md:border-t-0 pt-2.5 md:pt-0 flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center">
-                                  <div>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide md:hidden">Status</p>
-                                    <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-100 uppercase tracking-wider">
-                                      {d.status || "DELIVERED"}
-                                    </span>
-                                  </div>
-                                  <div className="md:mt-2.5">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide md:hidden">Running Pending</p>
-                                    <span className="text-[11px] font-extrabold text-slate-500 font-mono bg-slate-50 px-2 py-0.5 rounded border border-slate-200/30">
-                                      Total Pending: {d.runningPending} pcs
-                                    </span>
-                                  </div>
+                                <div className="text-right border-t md:border-t-0 border-slate-100 dark:border-slate-800 pt-2 md:pt-0 flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-1.5">
+                                  <ErpStatusChip
+                                    status={d.status || "DELIVERED"}
+                                    label={d.status || "DELIVERED"}
+                                  />
+                                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                                    Pending: {d.runningPending} pcs
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -1144,22 +1194,22 @@ export function CommercialSalesClient({
         title="Add Commercial Sale Record"
         size="lg"
       >
-        <form onSubmit={handleSubmit} className="space-y-4 p-1">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm animate-shake">
+            <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 px-4 py-2.5 rounded-md text-xs font-medium flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0" />
               {error}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 Customer Account *
               </label>
               <select
                 value={form.customerId}
                 onChange={(e) => setForm({ ...form, customerId: e.target.value })}
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-semibold"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 required
               >
                 <option value="">Select customer...</option>
@@ -1171,13 +1221,13 @@ export function CommercialSalesClient({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 Product Refill *
               </label>
               <select
                 value={form.productId}
                 onChange={(e) => handleRateFromProduct(e.target.value)}
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-semibold"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 required
               >
                 <option value="">Select product...</option>
@@ -1190,13 +1240,13 @@ export function CommercialSalesClient({
             </div>
           </div>
           <div>
-            <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
               Delivered By (Delivery Boy)
             </label>
             <select
               value={form.deliveredById}
               onChange={(e) => setForm({ ...form, deliveredById: e.target.value })}
-              className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-semibold"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
             >
               <option value="">Select delivery boy...</option>
               {deliveryBoys.map((db) => (
@@ -1206,9 +1256,9 @@ export function CommercialSalesClient({
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 Quantity *
               </label>
               <input
@@ -1216,12 +1266,12 @@ export function CommercialSalesClient({
                 min="1"
                 value={form.qty}
                 onChange={(e) => setForm({ ...form, qty: e.target.value })}
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-extrabold"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 Rate (₹) *
               </label>
               <input
@@ -1229,12 +1279,12 @@ export function CommercialSalesClient({
                 min="0"
                 value={form.rate}
                 onChange={(e) => setForm({ ...form, rate: e.target.value })}
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-extrabold"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 Cash Collected (₹)
               </label>
               <input
@@ -1243,21 +1293,21 @@ export function CommercialSalesClient({
                 value={form.cashCollected}
                 onChange={(e) => setForm({ ...form, cashCollected: e.target.value })}
                 placeholder="0"
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 bg-white transition-all font-semibold"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"
               />
             </div>
           </div>
           {form.qty && form.rate && (
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 text-sm font-semibold space-y-1.5">
+            <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-md p-3.5 border border-slate-200 dark:border-slate-800 text-xs font-medium space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-500">Gross Invoice Amount:</span>
-                <span className="font-extrabold text-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Gross Invoice Amount:</span>
+                <span className="font-mono font-semibold text-slate-900 dark:text-white">
                   {formatCurrency(Number(form.qty) * Number(form.rate))}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Outstanding Liability (Udhari):</span>
-                <span className="font-extrabold text-orange-600">
+                <span className="text-slate-500 dark:text-slate-400">Outstanding Liability (Udhari):</span>
+                <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
                   {formatCurrency(
                     Math.max(
                       0,
@@ -1268,24 +1318,24 @@ export function CommercialSalesClient({
               </div>
             </div>
           )}
-          <div className="flex justify-end gap-3 pt-3">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="px-5 py-3 rounded-xl text-xs font-extrabold uppercase tracking-wider text-slate-600 bg-slate-100 hover:bg-slate-200 transition active:scale-95"
+              className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-6 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 transition active:scale-95 duration-100 shadow-md"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 transition-colors cursor-pointer"
             >
               {isPending ? "Saving..." : "Save Sale"}
             </button>
           </div>
         </form>
       </Modal>
-    </>
+    </div>
   );
 }

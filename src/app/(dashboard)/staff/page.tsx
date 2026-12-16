@@ -1,13 +1,28 @@
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
-import { StatsCard } from "@/components/ui/StatsCard";
-import { PunchWidget } from "@/components/ui/PunchWidget";
-import { formatDate, formatCurrency } from "@/lib/utils";
-import { Receipt, ShoppingCart, CreditCard, FileText, ArrowRight, Boxes, ShieldAlert } from "lucide-react";
-import Link from "next/link";
+import { getAgencyTodayRange } from "@/lib/utils";
 import { getTranslations } from "next-intl/server";
 import { checkPermission } from "@/lib/rbac";
+import { getAgencyLiveStockSummary } from "@/lib/stock-accounting";
+import {
+  calcDeltaPct,
+  formatTrendLabel,
+  formatTzDateDisplay,
+  formatTzTimeDisplay,
+  getDashboardAgencyMeta,
+  toTzDateKey,
+} from "@/lib/server/dashboard-agency";
+import {
+  StaffDashboardClient,
+  type StaffDashboardData,
+  type StaffEntryRow,
+  type StaffTrendPoint,
+  type StaffWindowKey,
+  type StaffWindowMetrics,
+} from "@/components/staff/StaffDashboardClient";
+
+export const dynamic = "force-dynamic";
 
 export default async function StaffDashboard() {
   const session = await getSession();
@@ -16,87 +31,256 @@ export default async function StaffDashboard() {
 
   const t = await getTranslations("staff");
   const tNav = await getTranslations("nav");
-  const tDash = await getTranslations("dashboard");
 
-  const today = new Date();
-  const todayStart = new Date(today.setHours(0, 0, 0, 0));
-  const todayEnd = new Date(today.setHours(23, 59, 59, 999));
-
-  // Enforce permission checks
-  const [hasTxnPermission, hasCustomersPermission, hasGstPermission, hasInventoryPermission] = await Promise.all([
+  const [agency, hasTxn, hasCustomers, hasGst, hasInventory] = await Promise.all([
+    getDashboardAgencyMeta(prisma, agencyId),
     checkPermission(session.userId, "transactions", "read"),
     checkPermission(session.userId, "customers", "read"),
     checkPermission(session.userId, "gstInvoices", "read"),
     checkPermission(session.userId, "inventory", "read"),
   ]);
 
-  const [todayTxns, todaySales] = await Promise.all([
-    hasTxnPermission
-      ? prisma.officeTransaction.findMany({ where: { addedById: session.userId, agencyId, date: { gte: todayStart, lte: todayEnd } } })
-      : Promise.resolve([]),
-    hasTxnPermission
-      ? prisma.commercialSale.findMany({ where: { addedById: session.userId, agencyId, date: { gte: todayStart, lte: todayEnd } } })
-      : Promise.resolve([]),
-  ]);
+  const tz = agency.timezone || "Asia/Kolkata";
+  const { todayStart, todayEnd } = getAgencyTodayRange(tz);
+  const sixtyDaysAgoStart = new Date(todayStart.getTime() - 59 * 24 * 60 * 60 * 1000);
 
-  const txnTotal = todayTxns.reduce((a, t) => a + t.amount, 0);
-  const salesTotal = todaySales.reduce((a, s) => a + s.amount, 0);
+  const [txns60d, sales60d, activeCustomersCount, gstInvoicesToday, stockSummary] =
+    await Promise.all([
+      hasTxn
+        ? prisma.officeTransaction.findMany({
+            where: {
+              addedById: session.userId,
+              agencyId,
+              date: { gte: sixtyDaysAgoStart, lte: todayEnd },
+            },
+            select: {
+              id: true,
+              date: true,
+              qty: true,
+              amount: true,
+              paymentMode: true,
+              productName: true,
+              customer: { select: { name: true } },
+              product: { select: { name: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          })
+        : Promise.resolve([]),
+      hasTxn
+        ? prisma.commercialSale.findMany({
+            where: {
+              addedById: session.userId,
+              agencyId,
+              date: { gte: sixtyDaysAgoStart, lte: todayEnd },
+            },
+            select: {
+              id: true,
+              date: true,
+              qty: true,
+              amount: true,
+              cashCollected: true,
+              udhariNew: true,
+              productName: true,
+              customer: { select: { name: true } },
+              product: { select: { name: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          })
+        : Promise.resolve([]),
+      hasCustomers
+        ? prisma.customer.count({ where: { agencyId, isActive: true, isDeleted: false } })
+        : Promise.resolve(0),
+      hasGst
+        ? prisma.gstInvoice.count({
+            where: { agencyId, date: { gte: todayStart, lte: todayEnd } },
+          })
+        : Promise.resolve(0),
+      hasInventory ? getAgencyLiveStockSummary(agencyId, todayEnd) : Promise.resolve(null),
+    ]);
 
-  const allModules = [
-    { label: tNav("office_transactions"), href: "/staff/office-transactions", icon: <Receipt className="w-4 h-4" />, desc: t("officeTxnsDesc"), allowed: hasTxnPermission },
-    { label: tNav("commercial_sales"), href: "/staff/commercial-sales", icon: <ShoppingCart className="w-4 h-4" />, desc: t("commSalesDesc"), allowed: hasTxnPermission },
-    { label: tNav("credit_ledger"), href: "/staff/credit-ledger", icon: <CreditCard className="w-4 h-4" />, desc: t("creditLedgerDesc"), allowed: hasCustomersPermission },
-    { label: tNav("gst_invoicing"), href: "/staff/gst-invoicing", icon: <FileText className="w-4 h-4" />, desc: t("gstInvoicingDesc"), allowed: hasGstPermission },
-    { label: tNav("inventory"), href: "/staff/inventory", icon: <Boxes className="w-4 h-4" />, desc: t("officeStockDesc"), allowed: hasInventoryPermission },
-  ];
+  const trendKeys30: string[] = [];
+  const trendMap = new Map<string, StaffTrendPoint>();
+  for (let i = 29; i >= 0; i--) {
+    const dk = toTzDateKey(new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000), tz);
+    trendKeys30.push(dk);
+    trendMap.set(dk, {
+      dateKey: dk,
+      label: formatTrendLabel(dk),
+      officeRevenue: 0,
+      commercialRevenue: 0,
+      totalRevenue: 0,
+      units: 0,
+    });
+  }
 
-  const allowedModules = allModules.filter(m => m.allowed);
+  for (const txn of txns60d) {
+    const pt = trendMap.get(toTzDateKey(new Date(txn.date), tz));
+    if (!pt) continue;
+    pt.officeRevenue += txn.amount;
+    pt.totalRevenue += txn.amount;
+    pt.units += txn.qty;
+  }
 
-  return (
-    <div>
-      <div className="mb-4">
-        <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>{tDash("title")}</h1>
-        <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>{formatDate(new Date())} — {t("hello")}, {session.name}</p>
-      </div>
-      <PunchWidget />
+  for (const sale of sales60d) {
+    const pt = trendMap.get(toTzDateKey(new Date(sale.date), tz));
+    if (!pt) continue;
+    pt.commercialRevenue += sale.amount;
+    pt.totalRevenue += sale.amount;
+    pt.units += sale.qty;
+  }
 
-      {hasTxnPermission && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-          <StatsCard title={tNav("office_transactions")} value={todayTxns.length} subtitle={formatCurrency(txnTotal)} icon={<Receipt className="w-4 h-4" />} color="blue" />
-          <StatsCard title={tNav("commercial_sales")} value={todaySales.length} subtitle={formatCurrency(salesTotal)} icon={<ShoppingCart className="w-4 h-4" />} color="green" />
-          <StatsCard title={t("totalToday")} value={formatCurrency(txnTotal + salesTotal)} subtitle={t("allTransactions")} icon={<ArrowRight className="w-4 h-4" />} color="purple" />
-          <StatsCard title={t("transactionsCount")} value={todayTxns.length + todaySales.length} subtitle={t("combinedToday")} icon={<Receipt className="w-4 h-4" />} color="orange" />
-        </div>
-      )}
+  const computeWindow = (days: number, offsetDays: number) => {
+    const allowed = new Set<string>();
+    for (let i = offsetDays; i < offsetDays + days; i++) {
+      allowed.add(toTzDateKey(new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000), tz));
+    }
 
-      {allowedModules.length > 0 ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {allowedModules.map((m) => (
-            <Link
-              key={m.href}
-              href={m.href}
-              className="rounded-lg p-4 transition-colors hover:bg-zinc-50 group"
-              style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}
-            >
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-3" style={{ background: "#EFF6FF", color: "#2563EB" }}>
-                {m.icon}
-              </div>
-              <p className="text-[14px] font-semibold mb-1" style={{ color: "#18181B" }}>{m.label}</p>
-              <p className="text-[12px]" style={{ color: "#A1A1AA" }}>{m.desc}</p>
-              <div className="flex items-center gap-1 mt-3 text-[12px] font-medium" style={{ color: "#2563EB" }}>
-                {t("open")} <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="card p-6 flex items-center gap-3.5 bg-zinc-50 border border-zinc-200 rounded-lg">
-          <ShieldAlert className="w-5 h-5 text-zinc-400 flex-shrink-0" />
-          <div className="text-[13px] text-zinc-500">
-            You do not have access to any office features. Please contact your agency administrator to update your role permissions.
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    let officeCount = 0;
+    let officeTotal = 0;
+    let officeQty = 0;
+    let salesCount = 0;
+    let salesTotal = 0;
+    let salesQty = 0;
+    let cash = 0;
+    let online = 0;
+    let udhari = 0;
+    const prodMap = new Map<string, { name: string; qty: number; revenue: number }>();
+
+    const addProd = (name: string, qty: number, rev: number) => {
+      const prev = prodMap.get(name) ?? { name, qty: 0, revenue: 0 };
+      prev.qty += qty;
+      prev.revenue += rev;
+      prodMap.set(name, prev);
+    };
+
+    for (const txn of txns60d) {
+      if (!allowed.has(toTzDateKey(new Date(txn.date), tz))) continue;
+      officeCount += 1;
+      officeTotal += txn.amount;
+      officeQty += txn.qty;
+      const mode = (txn.paymentMode || "CASH").toUpperCase();
+      if (mode === "CASH") cash += txn.amount;
+      else if (mode === "CREDIT" || mode === "UDHARI") udhari += txn.amount;
+      else online += txn.amount;
+      addProd(txn.product?.name || txn.productName || "Counter Item", txn.qty, txn.amount);
+    }
+
+    for (const sale of sales60d) {
+      if (!allowed.has(toTzDateKey(new Date(sale.date), tz))) continue;
+      salesCount += 1;
+      salesTotal += sale.amount;
+      salesQty += sale.qty;
+      cash += sale.cashCollected;
+      udhari += sale.udhariNew;
+      addProd(sale.product?.name || sale.productName || "Commercial", sale.qty, sale.amount);
+    }
+
+    return {
+      metrics: {
+        officeCount,
+        officeTotal,
+        officeQty,
+        salesCount,
+        salesTotal,
+        salesQty,
+        combinedTotal: officeTotal + salesTotal,
+        combinedCount: officeCount + salesCount,
+        totalUnits: officeQty + salesQty,
+        cash,
+        online,
+        udhari,
+        revenueDeltaPct: null as number | null,
+        unitsDeltaPct: null as number | null,
+      },
+      products: Array.from(prodMap.values()).sort((a, b) => b.qty - a.qty).slice(0, 6),
+    };
+  };
+
+  const wToday = computeWindow(1, 0);
+  const wYest = computeWindow(1, 1);
+  wToday.metrics.revenueDeltaPct = calcDeltaPct(wToday.metrics.combinedTotal, wYest.metrics.combinedTotal);
+  wToday.metrics.unitsDeltaPct = calcDeltaPct(wToday.metrics.totalUnits, wYest.metrics.totalUnits);
+
+  const w7 = computeWindow(7, 0);
+  const w7Prev = computeWindow(7, 7);
+  w7.metrics.revenueDeltaPct = calcDeltaPct(w7.metrics.combinedTotal, w7Prev.metrics.combinedTotal);
+  w7.metrics.unitsDeltaPct = calcDeltaPct(w7.metrics.totalUnits, w7Prev.metrics.totalUnits);
+
+  const w30 = computeWindow(30, 0);
+  const w30Prev = computeWindow(30, 30);
+  w30.metrics.revenueDeltaPct = calcDeltaPct(w30.metrics.combinedTotal, w30Prev.metrics.combinedTotal);
+  w30.metrics.unitsDeltaPct = calcDeltaPct(w30.metrics.totalUnits, w30Prev.metrics.totalUnits);
+
+  const windows: Record<StaffWindowKey, StaffWindowMetrics> = {
+    today: wToday.metrics,
+    "7d": w7.metrics,
+    "30d": w30.metrics,
+  };
+
+  const recentEntries: StaffEntryRow[] = [
+    ...txns60d.slice(0, 15).map((txn) => ({
+      id: `off-${txn.id}`,
+      kind: "OFFICE" as const,
+      title: txn.customer?.name || txn.product?.name || txn.productName || "Office Counter",
+      subtitle: txn.product?.name || txn.productName || "Counter Sale",
+      date: txn.date.toISOString(),
+      qty: txn.qty,
+      amount: txn.amount,
+      paymentMode: txn.paymentMode || "CASH",
+    })),
+    ...sales60d.slice(0, 15).map((sale) => ({
+      id: `com-${sale.id}`,
+      kind: "COMMERCIAL" as const,
+      title: sale.customer?.name || "Commercial Customer",
+      subtitle: sale.product?.name || sale.productName || "Commercial Cylinder",
+      date: sale.date.toISOString(),
+      qty: sale.qty,
+      amount: sale.amount,
+      paymentMode: sale.udhariNew > 0 ? "UDHARI" : "PAID",
+    })),
+  ]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 20);
+
+  const officeStockUnits = stockSummary
+    ? stockSummary.products.reduce((s, p) => s + p.officeStock, 0)
+    : 0;
+
+  const data: StaffDashboardData = {
+    staffName: session.name,
+    agency,
+    todayDisplay: formatTzDateDisplay(new Date(), tz),
+    lastSyncedTime: formatTzTimeDisplay(new Date(), tz),
+    permissions: { hasTxn, hasCustomers, hasGst, hasInventory },
+    windows,
+    trend30d: trendKeys30.map((k) => trendMap.get(k)!),
+    productMix: {
+      today: wToday.products,
+      "7d": w7.products,
+      "30d": w30.products,
+    },
+    kpis: {
+      activeCustomersCount,
+      gstInvoicesToday,
+      officeStockUnits,
+    },
+    recentEntries,
+    labels: {
+      hello: t("hello"),
+      totalToday: t("totalToday"),
+      allTransactions: t("allTransactions"),
+      transactionsCount: t("transactionsCount"),
+      combinedToday: t("combinedToday"),
+      open: t("open"),
+      modules: {
+        officeTransactions: tNav("office_transactions"),
+        commercialSales: tNav("commercial_sales"),
+        creditLedger: tNav("credit_ledger"),
+        gstInvoicing: tNav("gst_invoicing"),
+        inventory: tNav("inventory"),
+      },
+    },
+  };
+
+  return <StaffDashboardClient data={data} />;
 }

@@ -29,22 +29,22 @@ export default async function BillingCallbackPage({ searchParams }: PageProps) {
   const isError   = "error" in result;
 
   return (
-    <div className="min-h-[60vh] flex items-center justify-center">
-      <div className="max-w-md w-full text-center space-y-5">
+    <div className="min-h-[60vh] flex items-center justify-center p-4">
+      <div className="max-w-md w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 text-center space-y-5">
 
         {/* Icon */}
         <div className="flex justify-center">
-          {isPaid && <CheckCircle className="w-16 h-16 text-green-500" />}
-          {isFailed && <XCircle className="w-16 h-16 text-red-400" />}
-          {(isPending || isError) && <Clock className="w-16 h-16 text-amber-400" />}
+          {isPaid && <CheckCircle className="w-14 h-14 text-emerald-500" />}
+          {isFailed && <XCircle className="w-14 h-14 text-rose-500" />}
+          {(isPending || isError) && <Clock className="w-14 h-14 text-amber-500" />}
         </div>
 
         {/* Heading */}
         <div>
           {isPaid && (
             <>
-              <h1 className="text-2xl font-extrabold text-zinc-900">Payment Successful!</h1>
-              <p className="text-zinc-500 mt-2 text-sm">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Payment Successful!</h1>
+              <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-xs">
                 Your subscription has been activated.{" "}
                 {result.alreadyActivated && "(Detected from webhook — already active.)"}
               </p>
@@ -52,24 +52,24 @@ export default async function BillingCallbackPage({ searchParams }: PageProps) {
           )}
           {isFailed && (
             <>
-              <h1 className="text-2xl font-extrabold text-zinc-900">Payment Failed</h1>
-              <p className="text-zinc-500 mt-2 text-sm">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Payment Failed</h1>
+              <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-xs">
                 The payment was not completed. No charges have been made.
               </p>
             </>
           )}
           {isPending && !isError && (
             <>
-              <h1 className="text-2xl font-extrabold text-zinc-900">Payment Pending</h1>
-              <p className="text-zinc-500 mt-2 text-sm">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Payment Pending</h1>
+              <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-xs">
                 Your payment is being processed. Your plan will activate automatically once confirmed.
               </p>
             </>
           )}
           {isError && (
             <>
-              <h1 className="text-2xl font-extrabold text-zinc-900">Verification Error</h1>
-              <p className="text-zinc-500 mt-2 text-sm">
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Verification Error</h1>
+              <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-xs">
                 {"error" in result ? result.error : "Could not verify payment status."}
               </p>
             </>
@@ -77,24 +77,23 @@ export default async function BillingCallbackPage({ searchParams }: PageProps) {
         </div>
 
         {/* Order ref */}
-        <p className="text-xs text-zinc-400 font-mono bg-zinc-50 rounded-lg py-2 px-4 inline-block">
+        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-md py-2 px-4 inline-block">
           Order: {orderId}
         </p>
 
         {/* Actions */}
-        <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+        <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
           <Link
             href="/admin/billing"
-            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-medium transition-colors"
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             Back to Billing
           </Link>
           {isPaid && (
             <Link
               href="/admin"
-              className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-medium transition-opacity"
-              style={{ backgroundColor: "var(--color-primary)" }}
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
             >
               Go to Dashboard
             </Link>
@@ -102,8 +101,7 @@ export default async function BillingCallbackPage({ searchParams }: PageProps) {
           {(isFailed || isError) && (
             <Link
               href="/admin/billing"
-              className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-medium"
-              style={{ backgroundColor: "var(--color-primary)" }}
+              className="flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
             >
               Try Again
             </Link>

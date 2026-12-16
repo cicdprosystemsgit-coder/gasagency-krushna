@@ -26,19 +26,21 @@ export default async function CashierVerificationPage({
 
   if ("error" in data && data.error) {
     return (
-      <div className="p-8 text-center text-rose-600 bg-rose-50 rounded-2xl border border-rose-200">
+      <div className="max-w-[1600px] mx-auto p-6 text-center text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 rounded-lg border border-rose-200 dark:border-rose-800/60 text-sm font-medium">
         {data.error}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Cash & Payment Verification Desk"
-        subtitle="Inspect Manager-approved cash denominations and all digital payment methods (PhonePe, GPay, Paytm, Paybook, Others), edit discrepancies, mark verified, and submit to Manager & Admin."
-        icon={<ShieldCheck className="w-5 h-5 text-emerald-600" />}
-      />
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5">
+        <PageHeader
+          title="Cash & Payment Verification Desk"
+          subtitle="Inspect Manager-approved cash denominations and all digital payment methods (PhonePe, GPay, Paytm, Paybook, Others), edit discrepancies, mark verified, and submit to Manager & Admin."
+          icon={<ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />}
+        />
+      </div>
 
       <CashierVerificationClient
         initialDateKey={data.dateKey!}

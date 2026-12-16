@@ -1,31 +1,35 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import Link from "next/link";
+import { motion, MotionConfig } from "framer-motion";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, cn } from "@/lib/utils";
 import {
   Building2,
   AlertCircle,
   ArrowUpRight,
   ArrowDownRight,
   Search,
-  Filter,
   ArrowRight,
   TrendingUp,
   Printer,
   PiggyBank,
   Calendar,
-  Wallet,
-  CheckCircle2,
   Layers,
+  ShieldCheck,
+  Wallet,
 } from "lucide-react";
-import Link from "next/link";
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
-import { cn } from "@/lib/utils";
 import { generateVoucherPDF } from "@/lib/voucher-pdf";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
+import {
+  ErpMiniStatTile,
+  ErpStatusChip,
+  formatCompactINR,
+} from "@/components/dashboard/DashboardErpPrimitives";
 
 interface Transaction {
   id: string;
@@ -58,17 +62,30 @@ interface Account {
   color?: string | null;
 }
 
+interface OwnerDrawing {
+  id: string;
+  date: Date | string;
+  amount: number;
+  description: string;
+  account?: { name?: string | null } | null;
+}
+
 interface AgencyAccountClientProps {
   agencyAccounts: Account[];
   initialTransactions: Transaction[];
-  ownerDrawings: any[];
+  ownerDrawings: OwnerDrawing[];
 }
 
-export function AgencyAccountClient({ agencyAccounts, initialTransactions, ownerDrawings }: AgencyAccountClientProps) {
-  // Active Account Selector ("ALL" or specific account ID)
+const INPUT_CLASS =
+  "w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition";
+
+export function AgencyAccountClient({
+  agencyAccounts,
+  initialTransactions,
+  ownerDrawings,
+}: AgencyAccountClientProps) {
   const [selectedAccountId, setSelectedAccountId] = useState<string>("ALL");
 
-  // Filters State
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | PersonalTxnType>("ALL");
   const [syncFilter, setSyncFilter] = useState<"ALL" | "SYNCED" | "MANUAL">("ALL");
@@ -76,26 +93,24 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
   const { isTabAllowed, resolveActive, noTabsPermitted } = useTabAccess("accounts");
   const ACC_TABS = ["statement", "drawings"] as const;
   const effectiveTab = noTabsPermitted ? null : resolveActive(activeTab, ACC_TABS);
-  useEffect(() => {
-    if (!noTabsPermitted && effectiveTab && effectiveTab !== activeTab) {
-      setActiveTab(effectiveTab);
-    }
-  }, [noTabsPermitted, effectiveTab, activeTab]);
 
-  const selectedAccount = selectedAccountId === "ALL" 
-    ? null 
-    : agencyAccounts.find((a) => a.id === selectedAccountId) || null;
+  const selectedAccount =
+    selectedAccountId === "ALL"
+      ? null
+      : agencyAccounts.find((a) => a.id === selectedAccountId) || null;
 
   const totalCombinedBalance = agencyAccounts.reduce((sum, a) => sum + a.currentBalance, 0);
   const activeBalance = selectedAccount ? selectedAccount.currentBalance : totalCombinedBalance;
 
-  // Transactions scoped to selected account or all agency accounts
-  const scopedTransactions = selectedAccountId === "ALL"
-    ? initialTransactions
-    : initialTransactions.filter((t) => t.accountId === selectedAccountId);
+  const scopedTransactions =
+    selectedAccountId === "ALL"
+      ? initialTransactions
+      : initialTransactions.filter((t) => t.accountId === selectedAccountId);
 
   function handlePrintVoucher(t: Transaction) {
-    const isCredit = !["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
+    const isCredit = !["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN", "AGENCY_WITHDRAWAL"].includes(
+      t.type
+    );
     const accountName = t.account?.name || selectedAccount?.name || "Agency Account";
 
     generateVoucherPDF({
@@ -113,35 +128,40 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
   }
 
   if (agencyAccounts.length === 0) {
-  return (
-      <div className="bg-white rounded-3xl border border-slate-100 p-16 text-center shadow-sm max-w-2xl mx-auto mt-6">
-        <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 mx-auto mb-5">
-          <AlertCircle className="w-8 h-8" />
+    return (
+      <div className="max-w-2xl mx-auto mt-6 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-12 text-center">
+        <div className="w-12 h-12 bg-amber-50 dark:bg-amber-500/15 rounded-md flex items-center justify-center text-amber-600 dark:text-amber-400 mx-auto mb-3">
+          <AlertCircle className="w-6 h-6" />
         </div>
-        <h3 className="text-xl font-bold text-slate-800 mb-2">No Agency Account Configured</h3>
-        <p className="text-slate-500 text-sm max-w-md mx-auto mb-6">
-          To track automated agency cash flows (salary payments, oil company transactions, and business expenses), you can flag one or more of your bank/personal accounts as an <strong className="text-slate-700 font-semibold">Agency Account</strong>.
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white mb-1.5">
+          No Agency Account Configured
+        </h3>
+        <p className="text-slate-500 dark:text-slate-400 text-xs max-w-md mx-auto mb-5 leading-relaxed">
+          To track automated agency cash flows (salary payments, oil company remittances, and business expenses), flag one or more bank accounts as an{" "}
+          <strong className="text-slate-800 dark:text-slate-200 font-semibold">Agency Account</strong>.
         </p>
         <Link
           href="/admin/accounts"
-          className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-5 py-3 rounded-xl transition shadow-sm"
+          className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2 rounded-md transition-colors"
         >
-          Go to Accounts Hub to Configure <ArrowRight className="w-4 h-4" />
+          Go to Personal Accounts to Configure <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
     );
   }
 
-  // Calculate statistics for the active scope (All accounts or selected account)
   const totalInflows = scopedTransactions
-    .filter((t) => ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type))
+    .filter((t) =>
+      ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type)
+    )
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalOutflows = scopedTransactions
-    .filter((t) => ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN", "AGENCY_WITHDRAWAL"].includes(t.type))
+    .filter((t) =>
+      ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN", "AGENCY_WITHDRAWAL"].includes(t.type)
+    )
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // Sync categories breakdown for active scope
   const salarySynced = scopedTransactions
     .filter((t) => t.linkedModule === "SALARY")
     .reduce((sum, t) => sum + t.amount, 0);
@@ -154,9 +174,9 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
     .filter((t) => t.linkedModule === "EXPENSE")
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // Filtered transactions list
+  const netMargin = totalInflows - totalOutflows;
+
   const filteredTransactions = scopedTransactions.filter((t) => {
-    // Search
     if (search.trim()) {
       const term = search.toLowerCase();
       const descMatch = t.description.toLowerCase().includes(term);
@@ -166,10 +186,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
       if (!descMatch && !refMatch && !noteMatch && !accountMatch) return false;
     }
 
-    // Type Filter
     if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
-
-    // Sync Filter
     if (syncFilter === "SYNCED" && !t.linkedModule) return false;
     if (syncFilter === "MANUAL" && t.linkedModule) return false;
 
@@ -178,7 +195,9 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
 
   async function handleExportAgencyPDF() {
     const agency = await getClientAgencyHeader();
-    const scopeLabel = selectedAccount ? selectedAccount.name : `Consolidated (${agencyAccounts.length} Accounts)`;
+    const scopeLabel = selectedAccount
+      ? selectedAccount.name
+      : `Consolidated (${agencyAccounts.length} Accounts)`;
     await buildPdfReport({
       agencyName: agency.name,
       agencySubtitle: agency.subtitle,
@@ -190,15 +209,36 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
         { label: "Book Balance", value: pdfCurrency(activeBalance), tone: "info" },
         { label: "Total Inflow", value: pdfCurrency(totalInflows), tone: "positive" },
         { label: "Total Outflow", value: pdfCurrency(totalOutflows), tone: "negative" },
-        { label: "Net Margin", value: pdfCurrency(totalInflows - totalOutflows), tone: totalInflows - totalOutflows >= 0 ? "positive" : "negative" },
+        {
+          label: "Net Margin",
+          value: pdfCurrency(netMargin),
+          tone: netMargin >= 0 ? "positive" : "negative",
+        },
       ],
       sections: [
         {
           kind: "table",
           heading: "Agency Bank Statement & Sync Ledger",
-          head: [["Date", "Account", "Description", "Module / Sync", "Type", "Mode", "Ref No", "Inflow (+)", "Outflow (-)"]],
+          head: [
+            [
+              "Date",
+              "Account",
+              "Description",
+              "Module / Sync",
+              "Type",
+              "Mode",
+              "Ref No",
+              "Inflow (+)",
+              "Outflow (-)",
+            ],
+          ],
           body: filteredTransactions.map((t) => {
-            const isCredit = ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type);
+            const isCredit = [
+              "INCOME",
+              "TRANSFER_IN",
+              "UDHAARI_RECEIVED",
+              "AGENCY_DEPOSIT",
+            ].includes(t.type);
             return [
               formatDate(t.date),
               t.account?.name ?? selectedAccount?.name ?? "-",
@@ -211,17 +251,19 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
               !isCredit ? pdfCurrency(t.amount) : "-",
             ];
           }),
-          foot: [[
-            "TOTAL",
-            "",
-            `${pdfInt(filteredTransactions.length)} entries`,
-            "",
-            "",
-            "",
-            "",
-            pdfCurrency(totalInflows),
-            pdfCurrency(totalOutflows),
-          ]],
+          foot: [
+            [
+              "TOTAL",
+              "",
+              `${pdfInt(filteredTransactions.length)} entries`,
+              "",
+              "",
+              "",
+              "",
+              pdfCurrency(totalInflows),
+              pdfCurrency(totalOutflows),
+            ],
+          ],
           columnStyles: { 7: { halign: "right" }, 8: { halign: "right" } },
         },
       ],
@@ -241,7 +283,7 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
           { label: "Book Balance", value: activeBalance, type: "currency" },
           { label: "Total Inflow", value: totalInflows, type: "currency" },
           { label: "Total Outflow", value: totalOutflows, type: "currency" },
-          { label: "Net Margin", value: totalInflows - totalOutflows, type: "currency" },
+          { label: "Net Margin", value: netMargin, type: "currency" },
         ],
         columns: [
           { header: "Date", key: "date", type: "date" },
@@ -256,7 +298,12 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
           { header: "Notes", key: "notes", type: "text", wrap: true, width: 24 },
         ],
         rows: filteredTransactions.map((t) => {
-          const isCredit = ["INCOME", "TRANSFER_IN", "UDHAARI_RECEIVED", "AGENCY_DEPOSIT"].includes(t.type);
+          const isCredit = [
+            "INCOME",
+            "TRANSFER_IN",
+            "UDHAARI_RECEIVED",
+            "AGENCY_DEPOSIT",
+          ].includes(t.type);
           return {
             date: formatDate(t.date),
             account: t.account?.name ?? selectedAccount?.name ?? "",
@@ -275,565 +322,719 @@ export function AgencyAccountClient({ agencyAccounts, initialTransactions, owner
   }
 
   return (
-    <div className="space-y-6 mt-4">
-      {/* â”€â”€ Agency Accounts Switcher Tabs â”€â”€ */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        <button
-          onClick={() => setSelectedAccountId("ALL")}
-          className={cn(
-            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap border cursor-pointer",
-            selectedAccountId === "ALL"
-              ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-              : "bg-white text-slate-600 hover:bg-slate-50 border-slate-200"
-          )}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>All Agency Accounts ({agencyAccounts.length})</span>
-          <span className={cn(
-            "px-2 py-0.5 rounded-md text-[10px] font-black",
-            selectedAccountId === "ALL" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
-          )}>
-            {formatCurrency(totalCombinedBalance)}
-          </span>
-        </button>
-
-        {agencyAccounts.map((acc) => {
-          const isSelected = selectedAccountId === acc.id;
-  return (
+    <MotionConfig reducedMotion="user">
+      <div className="max-w-[1600px] mx-auto space-y-5 pb-8">
+        {/* ── Top Switcher Toolbar ── */}
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-wrap">
             <button
-              key={acc.id}
-              onClick={() => setSelectedAccountId(acc.id)}
+              type="button"
+              onClick={() => setSelectedAccountId("ALL")}
               className={cn(
-                "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap border cursor-pointer",
-                isSelected
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                  : "bg-white text-slate-600 hover:bg-slate-50 border-slate-200"
+                "inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer",
+                selectedAccountId === "ALL"
+                  ? "bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100"
+                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700"
               )}
             >
+              <Layers className="w-3.5 h-3.5" />
+              <span>All Agency ({agencyAccounts.length})</span>
               <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: acc.color || "#4F46E5" }}
-              />
-              <span>{acc.name}</span>
-              <span className={cn(
-                "px-2 py-0.5 rounded-md text-[10px] font-black",
-                isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
-              )}>
-                {formatCurrency(acc.currentBalance)}
+                className={cn(
+                  "px-1.5 py-0.2 rounded text-[11px] font-mono tabular-nums font-semibold",
+                  selectedAccountId === "ALL"
+                    ? "bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                )}
+              >
+                {formatCompactINR(totalCombinedBalance)}
               </span>
             </button>
-          );
-        })}
-      </div>
 
-      {/* â”€â”€ Top Agency Card & Status â”€â”€ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-3xl p-6 text-white shadow-md flex flex-col justify-between space-y-6 relative overflow-hidden">
-          <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 text-white/5 pointer-events-none">
-            <Building2 className="w-64 h-64" />
-          </div>
-
-          <div className="flex justify-between items-start">
-            <div>
-              <span className="text-[10px] bg-indigo-500/30 text-indigo-300 font-extrabold uppercase px-2.5 py-1 rounded-full tracking-wider border border-indigo-400/20">
-                {selectedAccount ? "Official Operational Account" : `Consolidated View (${agencyAccounts.length} Agency Accounts)`}
-              </span>
-              <h3 className="text-xl font-bold mt-2.5">
-                {selectedAccount ? selectedAccount.name : "All Agency Accounts Consolidated"}
-              </h3>
-              <p className="text-xs text-slate-300 mt-1">
-                {selectedAccount
-                  ? `${selectedAccount.bankName || "Internal Ledger"} â€¢ ${selectedAccount.accountNo ? `**** ${selectedAccount.accountNo.slice(-4)}` : "Cash Wallet"}`
-                  : `Aggregated balances & transactions across ${agencyAccounts.length} official bank accounts`}
-              </p>
-            </div>
-            <span className="flex items-center gap-1 text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Active Auto-Sync
-            </span>
-          </div>
-
-          <div>
-            <span className="text-slate-400 text-xs font-semibold block">
-              {selectedAccount ? "Available Book Balance" : "Total Agency Book Balance"}
-            </span>
-            <span className="text-3xl font-black">{formatCurrency(activeBalance)}</span>
-          </div>
-        </div>
-
-        {/* Sync Summary Widget */}
-        <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-4">
-          <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">Sync Integrations ({selectedAccount ? selectedAccount.name : "All Accounts"})</h4>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between items-center p-2.5 bg-amber-50/50 border border-amber-100/50 rounded-xl">
-              <span className="font-bold text-amber-800">Salary Synced</span>
-              <span className="font-black text-slate-800">{formatCurrency(salarySynced)}</span>
-            </div>
-            <div className="flex justify-between items-center p-2.5 bg-blue-50/50 border border-blue-100/50 rounded-xl">
-              <span className="font-bold text-blue-800">Company Payments</span>
-              <span className="font-black text-slate-800">{formatCurrency(companyPaymentSynced)}</span>
-            </div>
-            <div className="flex justify-between items-center p-2.5 bg-rose-50/50 border border-rose-100/50 rounded-xl">
-              <span className="font-bold text-rose-800">Expenses Synced</span>
-              <span className="font-black text-slate-800">{formatCurrency(expenseSynced)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* â”€â”€ Multiple Accounts Overview Grid (Shown when "ALL" is selected) â”€â”€ */}
-      {selectedAccountId === "ALL" && agencyAccounts.length > 1 && (
-        <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-3">
-          <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider flex items-center justify-between">
-            <span>Linked Agency Accounts ({agencyAccounts.length})</span>
-            <span className="text-[11px] font-semibold text-slate-400">Click an account to isolate statements</span>
-          </h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-            {agencyAccounts.map((acc) => (
-              <button
-                key={acc.id}
-                onClick={() => setSelectedAccountId(acc.id)}
-                className="text-left p-3.5 rounded-2xl border border-slate-100 hover:border-indigo-300 bg-slate-50/50 hover:bg-indigo-50/30 transition group cursor-pointer"
-              >
-                <div className="flex items-center justify-between mb-1">
+            {agencyAccounts.map((acc) => {
+              const isSelected = selectedAccountId === acc.id;
+              return (
+                <button
+                  type="button"
+                  key={acc.id}
+                  onClick={() => setSelectedAccountId(acc.id)}
+                  className={cn(
+                    "inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer",
+                    isSelected
+                      ? "bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100"
+                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700"
+                  )}
+                >
                   <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: acc.color || "#4F46E5" }}
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: acc.color || "#2563EB" }}
                   />
-                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                    Agency
+                  <span>{acc.name}</span>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.2 rounded text-[11px] font-mono tabular-nums font-semibold",
+                      isSelected
+                        ? "bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                    )}
+                  >
+                    {formatCompactINR(acc.currentBalance)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-2.5 py-1 rounded-md shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Live Auto-Sync
+          </span>
+        </div>
+
+        {/* ── 4-Tile KPI Strip (ErpMiniStatTile) ── */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <ErpMiniStatTile
+            label={selectedAccount ? `${selectedAccount.name} Balance` : "Consolidated Book Balance"}
+            value={formatCurrency(activeBalance)}
+            subtext={
+              selectedAccount
+                ? `${selectedAccount.bankName || "Internal Ledger"}${selectedAccount.accountNo ? ` · ••••${selectedAccount.accountNo.slice(-4)}` : ""}`
+                : `${agencyAccounts.length} official agency accounts`
+            }
+            icon={<Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+            accentColor="#2563EB"
+          />
+          <ErpMiniStatTile
+            label="Total Inflow"
+            value={formatCurrency(totalInflows)}
+            subtext="Collections & capital credits"
+            icon={<ArrowUpRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+            accentColor="#10B981"
+          />
+          <ErpMiniStatTile
+            label="Total Outflow"
+            value={formatCurrency(totalOutflows)}
+            subtext="Salaries, plant & expenses"
+            icon={<ArrowDownRight className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+            accentColor="#E11D48"
+          />
+          <ErpMiniStatTile
+            label="Net Operational Margin"
+            value={formatCurrency(netMargin)}
+            subtext={`${scopedTransactions.length} scoped entries`}
+            icon={<TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400" />}
+            accentColor="#0D9488"
+          />
+        </section>
+
+        {/* ── Multi-Account Overview Grid (when ALL selected) ── */}
+        {selectedAccountId === "ALL" && agencyAccounts.length > 1 && (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-slate-500" />
+                Linked Agency Accounts ({agencyAccounts.length})
+              </h2>
+              <span className="text-xs text-slate-400">Select an account to isolate ledger</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {agencyAccounts.map((acc) => (
+                <button
+                  type="button"
+                  key={acc.id}
+                  onClick={() => setSelectedAccountId(acc.id)}
+                  className="text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500/50 bg-slate-50/70 dark:bg-slate-900/50 transition-colors cursor-pointer"
+                  style={{ borderTopWidth: "2px", borderTopColor: acc.color || "#2563EB" }}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {acc.name}
+                    </span>
+                    <ErpStatusChip status="PENDING" label="Agency" />
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    {acc.bankName || "Bank"} {acc.accountNo ? `(••••${acc.accountNo.slice(-4)})` : ""}
+                  </p>
+                  <div className="mt-2 text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                    {formatCurrency(acc.currentBalance)}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── P&L Snapshot & Auto-Sync Integrations Split ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Cash Flow & Profitability Snapshot
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {selectedAccount ? selectedAccount.name : "Consolidated across all agency books"}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              {[
+                {
+                  label: "Operational Credits / Collections",
+                  dot: "bg-emerald-500",
+                  value: totalInflows,
+                  prefix: "+",
+                },
+                {
+                  label: "Less: Salaries & Draw Payouts (Synced)",
+                  dot: "bg-amber-500",
+                  value: salarySynced,
+                  prefix: "-",
+                },
+                {
+                  label: "Less: Oil Company Payments (Synced)",
+                  dot: "bg-blue-500",
+                  value: companyPaymentSynced,
+                  prefix: "-",
+                },
+                {
+                  label: "Less: Operating Expenses (Synced)",
+                  dot: "bg-rose-500",
+                  value: expenseSynced,
+                  prefix: "-",
+                },
+                {
+                  label: "Less: General / Manual Outflows",
+                  dot: "bg-slate-400",
+                  value: Math.max(
+                    0,
+                    totalOutflows - salarySynced - companyPaymentSynced - expenseSynced
+                  ),
+                  prefix: "-",
+                },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="flex justify-between items-center py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-0"
+                >
+                  <span className="font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                    <span className={cn("w-2 h-2 rounded-full shrink-0", row.dot)} />
+                    {row.label}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {row.prefix}
+                    {formatCurrency(row.value)}
                   </span>
                 </div>
-                <h5 className="font-bold text-slate-800 text-xs group-hover:text-indigo-900 truncate">
-                  {acc.name}
-                </h5>
-                <p className="text-[10px] text-slate-400 truncate">
-                  {acc.bankName || "Bank"} {acc.accountNo ? `(****${acc.accountNo.slice(-4)})` : ""}
+              ))}
+
+              <div className="flex justify-between items-center text-sm font-bold pt-2 border-t border-slate-200 dark:border-slate-800">
+                <span className="text-slate-900 dark:text-white">Net Operational Margin</span>
+                <span
+                  className={cn(
+                    "font-mono tabular-nums",
+                    netMargin >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  )}
+                >
+                  {formatCurrency(netMargin)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="lg:col-span-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3 flex flex-col justify-between"
+            style={{ borderTopWidth: "2px", borderTopColor: "#2563EB" }}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Auto-Sync Integration Summary
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Real-time operational postings linked to bank ledger
                 </p>
-                <div className="mt-2 text-sm font-black text-slate-900 group-hover:text-indigo-600">
-                  {formatCurrency(acc.currentBalance)}
-                </div>
+              </div>
+              <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between items-center p-2.5 rounded-md bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25">
+                <span className="font-semibold text-amber-800 dark:text-amber-300">Salary Synced</span>
+                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {formatCurrency(salarySynced)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center p-2.5 rounded-md bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/25">
+                <span className="font-semibold text-blue-800 dark:text-blue-300">
+                  Oil Company Payouts
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {formatCurrency(companyPaymentSynced)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center p-2.5 rounded-md bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25">
+                <span className="font-semibold text-rose-800 dark:text-rose-300">
+                  Expenses Synced
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {formatCurrency(expenseSynced)}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+              All salary slips, expenses, and plant remittances auto-reconcile here in real time.
+            </p>
+          </div>
+        </div>
+
+        {/* ── Framer Motion Underline Tabs ── */}
+        {noTabsPermitted ? (
+          <NoTabsPermittedBanner pageName="Agency Account & Statement" />
+        ) : (
+          <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800">
+            {isTabAllowed("statement") && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("statement")}
+                className={cn(
+                  "relative px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer",
+                  effectiveTab === "statement"
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                )}
+              >
+                Statement & Sync Ledger ({filteredTransactions.length})
+                {effectiveTab === "statement" && (
+                  <motion.span
+                    layoutId="agencyAccTab"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  />
+                )}
               </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* â”€â”€ Cash Flow P&L Snapshot Report â”€â”€ */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <TrendingUp className="w-4 h-4 text-indigo-600" />
-          <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">
-            Agency Cash Flow & Profitability Snapshot {selectedAccount ? `(${selectedAccount.name})` : "(Consolidated All Accounts)"}
-          </h4>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-          {/* mini P&L Ledger layout */}
-          <div className="border border-slate-100 rounded-2xl p-4 space-y-3">
-            <div className="flex justify-between text-xs font-bold border-b border-slate-100 pb-2">
-              <span className="text-slate-400 uppercase tracking-wider">P&L Item (Revenue vs Cost)</span>
-              <span className="text-slate-400 uppercase tracking-wider text-right">Amount (â‚¹)</span>
-            </div>
-
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" /> Operational Credits / Collections
-              </span>
-              <span className="font-bold text-slate-800">+{formatCurrency(totalInflows)}</span>
-            </div>
-
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-500" /> Less: Salaries & Draw Payouts
-              </span>
-              <span className="font-bold text-slate-800">-{formatCurrency(salarySynced)}</span>
-            </div>
-
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-blue-500" /> Less: Oil Company Payments
-              </span>
-              <span className="font-bold text-slate-800">-{formatCurrency(companyPaymentSynced)}</span>
-            </div>
-
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-400" /> Less: Operating Expenses (Synced)
-              </span>
-              <span className="font-bold text-slate-800">-{formatCurrency(expenseSynced)}</span>
-            </div>
-
-            <div className="flex justify-between text-xs border-b border-slate-100 pb-2">
-              <span className="font-semibold text-slate-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-slate-400" /> Less: General Outflows (Manual/Other)
-              </span>
-              <span className="font-bold text-slate-800">-{formatCurrency(Math.max(0, totalOutflows - salarySynced - companyPaymentSynced - expenseSynced))}</span>
-            </div>
-
-            <div className="flex justify-between text-sm font-black pt-1">
-              <span className="text-slate-800">Net Operational Margin (Recomputed)</span>
-              <span className={cn(totalInflows - totalOutflows >= 0 ? "text-emerald-600" : "text-rose-600")}>
-                {formatCurrency(totalInflows - totalOutflows)}
-              </span>
-            </div>
-          </div>
-
-          {/* Graphical summary breakdown details */}
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="bg-emerald-50/50 border border-emerald-100/50 p-4 rounded-2xl">
-                <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider">Total Inflow</span>
-                <h4 className="text-xl font-black text-emerald-700 mt-1">{formatCurrency(totalInflows)}</h4>
-                <div className="flex items-center gap-1 text-[10px] text-emerald-600 font-bold mt-1.5">
-                  <ArrowUpRight className="w-3.5 h-3.5" /> Customer Collections / Transfers
-                </div>
-              </div>
-
-              <div className="bg-rose-50/50 border border-rose-100/50 p-4 rounded-2xl">
-                <span className="text-[10px] font-black uppercase text-rose-800 tracking-wider">Total Outflow</span>
-                <h4 className="text-xl font-black text-rose-700 mt-1">{formatCurrency(totalOutflows)}</h4>
-                <div className="flex items-center gap-1 text-[10px] text-rose-600 font-bold mt-1.5">
-                  <ArrowDownRight className="w-3.5 h-3.5" /> Salaries, Invoices & Expenses
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-indigo-50/50 p-4 rounded-2xl text-xs text-indigo-900 border border-indigo-100/30">
-              <span className="font-bold block mb-1">Multi-Agency Operational Notice</span>
-              All expenses, staff salary slips, and oil company invoice payments added elsewhere in the system automatically reconcile with active agency accounts in real-time.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tab Switcher */}
-      {noTabsPermitted ? (
-        <NoTabsPermittedBanner pageName="Agency Account & Statement" />
-      ) : (
-      <div className="flex gap-2 border-b border-slate-200 mb-4 mt-2">
-        {isTabAllowed("statement") && (
-          <button
-            onClick={() => setActiveTab("statement")}
-            className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition cursor-pointer ${
-              effectiveTab === "statement"
-                ? "border-indigo-500 text-indigo-700"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            Statement & Sync Ledger ({filteredTransactions.length})
-          </button>
-        )}
-        {isTabAllowed("drawings") && (
-          <button
-            onClick={() => setActiveTab("drawings")}
-            className={`px-4 py-2.5 text-xs font-extrabold rounded-t-xl border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-              effectiveTab === "drawings"
-                ? "border-indigo-500 text-indigo-700"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            <PiggyBank className="w-3.5 h-3.5" /> Owner Drawings
-            {ownerDrawings.length > 0 && (
-              <span className="bg-indigo-100 text-indigo-700 text-[9px] font-black px-1.5 py-0.5 rounded-full ml-0.5">
-                {ownerDrawings.length}
-              </span>
             )}
-          </button>
+            {isTabAllowed("drawings") && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("drawings")}
+                className={cn(
+                  "relative px-4 py-2.5 text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer",
+                  effectiveTab === "drawings"
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                )}
+              >
+                <PiggyBank className="w-3.5 h-3.5" />
+                Owner Drawings
+                {ownerDrawings.length > 0 && (
+                  <span className="bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded">
+                    {ownerDrawings.length}
+                  </span>
+                )}
+                {effectiveTab === "drawings" && (
+                  <motion.span
+                    layoutId="agencyAccTab"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  />
+                )}
+              </button>
+            )}
+          </div>
         )}
-      </div>
-      )}
 
-      {/* STATEMENT TAB */}
-      {!noTabsPermitted && activeTab === "statement" && (
-        <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider">
-              {selectedAccount ? `${selectedAccount.name} Statement` : "Consolidated Statement & Sync Ledger"}
-            </h4>
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-xs text-slate-400">
-                Showing {filteredTransactions.length} operations logs
-              </span>
-              <ExportActions
-                onExportPDF={handleExportAgencyPDF}
-                onExportExcel={handleExportAgencyExcel}
-                disabled={filteredTransactions.length === 0}
-              />
-            </div>
-          </div>
+        {/* ── STATEMENT TAB ── */}
+        {!noTabsPermitted && effectiveTab === "statement" && (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  {selectedAccount
+                    ? `${selectedAccount.name} Statement`
+                    : "Consolidated Statement & Sync Ledger"}
+                </h3>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    {filteredTransactions.length} entries
+                  </span>
+                  <ExportActions
+                    onExportPDF={handleExportAgencyPDF}
+                    onExportExcel={handleExportAgencyExcel}
+                    disabled={filteredTransactions.length === 0}
+                  />
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search synced logs, invoice ref, account..."
-                className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-            </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="relative">
+                  <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search synced logs, invoice ref, account..."
+                    className={cn(INPUT_CLASS, "pl-8")}
+                  />
+                </div>
 
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as any)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            >
-              <option value="ALL">All Transaction Types</option>
-              <option value="INCOME">Income Only</option>
-              <option value="EXPENSE">Expense Only</option>
-              <option value="TRANSFER_IN">Internal Transfers In</option>
-              <option value="TRANSFER_OUT">Internal Transfers Out</option>
-            </select>
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as "ALL" | PersonalTxnType)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="ALL">All Transaction Types</option>
+                  <option value="INCOME">Income Only</option>
+                  <option value="EXPENSE">Expense Only</option>
+                  <option value="TRANSFER_IN">Internal Transfers In</option>
+                  <option value="TRANSFER_OUT">Internal Transfers Out</option>
+                </select>
 
-            <select
-              value={syncFilter}
-              onChange={(e) => setSyncFilter(e.target.value as any)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            >
-              <option value="ALL">All Entries</option>
-              <option value="SYNCED">Sync-automated Entries Only</option>
-              <option value="MANUAL">Manual Bookkeeping Entries Only</option>
-            </select>
-          </div>
-
-          {/* â”€â”€ Statements table list â”€â”€ */}
-          {filteredTransactions.length === 0 ? (
-            <div className="text-center py-10 border-t border-slate-50">
-              <p className="text-slate-400 text-sm">No transaction matches filter criteria.</p>
-            </div>
-          ) : (
-            <>
-            {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
-              {filteredTransactions.map((t) => {
-                const isDebit = ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
-  return (
-                  <div key={`mob-acc-${t.id}`} className="py-3 space-y-2 text-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-800 dark:text-zinc-100 break-words">{t.description}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{formatDate(t.date)}{t.referenceNo ? ` Â· Ref: ${t.referenceNo}` : ""}</p>
-                      </div>
-                      <span className={cn("font-bold text-sm shrink-0", isDebit ? "text-rose-600" : "text-emerald-600")}>
-                        {isDebit ? "-" : "+"}{formatCurrency(t.amount)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {selectedAccountId === "ALL" && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold" style={{ backgroundColor: `${t.account?.color || "#4F46E5"}15`, color: t.account?.color || "#4F46E5" }}>
-                            {t.account?.name || "Agency"}
-                          </span>
-                        )}
-                        <span className="text-[10px] font-bold text-slate-500 bg-slate-100 dark:bg-zinc-800 px-2 py-0.5 rounded">
-                          {t.linkedModule ? `Sync: ${t.linkedModule}` : "Manual"}
-                        </span>
-                      </div>
-                      <button onClick={() => handlePrintVoucher(t)} title="Print Voucher" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-indigo-600">
-                        <Printer className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {t.notes && <p className="text-[11px] text-slate-400 italic break-words">{t.notes}</p>}
-                  </div>
-                );
-              })}
+                <select
+                  value={syncFilter}
+                  onChange={(e) => setSyncFilter(e.target.value as "ALL" | "SYNCED" | "MANUAL")}
+                  className={INPUT_CLASS}
+                >
+                  <option value="ALL">All Entries</option>
+                  <option value="SYNCED">Sync-Automated Entries Only</option>
+                  <option value="MANUAL">Manual Bookkeeping Entries Only</option>
+                </select>
+              </div>
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 font-bold">
-                    <th className="py-3 px-2">Date</th>
-                    {selectedAccountId === "ALL" && <th className="py-3 px-2">Account</th>}
-                    <th className="py-3 px-2">Description</th>
-                    <th className="py-3 px-2">Source Type</th>
-                    <th className="py-3 px-2">Ref / UTR</th>
-                    <th className="py-3 px-2 text-right">Amount</th>
-                    <th className="py-3 px-2 text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
+            {filteredTransactions.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-slate-400 text-xs">No transaction matches filter criteria.</p>
+              </div>
+            ) : (
+              <>
+                <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredTransactions.map((t) => {
-                    const isDebit = ["EXPENSE", "TRANSFER_OUT", "UDHAARI_GIVEN"].includes(t.type);
-
-  return (
-                      <tr key={t.id} className="hover:bg-slate-50/50">
-                        <td className="py-3.5 px-2 text-slate-500 whitespace-nowrap">
-                          {formatDate(t.date)}
-                        </td>
-                        {selectedAccountId === "ALL" && (
-                          <td className="py-3.5 px-2 whitespace-nowrap">
-                            <span
-                              className="px-2 py-0.5 rounded text-[10px] font-bold"
-                              style={{
-                                backgroundColor: `${t.account?.color || "#4F46E5"}15`,
-                                color: t.account?.color || "#4F46E5",
-                              }}
-                            >
-                              {t.account?.name || "Agency"}
-                            </span>
-                          </td>
+                    const isDebit = [
+                      "EXPENSE",
+                      "TRANSFER_OUT",
+                      "UDHAARI_GIVEN",
+                      "AGENCY_WITHDRAWAL",
+                    ].includes(t.type);
+                    return (
+                      <div
+                        key={`mob-acc-${t.id}`}
+                        className={cn(
+                          "p-3.5 space-y-2 text-xs border-l-2",
+                          isDebit ? "border-l-rose-500" : "border-l-emerald-500"
                         )}
-                        <td className="py-3.5 px-2 font-medium text-slate-800">
-                          <div className="flex flex-col">
-                            <span>{t.description}</span>
-                            {t.notes && <span className="text-[10px] text-slate-400 italic font-normal mt-0.5">{t.notes}</span>}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 dark:text-slate-100 break-words">
+                              {t.description}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                              {formatDate(t.date)}
+                              {t.referenceNo ? ` · Ref: ${t.referenceNo}` : ""}
+                            </p>
                           </div>
-                        </td>
-                        <td className="py-3.5 px-2">
-                          {t.linkedModule ? (
-                            <span
-                              className={cn(
-                                "px-2 py-0.5 rounded font-extrabold text-[9px] uppercase tracking-wider",
-                                t.linkedModule === "SALARY" && "bg-amber-100 text-amber-800",
-                                t.linkedModule === "COMPANY_PAYMENT" && "bg-blue-100 text-blue-800",
-                                t.linkedModule === "EXPENSE" && "bg-rose-100 text-rose-800"
-                              )}
-                            >
-                              Sync: {t.linkedModule}
-                            </span>
-                          ) : (
-                            <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                              Manual Entry
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-2 text-slate-500 font-mono">
-                          {t.referenceNo || "â€”"}
-                        </td>
-                        <td
-                          className={cn(
-                            "py-3.5 px-2 text-right font-bold text-sm",
-                            isDebit ? "text-rose-600" : "text-emerald-600"
-                          )}
-                        >
-                          {isDebit ? "-" : "+"}{formatCurrency(t.amount)}
-                        </td>
-                        <td className="py-3.5 px-2 text-center">
+                          <span
+                            className={cn(
+                              "font-mono font-semibold tabular-nums text-sm shrink-0",
+                              isDebit
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            )}
+                          >
+                            {isDebit ? "-" : "+"}
+                            {formatCurrency(t.amount)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {selectedAccountId === "ALL" && (
+                              <span
+                                className="px-2 py-0.5 rounded text-[10px] font-semibold"
+                                style={{
+                                  backgroundColor: `${t.account?.color || "#2563EB"}20`,
+                                  color: t.account?.color || "#2563EB",
+                                }}
+                              >
+                                {t.account?.name || "Agency"}
+                              </span>
+                            )}
+                            <ErpStatusChip
+                              status={
+                                t.linkedModule === "SALARY"
+                                  ? "PENDING"
+                                  : t.linkedModule === "COMPANY_PAYMENT"
+                                  ? "LOADED"
+                                  : t.linkedModule
+                                  ? "REJECTED"
+                                  : "UNPUNCHED"
+                              }
+                              label={t.linkedModule ? `Sync: ${t.linkedModule}` : "Manual"}
+                            />
+                          </div>
                           <button
+                            type="button"
                             onClick={() => handlePrintVoucher(t)}
                             title="Print Voucher"
-                            className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition cursor-pointer"
+                            className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </button>
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* â”€â”€ OWNER DRAWINGS TAB â”€â”€ */}
-      {!noTabsPermitted && effectiveTab === "drawings" && (() => {
-        const ytdStart = new Date();
-        ytdStart.setMonth(3); // April
-        ytdStart.setDate(1);
-        if (new Date().getMonth() < 3) ytdStart.setFullYear(ytdStart.getFullYear() - 1);
-        ytdStart.setHours(0, 0, 0, 0);
-
-        const ytdDrawings = ownerDrawings.filter(d => new Date(d.date) >= ytdStart);
-        const ytdTotal = ytdDrawings.reduce((s: number, d: any) => s + d.amount, 0);
-        const allTotal = ownerDrawings.reduce((s: number, d: any) => s + d.amount, 0);
-
-        // Group by month
-        const byMonth: Record<string, { month: string; total: number; entries: any[] }> = {};
-        ownerDrawings.forEach((d) => {
-          const key = new Date(d.date).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-          if (!byMonth[key]) byMonth[key] = { month: key, total: 0, entries: [] };
-          byMonth[key].total += d.amount;
-          byMonth[key].entries.push(d);
-        });
-
-  return (
-          <div className="space-y-5">
-            {/* KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">FY YTD Drawings</p>
-                <h3 className="text-2xl font-black text-rose-700 mt-1">{formatCurrency(ytdTotal)}</h3>
-                <p className="text-[10px] text-slate-400 mt-1">Apr {ytdStart.getFullYear()} â€“ Present</p>
-              </div>
-              <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Drawings (All Time)</p>
-                <h3 className="text-2xl font-black text-slate-800 mt-1">{formatCurrency(allTotal)}</h3>
-                <p className="text-[10px] text-slate-400 mt-1">Across all accounts</p>
-              </div>
-              <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Drawing Transactions</p>
-                <h3 className="text-2xl font-black text-slate-800 mt-1">{ownerDrawings.length}</h3>
-                <p className="text-[10px] text-slate-400 mt-1">AGENCY_WITHDRAWAL + personal draws</p>
-              </div>
-            </div>
-
-            {/* Monthly Breakdown */}
-            <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm space-y-4">
-              <h4 className="font-extrabold text-xs text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5" /> Monthly Drawings Breakdown
-              </h4>
-              {Object.values(byMonth).length === 0 ? (
-                <div className="text-center py-10">
-                  <PiggyBank className="w-8 h-8 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-400 text-sm">No owner drawings recorded yet.</p>
-                  <p className="text-slate-400 text-xs mt-1">
-                    Add transactions with type <span className="font-bold">AGENCY_WITHDRAWAL</span> or tag them with{" "}
-                    <span className="font-bold">drawings</span> from the Mobile Quick Entry.
-                  </p>
                 </div>
-              ) : (
-                Object.values(byMonth).map((group) => (
-                  <div key={group.month} className="border border-slate-100 rounded-2xl overflow-hidden">
-                    <div className="flex justify-between items-center p-3 bg-slate-50">
-                      <span className="text-xs font-extrabold text-slate-700">{group.month}</span>
-                      <span className="text-xs font-black text-rose-600">-{formatCurrency(group.total)}</span>
-                    </div>
-                    {/* Mobile Vertical List (< 768px) */}
-                    <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
-                      {group.entries.map((d: any) => (
-                        <div key={`mob-dr-${d.id}`} className="p-3 flex items-start justify-between gap-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-medium text-slate-800 dark:text-zinc-100 break-words">{d.description}</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              {formatDate(d.date)}{d.account?.name ? ` Â· ${d.account.name}` : ""}
-                            </p>
-                          </div>
-                          <span className="font-black text-rose-600 shrink-0">{formatCurrency(d.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
 
-                    <div className="hidden md:block">
-                    <table className="w-full text-xs text-left">
-                      <tbody className="divide-y divide-slate-50">
-                        {group.entries.map((d: any) => (
-                          <tr key={d.id} className="hover:bg-slate-50/40">
-                            <td className="py-2.5 px-4 text-slate-500 whitespace-nowrap w-28">{formatDate(d.date)}</td>
-                            <td className="py-2.5 px-4 text-slate-800 font-medium">{d.description}</td>
-                            <td className="py-2.5 px-4 text-slate-500">
-                              {d.account?.name && (
-                                <span className="text-[9px] bg-slate-100 px-2 py-0.5 rounded font-bold text-slate-600">
-                                  {d.account.name}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[11px] tracking-wider">
+                        <th className="py-3 px-4">Date</th>
+                        {selectedAccountId === "ALL" && <th className="py-3 px-4">Account</th>}
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4">Source Type</th>
+                        <th className="py-3 px-4">Ref / UTR</th>
+                        <th className="py-3 px-4 text-right">Amount</th>
+                        <th className="py-3 px-4 text-center">Voucher</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {filteredTransactions.map((t) => {
+                        const isDebit = [
+                          "EXPENSE",
+                          "TRANSFER_OUT",
+                          "UDHAARI_GIVEN",
+                          "AGENCY_WITHDRAWAL",
+                        ].includes(t.type);
+
+                        return (
+                          <tr
+                            key={t.id}
+                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {formatDate(t.date)}
+                            </td>
+                            {selectedAccountId === "ALL" && (
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className="px-2 py-0.5 rounded text-[10px] font-semibold"
+                                  style={{
+                                    backgroundColor: `${t.account?.color || "#2563EB"}20`,
+                                    color: t.account?.color || "#2563EB",
+                                  }}
+                                >
+                                  {t.account?.name || "Agency"}
                                 </span>
+                              </td>
+                            )}
+                            <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">
+                              <div className="flex flex-col">
+                                <span>{t.description}</span>
+                                {t.notes && (
+                                  <span className="text-[10px] text-slate-400 italic font-normal mt-0.5">
+                                    {t.notes}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              {t.linkedModule ? (
+                                <ErpStatusChip
+                                  status={
+                                    t.linkedModule === "SALARY"
+                                      ? "PENDING"
+                                      : t.linkedModule === "COMPANY_PAYMENT"
+                                      ? "LOADED"
+                                      : "REJECTED"
+                                  }
+                                  label={`Sync: ${t.linkedModule}`}
+                                />
+                              ) : (
+                                <ErpStatusChip status="UNPUNCHED" label="Manual" />
                               )}
                             </td>
-                            <td className="py-2.5 px-4 text-right font-black text-rose-600">{formatCurrency(d.amount)}</td>
+                            <td className="py-3 px-4 text-slate-500 dark:text-slate-400 font-mono">
+                              {t.referenceNo || "—"}
+                            </td>
+                            <td
+                              className={cn(
+                                "py-3 px-4 text-right font-mono tabular-nums font-semibold text-sm",
+                                isDebit
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-emerald-600 dark:text-emerald-400"
+                              )}
+                            >
+                              {isDebit ? "-" : "+"}
+                              {formatCurrency(t.amount)}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handlePrintVoucher(t)}
+                                title="Print Voucher"
+                                className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
-        );
-      })()}
-    </div>
+        )}
+
+        {/* ── OWNER DRAWINGS TAB ── */}
+        {!noTabsPermitted &&
+          effectiveTab === "drawings" &&
+          (() => {
+            const ytdStart = new Date();
+            ytdStart.setMonth(3);
+            ytdStart.setDate(1);
+            if (new Date().getMonth() < 3) ytdStart.setFullYear(ytdStart.getFullYear() - 1);
+            ytdStart.setHours(0, 0, 0, 0);
+
+            const ytdDrawings = ownerDrawings.filter((d) => new Date(d.date) >= ytdStart);
+            const ytdTotal = ytdDrawings.reduce((s, d) => s + d.amount, 0);
+            const allTotal = ownerDrawings.reduce((s, d) => s + d.amount, 0);
+
+            const byMonth: Record<
+              string,
+              { month: string; total: number; entries: OwnerDrawing[] }
+            > = {};
+            ownerDrawings.forEach((d) => {
+              const key = new Date(d.date).toLocaleDateString("en-IN", {
+                month: "long",
+                year: "numeric",
+              });
+              if (!byMonth[key]) byMonth[key] = { month: key, total: 0, entries: [] };
+              byMonth[key].total += d.amount;
+              byMonth[key].entries.push(d);
+            });
+
+            return (
+              <div className="space-y-4">
+                <section className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <ErpMiniStatTile
+                    label="FY YTD Drawings"
+                    value={formatCurrency(ytdTotal)}
+                    subtext={`Apr ${ytdStart.getFullYear()} – Present`}
+                    icon={<PiggyBank className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+                    accentColor="#E11D48"
+                  />
+                  <ErpMiniStatTile
+                    label="Total Drawings (All Time)"
+                    value={formatCurrency(allTotal)}
+                    subtext="Across all agency accounts"
+                    icon={<Wallet className="w-4 h-4 text-slate-500" />}
+                    accentColor="#64748B"
+                  />
+                  <ErpMiniStatTile
+                    label="Drawing Transactions"
+                    value={ownerDrawings.length}
+                    subtext="AGENCY_WITHDRAWAL + tagged draws"
+                    icon={<Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+                    accentColor="#2563EB"
+                  />
+                </section>
+
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-4">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-slate-500" /> Monthly Drawings Breakdown
+                  </h3>
+                  {Object.values(byMonth).length === 0 ? (
+                    <div className="text-center py-10">
+                      <PiggyBank className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                      <p className="text-slate-500 dark:text-slate-400 text-xs">
+                        No owner drawings recorded yet.
+                      </p>
+                      <p className="text-slate-400 text-[11px] mt-1">
+                        Record transactions with type{" "}
+                        <span className="font-mono font-semibold">AGENCY_WITHDRAWAL</span> or tag{" "}
+                        <span className="font-mono font-semibold">drawings</span>.
+                      </p>
+                    </div>
+                  ) : (
+                    Object.values(byMonth).map((group) => (
+                      <div
+                        key={group.month}
+                        className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden"
+                      >
+                        <div className="flex justify-between items-center p-3 bg-slate-50/70 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {group.month}
+                          </span>
+                          <span className="text-xs font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                            -{formatCurrency(group.total)}
+                          </span>
+                        </div>
+
+                        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                          {group.entries.map((d) => (
+                            <div
+                              key={`mob-dr-${d.id}`}
+                              className="p-3 flex items-start justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-slate-800 dark:text-slate-100 break-words">
+                                  {d.description}
+                                </p>
+                                <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                                  {formatDate(d.date)}
+                                  {d.account?.name ? ` · ${d.account.name}` : ""}
+                                </p>
+                              </div>
+                              <span className="font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
+                                {formatCurrency(d.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden md:block">
+                          <table className="w-full text-xs text-left">
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {group.entries.map((d) => (
+                                <tr
+                                  key={d.id}
+                                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                                >
+                                  <td className="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap w-32">
+                                    {formatDate(d.date)}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-slate-800 dark:text-slate-100 font-medium">
+                                    {d.description}
+                                  </td>
+                                  <td className="py-2.5 px-4">
+                                    {d.account?.name && (
+                                      <ErpStatusChip status="UNPUNCHED" label={d.account.name} />
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                                    {formatCurrency(d.amount)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+      </div>
+    </MotionConfig>
   );
 }

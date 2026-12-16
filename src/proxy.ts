@@ -188,6 +188,11 @@ export async function proxy(request: NextRequest) {
   // ── 4. Role route guard — keep each role in their section ─────────────────
   const allowedPrefix = ROLE_DASHBOARD[session.role];
 
+  // Old superadmin URL (moved under /system-admin): send bookmarks / open tabs to the new page.
+  if (session.role === "SYSTEM_ADMIN" && (pathname === "/subscriptions" || pathname === "/subscriptions/")) {
+    return NextResponse.redirect(buildRedirectUrl("/system-admin/subscriptions", request));
+  }
+
   // SYSTEM_ADMIN goes to /system-admin
   // All other roles must be under their designated prefix
   if (allowedPrefix && !pathname.startsWith(allowedPrefix)) {

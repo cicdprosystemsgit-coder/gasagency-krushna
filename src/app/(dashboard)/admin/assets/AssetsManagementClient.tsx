@@ -3,6 +3,7 @@
 import { useState, useTransition, useEffect } from "react";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   TrendingUp,
@@ -328,33 +329,32 @@ export function AssetsManagementClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Date controls and presets */}
-      <div className="card p-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4">
         <form onSubmit={handleDateFilter} className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">From Date</label>
-              <input
-                type="date"
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">From Date</label>
+              <CalendarPicker
                 value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="input py-2 px-3 text-xs w-36"
+                onChange={setFrom}
+                className="w-40"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">To Date</label>
-              <input
-                type="date"
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">To Date</label>
+              <CalendarPicker
                 value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="input py-2 px-3 text-xs w-36"
+                onChange={setTo}
+                minDate={from || undefined}
+                className="w-40"
               />
             </div>
             <button
               type="submit"
               disabled={isPending}
-              className="btn btn-primary py-2 px-4 text-xs self-end h-[38px] flex items-center gap-1.5"
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md self-end h-[34px] flex items-center gap-1.5 transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`} />
               Apply Range
@@ -384,9 +384,9 @@ export function AssetsManagementClient({
                   });
                   setQuickPayModal(true);
                 }}
-                className="btn bg-red-700 hover:bg-red-800 text-white py-2 px-4 text-xs flex items-center gap-1.5 rounded-xl font-semibold transition"
+                className="bg-blue-600 hover:bg-blue-700 text-white py-2 px-3.5 text-xs flex items-center gap-1.5 rounded-md font-semibold transition cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Record Company Payment
+                <Plus className="w-3.5 h-3.5" /> Record Company Payment
               </button>
             )}
           </div>
@@ -394,39 +394,39 @@ export function AssetsManagementClient({
       </div>
 
       {isPending ? (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Skeleton KPI summaries row — 8 cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
             {Array.from({ length: 8 }).map((_, idx) => (
-              <div key={idx} className="card p-4 animate-pulse space-y-3">
-                <div className="h-2.5 w-16 bg-slate-200 rounded"></div>
-                <div className="h-6 w-24 bg-slate-200 rounded"></div>
-                <div className="h-2 w-20 bg-slate-200 rounded"></div>
+              <div key={idx} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 animate-pulse space-y-3">
+                <div className="h-2.5 w-16 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                <div className="h-6 w-24 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                <div className="h-2 w-20 bg-slate-200 dark:bg-slate-700 rounded"></div>
               </div>
             ))}
           </div>
 
           {/* Skeleton Tabs list */}
-          <div className="flex gap-1 p-1 bg-slate-100 rounded-xl animate-pulse">
+          <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md animate-pulse">
             {Array.from({ length: 5 }).map((_, idx) => (
-              <div key={idx} className="flex-1 py-4 bg-white rounded-lg opacity-60"></div>
+              <div key={idx} className="flex-1 py-4 bg-white dark:bg-slate-900 rounded-md opacity-60"></div>
             ))}
           </div>
 
           {/* Skeleton Tab content */}
-          <div className="card p-6 animate-pulse space-y-6">
-            <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-              <div className="h-4 w-32 bg-slate-200 rounded"></div>
-              <div className="h-3 w-16 bg-slate-200 rounded"></div>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 animate-pulse space-y-6">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="h-4 w-32 bg-slate-200 dark:bg-slate-700 rounded"></div>
+              <div className="h-3 w-16 bg-slate-200 dark:bg-slate-700 rounded"></div>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="space-y-4">
-                <div className="h-4 w-full bg-slate-200 rounded"></div>
-                <div className="h-3 w-5/6 bg-slate-200 rounded"></div>
-                <div className="h-3 w-4/5 bg-slate-200 rounded"></div>
-                <div className="h-3 w-full bg-slate-200 rounded"></div>
+                <div className="h-4 w-full bg-slate-200 dark:bg-slate-700 rounded"></div>
+                <div className="h-3 w-5/6 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                <div className="h-3 w-4/5 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                <div className="h-3 w-full bg-slate-200 dark:bg-slate-700 rounded"></div>
               </div>
-              <div className="lg:col-span-2 h-64 bg-slate-100 rounded-xl"></div>
+              <div className="lg:col-span-2 h-64 bg-slate-100 dark:bg-slate-800 rounded-lg"></div>
             </div>
           </div>
         </div>
@@ -434,75 +434,75 @@ export function AssetsManagementClient({
         <>
           {/* KPI summaries row — 8 cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Total Revenue</p>
-          <p className="text-lg font-bold text-slate-900">{formatCurrency(summary.totalRevenue)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-green-600 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-blue-600 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Total Revenue</p>
+          <p className="font-mono tabular-nums text-base font-bold text-slate-900 dark:text-white">{formatCurrency(summary.totalRevenue)}</p>
+          <div className="flex items-center gap-1 mt-1 text-emerald-600 dark:text-emerald-400 text-[10px] font-medium">
             <TrendingUp className="w-3 h-3" />
             <span>Sales Inflow</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Company Paid (COGS)</p>
-          <p className="text-lg font-bold text-red-600">{formatCurrency(summary.totalCOGS)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-slate-500 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-rose-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Company Paid (COGS)</p>
+          <p className="font-mono tabular-nums text-base font-bold text-rose-600 dark:text-rose-400">{formatCurrency(summary.totalCOGS)}</p>
+          <div className="flex items-center gap-1 mt-1 text-slate-500 dark:text-slate-400 text-[10px] font-medium">
             <Package className="w-3 h-3" />
             <span>Stock purchase</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Gross Profit</p>
-          <p className={`text-lg font-bold ${summary.grossProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>{formatCurrency(summary.grossProfit)}</p>
-          <div className={`flex items-center gap-1 mt-1.5 text-[10px] font-medium ${summary.grossProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-emerald-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Gross Profit</p>
+          <p className={`font-mono tabular-nums text-base font-bold ${summary.grossProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{formatCurrency(summary.grossProfit)}</p>
+          <div className={`flex items-center gap-1 mt-1 text-[10px] font-medium ${summary.grossProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
             {summary.grossProfit >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-            <span>Rev - COGS</span>
+            <span>Rev − COGS</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Operating Expenses</p>
-          <p className="text-lg font-bold text-slate-700">{formatCurrency(summary.totalOpEx)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-slate-500 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-slate-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Operating Expenses</p>
+          <p className="font-mono tabular-nums text-base font-bold text-slate-800 dark:text-slate-200">{formatCurrency(summary.totalOpEx)}</p>
+          <div className="flex items-center gap-1 mt-1 text-slate-500 dark:text-slate-400 text-[10px] font-medium">
             <Wallet className="w-3 h-3" />
             <span>OpEx + Payroll</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Net Profit</p>
-          <p className={`text-lg font-bold ${summary.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-teal-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Net Profit</p>
+          <p className={`font-mono tabular-nums text-base font-bold ${summary.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
             {formatCurrency(summary.netProfit)}
           </p>
-          <div className={`flex items-center gap-1 mt-1.5 text-[10px] font-medium ${summary.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <div className={`flex items-center gap-1 mt-1 text-[10px] font-medium ${summary.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
             {summary.netProfit >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             <span>Net Earnings</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Receivables (Udhari)</p>
-          <p className="text-lg font-bold text-amber-600">{formatCurrency(summary.totalReceivables)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-amber-600 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-amber-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Receivables (Udhari)</p>
+          <p className="font-mono tabular-nums text-base font-bold text-amber-600 dark:text-amber-400">{formatCurrency(summary.totalReceivables)}</p>
+          <div className="flex items-center gap-1 mt-1 text-amber-600 dark:text-amber-400 text-[10px] font-medium">
             <AlertTriangle className="w-3 h-3" />
             <span>Pending collection</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Physical Assets</p>
-          <p className="text-lg font-bold text-slate-900">{formatCurrency(summary.physicalAssetsValue)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-slate-500 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-violet-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Physical Assets</p>
+          <p className="font-mono tabular-nums text-base font-bold text-slate-900 dark:text-white">{formatCurrency(summary.physicalAssetsValue)}</p>
+          <div className="flex items-center gap-1 mt-1 text-slate-500 dark:text-slate-400 text-[10px] font-medium">
             <Car className="w-3 h-3" />
             <span>Active assets value</span>
           </div>
         </div>
 
-        <div className="card p-4">
-          <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Cash on Hand</p>
-          <p className="text-lg font-bold text-blue-600">{formatCurrency(summary.cashOnHand)}</p>
-          <div className="flex items-center gap-1 mt-1.5 text-blue-500 text-[10px] font-medium">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-blue-500 p-3.5">
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Cash on Hand</p>
+          <p className="font-mono tabular-nums text-base font-bold text-blue-600 dark:text-blue-400">{formatCurrency(summary.cashOnHand)}</p>
+          <div className="flex items-center gap-1 mt-1 text-blue-600 dark:text-blue-400 text-[10px] font-medium">
             <Banknote className="w-3 h-3" />
             <span>Last daily closing</span>
           </div>
@@ -513,7 +513,7 @@ export function AssetsManagementClient({
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Agency Assets Management" />
       ) : (
-      <div className="flex gap-1 p-1 bg-slate-100 rounded-xl">
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 w-full sm:w-auto">
         {filterTabs([
           { id: "overview", label: "P&L Overview", icon: <FileText className="w-3.5 h-3.5" /> },
           { id: "payments", label: "Company Payments", icon: <DollarSign className="w-3.5 h-3.5" /> },
@@ -523,11 +523,12 @@ export function AssetsManagementClient({
         ]).map((t) => (
           <button
             key={t.id}
-            onClick={() => setActiveTab(t.id as any)}
-            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+            type="button"
+            onClick={() => setActiveTab(t.id as "overview" | "payments" | "expenses" | "physical" | "stock")}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
               effectiveTab === t.id
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             {t.icon}
@@ -538,90 +539,90 @@ export function AssetsManagementClient({
       )}
 
       {/* Tab contents */}
-      {!noTabsPermitted && activeTab === "overview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {!noTabsPermitted && effectiveTab === "overview" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* P&L Statement Card */}
-          <div className="card lg:col-span-1 p-5 flex flex-col justify-between">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] lg:col-span-1 p-5 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h4 className="text-sm font-bold text-slate-900">Income Statement</h4>
-                <span className="text-[10px] text-slate-400 font-semibold">SELECTED PERIOD</span>
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Income Statement</h4>
+                <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">SELECTED PERIOD</span>
               </div>
               <div className="space-y-4">
                 {/* Revenue section */}
                 <div>
-                  <div className="flex justify-between text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+                  <div className="flex justify-between text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider mb-2">
                     <span>Revenue</span>
-                    <span>{formatCurrency(summary.totalRevenue)}</span>
+                    <span className="font-mono tabular-nums">{formatCurrency(summary.totalRevenue)}</span>
                   </div>
-                  <div className="space-y-1.5 pl-3 border-l border-slate-100">
-                    <div className="flex justify-between text-xs text-slate-500">
+                  <div className="space-y-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                       <span>Domestic Sales</span>
-                      <span>{formatCurrency(summary.domesticRevenue)}</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.domesticRevenue)}</span>
                     </div>
-                    <div className="flex justify-between text-xs text-slate-500">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                       <span>Commercial Sales</span>
-                      <span>{formatCurrency(summary.commercialRevenue)}</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.commercialRevenue)}</span>
                     </div>
-                    <div className="flex justify-between text-xs text-slate-500">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                       <span>Office Transactions</span>
-                      <span>{formatCurrency(summary.officeRevenue)}</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.officeRevenue)}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* COGS section */}
                 <div>
-                  <div className="flex justify-between text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+                  <div className="flex justify-between text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider mb-2">
                     <span>Cost of Goods (COGS)</span>
-                    <span className="text-red-600">({formatCurrency(summary.totalCOGS)})</span>
+                    <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">({formatCurrency(summary.totalCOGS)})</span>
                   </div>
-                  <div className="space-y-1.5 pl-3 border-l border-slate-100">
-                    <div className="flex justify-between text-xs text-slate-500">
+                  <div className="space-y-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                       <span>Unit Cost of Sold Products</span>
-                      <span>{formatCurrency(summary.totalCOGS)}</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.totalCOGS)}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Gross Margin */}
-                <div className="flex justify-between py-2 border-y border-slate-100 font-bold text-slate-900 text-xs uppercase bg-slate-50 px-2 rounded-lg">
+                <div className="flex justify-between py-2 border-y border-slate-200 dark:border-slate-800 font-bold text-slate-900 dark:text-white text-xs uppercase bg-slate-50 dark:bg-slate-900/60 px-2.5 rounded-md">
                   <span>Gross Profit</span>
-                  <span className="text-green-600">
+                  <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(summary.grossProfit)}
                   </span>
                 </div>
 
                 {/* OpEx section */}
                 <div>
-                  <div className="flex justify-between text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+                  <div className="flex justify-between text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider mb-2">
                     <span>Operating Expenses</span>
-                    <span className="text-red-600">({formatCurrency(summary.totalOpEx)})</span>
+                    <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">({formatCurrency(summary.totalOpEx)})</span>
                   </div>
-                  <div className="space-y-1.5 pl-3 border-l border-slate-100">
-                    <div className="flex justify-between text-xs text-slate-500">
-                      <span>General & Categories</span>
-                      <span>{formatCurrency(summary.operationalExpenses)}</span>
+                  <div className="space-y-1.5 pl-3 border-l border-slate-200 dark:border-slate-800">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                      <span>General &amp; Categories</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.operationalExpenses)}</span>
                     </div>
-                    <div className="flex justify-between text-xs text-slate-500">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                       <span>Payroll Salaries</span>
-                      <span>{formatCurrency(summary.payrollExpenses)}</span>
+                      <span className="font-mono tabular-nums">{formatCurrency(summary.payrollExpenses)}</span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center bg-blue-50/50 p-3 rounded-xl">
+            <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center bg-blue-50/60 dark:bg-blue-950/30 p-3 rounded-lg">
               <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Net Profit / Loss</span>
-                <span className={`text-lg font-extrabold ${summary.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block">Net Profit / Loss</span>
+                <span className={`font-mono tabular-nums text-lg font-bold ${summary.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
                   {formatCurrency(summary.netProfit)}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Net Margin</span>
-                <span className={`text-xs font-bold ${summary.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider block">Net Margin</span>
+                <span className={`font-mono tabular-nums text-xs font-bold ${summary.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
                   {summary.totalRevenue > 0 ? ((summary.netProfit / summary.totalRevenue) * 100).toFixed(1) : 0}%
                 </span>
               </div>
@@ -629,12 +630,12 @@ export function AssetsManagementClient({
           </div>
 
           {/* Revenue vs COGS Trend Line Chart */}
-          <div className="card lg:col-span-2 p-5">
-            <h4 className="text-sm font-bold text-slate-900 mb-4">Revenue vs Cost of Goods (COGS) Trend</h4>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] lg:col-span-2 p-5">
+            <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">Revenue vs Cost of Goods (COGS) Trend</h4>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.4} />
                   <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748B" }} />
                   <YAxis tick={{ fontSize: 10, fill: "#64748B" }} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
                   <Tooltip formatter={(v) => formatCurrency(v as number)} />
@@ -661,44 +662,44 @@ export function AssetsManagementClient({
         const ytdTotal = payments.filter((p) => new Date(p.date).getFullYear() === now.getFullYear()).reduce((s, p) => s + p.amount, 0);
         const avgMonthly = trend.length > 0 ? trend.reduce((s, t) => s + t.cogs, 0) / trend.length : 0;
         return (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* COGS Summary Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="card p-4">
-                <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">This Month</p>
-                <p className="text-xl font-bold text-red-600">{formatCurrency(thisMonthTotal)}</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-rose-500 p-4">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">This Month</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-rose-600 dark:text-rose-400">{formatCurrency(thisMonthTotal)}</p>
                 <p className="text-[10px] text-slate-400 mt-1">Paid to oil company</p>
               </div>
-              <div className="card p-4">
-                <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Last Month</p>
-                <p className="text-xl font-bold text-slate-700">{formatCurrency(lastMonthTotal)}</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-slate-500 p-4">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Last Month</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-slate-800 dark:text-slate-200">{formatCurrency(lastMonthTotal)}</p>
                 <p className="text-[10px] text-slate-400 mt-1">Prior period</p>
               </div>
-              <div className="card p-4">
-                <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">YTD Total</p>
-                <p className="text-xl font-bold text-slate-900">{formatCurrency(ytdTotal)}</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-blue-600 p-4">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">YTD Total</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-slate-900 dark:text-white">{formatCurrency(ytdTotal)}</p>
                 <p className="text-[10px] text-slate-400 mt-1">This financial year</p>
               </div>
-              <div className="card p-4">
-                <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Avg / Month</p>
-                <p className="text-xl font-bold text-indigo-600">{formatCurrency(avgMonthly)}</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] border-t-2 border-t-violet-500 p-4">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-1">Avg / Month</p>
+                <p className="font-mono tabular-nums text-xl font-bold text-indigo-600 dark:text-indigo-400">{formatCurrency(avgMonthly)}</p>
                 <p className="text-[10px] text-slate-400 mt-1">6-month average</p>
               </div>
             </div>
 
             {/* Trend Chart + Info */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="card p-5 lg:col-span-2 space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 lg:col-span-2 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-slate-900">Monthly Payment Trend (6 months)</h4>
-                  <Link href="/admin/company-payments" className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1">
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Monthly Payment Trend (6 months)</h4>
+                  <Link href="/admin/company-payments" className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1">
                     Full Ledger <ChevronRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={trend}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.4} />
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748B" }} />
                       <YAxis tick={{ fontSize: 10, fill: "#64748B" }} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
                       <Tooltip formatter={(v) => formatCurrency(v as number)} />
@@ -707,15 +708,15 @@ export function AssetsManagementClient({
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="card p-5 lg:col-span-1 space-y-3">
-                <h4 className="text-sm font-bold text-slate-900">Why Record These?</h4>
-                <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
-                  <div className="p-3 bg-amber-50 text-amber-800 rounded-xl border border-amber-100 flex gap-2.5">
-                    <AlertTriangle className="w-5 h-5 flex-shrink-0 text-amber-600 mt-0.5" />
-                    <p className="text-[11px] leading-normal font-medium">These NEFT/RTGS transfers are your single largest cost. Without them, P&L shows inflated profit.</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 lg:col-span-1 space-y-3">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Why Record These?</h4>
+                <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 rounded-lg border border-amber-200 dark:border-amber-800/70 flex gap-2.5">
+                    <AlertTriangle className="w-5 h-5 flex-shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                    <p className="text-[11px] leading-normal font-medium">These NEFT/RTGS transfers are your single largest cost. Without them, P&amp;L shows inflated profit.</p>
                   </div>
                   <p>Every receipt from the bank must be logged here with UTR number for accurate COGS calculation.</p>
-                  <Link href="/admin/company-payments" className="btn btn-secondary w-full py-2 text-xs flex items-center justify-center gap-1.5">
+                  <Link href="/admin/company-payments" className="w-full py-2 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
                     Open Full Ledger <ExternalLink className="w-3 h-3" />
                   </Link>
                 </div>
@@ -723,51 +724,51 @@ export function AssetsManagementClient({
             </div>
 
             {/* Full payments table */}
-            <div className="card p-5 space-y-4">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">Company Payment Ledger</h4>
-                  <p className="text-[11px] text-slate-400">All recorded bank transfers to oil company (up to 50 recent)</p>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Company Payment Ledger</h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">All recorded bank transfers to oil company (up to 50 recent)</p>
                 </div>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => { setError(""); setPayForm({ date: new Date().toISOString().split("T")[0], amount: "", paymentMode: "NEFT", referenceNo: "", invoiceNo: "", productId: "NONE", qtyCylinders: "", oilCompany: "HP Gas", description: "" }); setQuickPayModal(true); }}
-                    className="btn bg-red-700 hover:bg-red-800 text-white py-2 px-4 text-xs flex items-center gap-1.5 rounded-xl font-semibold"
+                    className="bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 text-xs flex items-center gap-1.5 rounded-md font-semibold cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" /> Quick Add
+                    <Plus className="w-3.5 h-3.5" /> Quick Add
                   </button>
                 )}
               </div>
-              <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                <table className="table w-full text-xs">
-                  <thead className="sticky top-0 bg-white">
-                    <tr className="border-b border-slate-100 text-slate-400 text-left">
-                      <th className="pb-2 font-semibold">Date</th>
-                      <th className="pb-2 font-semibold">Oil Company</th>
-                      <th className="pb-2 font-semibold">Invoice No.</th>
-                      <th className="pb-2 font-semibold">UTR / Ref</th>
-                      <th className="pb-2 font-semibold">Product</th>
-                      <th className="pb-2 font-semibold text-right">Qty</th>
-                      <th className="pb-2 font-semibold text-right">Amount</th>
-                      <th className="pb-2 font-semibold text-center">Mode</th>
+              <div className="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-md">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                    <tr className="text-slate-600 dark:text-slate-300 text-left uppercase tracking-wider text-[11px]">
+                      <th className="py-2.5 px-3 font-semibold">Date</th>
+                      <th className="py-2.5 px-3 font-semibold">Oil Company</th>
+                      <th className="py-2.5 px-3 font-semibold">Invoice No.</th>
+                      <th className="py-2.5 px-3 font-semibold">UTR / Ref</th>
+                      <th className="py-2.5 px-3 font-semibold">Product</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Qty</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Amount</th>
+                      <th className="py-2.5 px-3 font-semibold text-center">Mode</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {payments.length === 0 ? (
-                      <tr><td colSpan={8} className="py-10 text-center text-slate-400">No payments recorded. Click "Quick Add" to record the first transfer.</td></tr>
+                      <tr><td colSpan={8} className="py-10 text-center text-slate-400">No payments recorded. Click &quot;Quick Add&quot; to record the first transfer.</td></tr>
                     ) : (
                       payments.map((p) => (
-                        <tr key={p.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
-                          <td className="py-2.5 font-medium">{formatDate(p.date)}</td>
-                          <td className="py-2.5 font-bold text-slate-800">{p.oilCompany || "—"}</td>
-                          <td className="py-2.5 font-mono text-slate-500">{p.invoiceNo || "—"}</td>
-                          <td className="py-2.5 font-mono text-slate-500">{p.referenceNo || "—"}</td>
-                          <td className="py-2.5">{p.product?.name || <span className="text-slate-400 italic">Mixed</span>}</td>
-                          <td className="py-2.5 text-right">{p.qtyCylinders ?? "—"}</td>
-                          <td className="py-2.5 text-right font-bold text-red-600">{formatCurrency(p.amount)}</td>
-                          <td className="py-2.5 text-center">
-                            <span className="badge text-[10px] px-1.5 rounded border border-slate-100 bg-slate-50 text-slate-700">{p.paymentMode}</span>
+                        <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                          <td className="py-2.5 px-3 font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">{formatDate(p.date)}</td>
+                          <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">{p.oilCompany || "—"}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">{p.invoiceNo || "—"}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">{p.referenceNo || "—"}</td>
+                          <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">{p.product?.name || <span className="text-slate-400 italic">Mixed</span>}</td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-right text-slate-700 dark:text-slate-300">{p.qtyCylinders ?? "—"}</td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-right font-bold text-rose-600 dark:text-rose-400">{formatCurrency(p.amount)}</td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono font-semibold">{p.paymentMode}</span>
                           </td>
                         </tr>
                       ))
@@ -781,10 +782,10 @@ export function AssetsManagementClient({
       })()}
 
       {!noTabsPermitted && effectiveTab === "expenses" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Expenses Donut Chart */}
-          <div className="card p-5 lg:col-span-1 flex flex-col justify-between">
-            <h4 className="text-sm font-bold text-slate-900 mb-4">Category Breakdown</h4>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 lg:col-span-1 flex flex-col justify-between">
+            <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">Category Breakdown</h4>
             {expensesBreakdown.length === 0 ? (
               <div className="py-14 text-center text-xs text-slate-400">No expenses recorded for selected range</div>
             ) : (
@@ -814,9 +815,9 @@ export function AssetsManagementClient({
                     <div key={i} className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-                        <span className="text-slate-600 font-medium">{item.name}</span>
+                        <span className="text-slate-600 dark:text-slate-300 font-medium">{item.name}</span>
                       </div>
-                      <span className="font-semibold text-slate-900">{formatCurrency(item.value)}</span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{formatCurrency(item.value)}</span>
                     </div>
                   ))}
                 </div>
@@ -825,33 +826,33 @@ export function AssetsManagementClient({
           </div>
 
           {/* Budget Info or Actions */}
-          <div className="card p-5 lg:col-span-2 space-y-4">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 lg:col-span-2 space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900 font-semibold">Running Expenses Controls</h4>
-              <Link href="/admin/expenses" className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1">
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Running Expenses Controls</h4>
+              <Link href="/admin/expenses" className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1">
                 Manage Expenses <ChevronRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-            <div className="space-y-3.5 text-xs text-slate-600">
+            <div className="space-y-3.5 text-xs text-slate-600 dark:text-slate-300">
               <p>
                 Operational expenses are secondary outflows such as delivery vehicle repairs, vehicle fuel, office electricity, telephone, stationeries, and tea/hospitality costs.
               </p>
-              <div className="border border-slate-100 rounded-xl divide-y divide-slate-100">
-                <div className="p-3.5 flex items-center justify-between hover:bg-slate-50/50">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
+                <div className="p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-900/50">
                   <div>
-                    <h5 className="font-bold text-slate-900 text-xs">Category-wise Budgets</h5>
-                    <p className="text-[11px] text-slate-400">Manage monthly expense thresholds per division</p>
+                    <h5 className="font-semibold text-slate-900 dark:text-white text-xs">Category-wise Budgets</h5>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Manage monthly expense thresholds per division</p>
                   </div>
-                  <Link href="/admin/expense-categories" className="btn btn-secondary py-1.5 px-3 text-[11px]">
+                  <Link href="/admin/expense-categories" className="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-[11px]">
                     Configure Categories
                   </Link>
                 </div>
-                <div className="p-3.5 flex items-center justify-between hover:bg-slate-50/50">
+                <div className="p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-900/50">
                   <div>
-                    <h5 className="font-bold text-slate-900 text-xs">Vehicle trip fuel tracking</h5>
-                    <p className="text-[11px] text-slate-400">Review logbooks of internal delivery trucks</p>
+                    <h5 className="font-semibold text-slate-900 dark:text-white text-xs">Vehicle trip fuel tracking</h5>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Review logbooks of internal delivery trucks</p>
                   </div>
-                  <Link href="/admin/expenses" className="btn btn-secondary py-1.5 px-3 text-[11px]">
+                  <Link href="/admin/expenses" className="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-[11px]">
                     Track Vehicle Asset Costs
                   </Link>
                 </div>
@@ -862,39 +863,39 @@ export function AssetsManagementClient({
       )}
 
       {!noTabsPermitted && effectiveTab === "physical" && (
-        <div className="card p-5 space-y-4">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-slate-900">Physical Asset Registry & Renewal Alarms</h4>
-            <span className="badge badge-neutral text-xs">{assets.length} Assets Registered</span>
+            <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Physical Asset Registry &amp; Renewal Alarms</h4>
+            <span className="font-mono tabular-nums text-xs px-2.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-semibold">{assets.length} Assets Registered</span>
           </div>
 
           {/* Mobile Vertical Cards (< 768px) */}
-          <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+          <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
             {assets.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-xs">No registered physical assets</div>
             ) : assets.map((a) => (
               <div key={`mob-ast-${a.id}`} className="py-3 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className={`badge ${a.assetType === "VEHICLE" ? "badge-info" : "badge-neutral"} text-[10px] px-2 py-0.5 rounded-md`}>
+                    <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${a.assetType === "VEHICLE" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`}>
                       {a.assetType}
                     </span>
-                    <p className="font-bold text-slate-800 dark:text-zinc-100 mt-1">{a.name}</p>
+                    <p className="font-semibold text-slate-900 dark:text-white mt-1">{a.name}</p>
                   </div>
-                  <span className="font-bold text-slate-900 dark:text-zinc-100 shrink-0">{formatCurrency(a.price)}</span>
+                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white shrink-0">{formatCurrency(a.price)}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div><p className="text-[10px] text-slate-400">Reg. Date</p><p>{formatDate(a.registrationDate)}</p></div>
-                  <div><p className="text-[10px] text-slate-400">Next Renewal</p><p>{a.nextRenewalDate ? formatDate(a.nextRenewalDate) : "—"}</p></div>
+                <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                  <div><p className="text-[10px] text-slate-400">Reg. Date</p><p className="font-mono tabular-nums">{formatDate(a.registrationDate)}</p></div>
+                  <div><p className="text-[10px] text-slate-400">Next Renewal</p><p className="font-mono tabular-nums">{a.nextRenewalDate ? formatDate(a.nextRenewalDate) : "—"}</p></div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   {a.nextRenewalDate ? (
-                    <span className={`badge text-[10px] px-2 py-0.5 rounded font-bold ${a.renewalStatus === "critical" ? "bg-red-100 text-red-800" : a.renewalStatus === "warning" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>
+                    <span className={`text-[10px] px-2 py-0.5 rounded font-mono tabular-nums font-semibold ${a.renewalStatus === "critical" ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300" : a.renewalStatus === "warning" ? "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"}`}>
                       {a.daysLeft !== null && a.daysLeft < 0 ? `Expired (${Math.abs(a.daysLeft)}d ago)` : `${a.daysLeft} days left`}
                     </span>
                   ) : <span />}
                   {canEdit && (
-                    <button onClick={() => openEditAssetModal(a)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs">
+                    <button type="button" onClick={() => openEditAssetModal(a)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs cursor-pointer">
                       <Edit className="w-3 h-3" /> Edit
                     </button>
                   )}
@@ -903,22 +904,22 @@ export function AssetsManagementClient({
             ))}
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="table w-full">
+          <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md">
+            <table className="w-full text-xs">
               <thead>
-                <tr>
-                  <th>Asset Type</th>
-                  <th>Name / Reg. No.</th>
-                  <th>Registration Date</th>
-                  <th>Last Renewal</th>
-                  <th>Next Renewal Date</th>
-                  <th>Days Left</th>
-                  <th className="text-right">Valuation (₹)</th>
-                  <th>Comment</th>
-                  {canEdit && <th className="text-right">Actions</th>}
+                <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-left uppercase tracking-wider text-[11px]">
+                  <th className="px-3.5 py-2.5 font-semibold">Asset Type</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Name / Reg. No.</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Registration Date</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Last Renewal</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Next Renewal Date</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Days Left</th>
+                  <th className="px-3.5 py-2.5 font-semibold text-right">Valuation (₹)</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Comment</th>
+                  {canEdit && <th className="px-3.5 py-2.5 font-semibold text-right">Actions</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {assets.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-14 text-center text-slate-400 text-xs">
@@ -927,27 +928,27 @@ export function AssetsManagementClient({
                   </tr>
                 ) : (
                   assets.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50 border-b border-slate-100 last:border-0">
-                      <td className="font-semibold text-xs">
-                        <span className={`badge ${a.assetType === "VEHICLE" ? "badge-info" : "badge-neutral"} text-[10px] px-2 py-0.5 rounded-md`}>
+                    <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                      <td className="px-3.5 py-2.5 font-semibold text-xs">
+                        <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${a.assetType === "VEHICLE" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`}>
                           {a.assetType}
                         </span>
                       </td>
-                      <td className="font-bold text-slate-800">{a.name}</td>
-                      <td>{formatDate(a.registrationDate)}</td>
-                      <td>{a.lastRenewalDate ? formatDate(a.lastRenewalDate) : "—"}</td>
-                      <td className="font-semibold text-slate-800">
+                      <td className="px-3.5 py-2.5 font-semibold text-slate-900 dark:text-white">{a.name}</td>
+                      <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">{formatDate(a.registrationDate)}</td>
+                      <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">{a.lastRenewalDate ? formatDate(a.lastRenewalDate) : "—"}</td>
+                      <td className="px-3.5 py-2.5 font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
                         {a.nextRenewalDate ? formatDate(a.nextRenewalDate) : "—"}
                       </td>
-                      <td>
+                      <td className="px-3.5 py-2.5">
                         {a.nextRenewalDate ? (
                           <span
-                            className={`badge text-[10px] px-2 py-0.5 rounded font-bold ${
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono tabular-nums font-semibold ${
                               a.renewalStatus === "critical"
-                                ? "bg-red-100 text-red-800 border border-red-200"
+                                ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
                                 : a.renewalStatus === "warning"
-                                ? "bg-amber-100 text-amber-800 border border-amber-200"
-                                : "bg-green-100 text-green-800"
+                                ? "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                                : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                             }`}
                           >
                             {a.daysLeft !== null && a.daysLeft < 0 ? `Expired (${Math.abs(a.daysLeft)}d ago)` : `${a.daysLeft} days`}
@@ -956,13 +957,14 @@ export function AssetsManagementClient({
                           "—"
                         )}
                       </td>
-                      <td className="text-right font-bold">{formatCurrency(a.price)}</td>
-                      <td className="text-xs text-slate-500 max-w-xs truncate">{a.comment || "—"}</td>
+                      <td className="px-3.5 py-2.5 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">{formatCurrency(a.price)}</td>
+                      <td className="px-3.5 py-2.5 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate">{a.comment || "—"}</td>
                       {canEdit && (
-                        <td className="text-right">
+                        <td className="px-3.5 py-2.5 text-right">
                           <button
+                            type="button"
                             onClick={() => openEditAssetModal(a)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition"
+                            className="p-1.5 rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                             title="Edit Asset / Next Renewal"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -979,49 +981,49 @@ export function AssetsManagementClient({
       )}
 
       {!noTabsPermitted && effectiveTab === "stock" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Inventory Valuation List */}
-          <div className="card p-5 lg:col-span-2 space-y-4">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 lg:col-span-2 space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">Inventory Stock Valuation</h4>
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Inventory Stock Valuation</h4>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 font-bold block">TOTAL VALUE</span>
-                <span className="text-base font-extrabold text-blue-600">{formatCurrency(totalInventoryValue)}</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold block">TOTAL VALUE</span>
+                <span className="font-mono tabular-nums text-base font-bold text-blue-600 dark:text-blue-400">{formatCurrency(totalInventoryValue)}</span>
               </div>
             </div>
 
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
               {inventory.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-xs">No product stocks recorded</div>
               ) : inventory.map((item) => (
                 <div key={`mob-invv-${item.id}`} className="py-3 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-800 dark:text-zinc-100">{item.name}</span>
-                    <span className="font-bold text-slate-900 dark:text-zinc-100">{formatCurrency(item.stockValue)}</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">{item.name}</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">{formatCurrency(item.stockValue)}</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-slate-400">Stock</p><p className="font-medium">{item.closingStock} units</p></div>
-                    <div><p className="text-[10px] text-slate-400">Unit Cost</p><p>{formatCurrency(item.unitCost)}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Potential Rev.</p><p className="font-bold text-green-600">{formatCurrency(item.potentialRevenue)}</p></div>
+                    <div><p className="text-[10px] text-slate-400">Stock</p><p className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">{item.closingStock} units</p></div>
+                    <div><p className="text-[10px] text-slate-400">Unit Cost</p><p className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{formatCurrency(item.unitCost)}</p></div>
+                    <div><p className="text-[10px] text-slate-400">Potential Rev.</p><p className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(item.potentialRevenue)}</p></div>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
-              <table className="table w-full">
+            <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md">
+              <table className="w-full text-xs">
                 <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th className="text-right">Closing Stock</th>
-                    <th className="text-right">Unit Purchase Cost</th>
-                    <th className="text-right">Total Valuation</th>
-                    <th className="text-right">Retail Sale Rate</th>
-                    <th className="text-right">Potential Revenue</th>
+                  <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-left uppercase tracking-wider text-[11px]">
+                    <th className="px-3.5 py-2.5 font-semibold">Product</th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">Closing Stock</th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">Unit Purchase Cost</th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">Total Valuation</th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">Retail Sale Rate</th>
+                    <th className="px-3.5 py-2.5 font-semibold text-right">Potential Revenue</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {inventory.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-14 text-center text-slate-400 text-xs">
@@ -1030,13 +1032,13 @@ export function AssetsManagementClient({
                     </tr>
                   ) : (
                     inventory.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50 border-b border-slate-100 last:border-0 text-xs">
-                        <td className="font-bold text-slate-800">{item.name}</td>
-                        <td className="text-right font-medium">{item.closingStock} units</td>
-                        <td className="text-right">{formatCurrency(item.unitCost)}</td>
-                        <td className="text-right font-semibold text-slate-900">{formatCurrency(item.stockValue)}</td>
-                        <td className="text-right text-slate-600">{formatCurrency(item.saleRate)}</td>
-                        <td className="text-right font-bold text-green-600">{formatCurrency(item.potentialRevenue)}</td>
+                      <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 text-xs">
+                        <td className="px-3.5 py-2.5 font-semibold text-slate-900 dark:text-white">{item.name}</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">{item.closingStock} units</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">{formatCurrency(item.unitCost)}</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{formatCurrency(item.stockValue)}</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">{formatCurrency(item.saleRate)}</td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(item.potentialRevenue)}</td>
                       </tr>
                     ))
                   )}
@@ -1045,49 +1047,49 @@ export function AssetsManagementClient({
             </div>
           </div>
 
-          <div className="space-y-6 lg:col-span-1">
+          <div className="space-y-5 lg:col-span-1">
             {/* Payroll Summary Card */}
-            <div className="card p-5 space-y-4">
-              <h4 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 flex items-center justify-between">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-3.5">
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center justify-between">
                 <span>Payroll Liabilities</span>
-                <Link href="/admin/salaries" className="text-[10px] text-blue-600 hover:text-blue-700 font-semibold">
+                <Link href="/admin/salaries" className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold">
                   Manage Payroll
                 </Link>
               </h4>
-              <div className="space-y-3.5">
+              <div className="space-y-3">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-medium">Monthly Obligation</span>
-                  <span className="font-bold text-slate-850">{formatCurrency(payroll.totalSalaryObligation)}</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Monthly Obligation</span>
+                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">{formatCurrency(payroll.totalSalaryObligation)}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-medium">Disbursed This Month</span>
-                  <span className="font-bold text-green-600">{formatCurrency(payroll.paidThisMonth)}</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Disbursed This Month</span>
+                  <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(payroll.paidThisMonth)}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500 font-medium">Outstanding advances</span>
-                  <span className="font-bold text-amber-600">{formatCurrency(payroll.outstandingAdvances)}</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Outstanding advances</span>
+                  <span className="font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">{formatCurrency(payroll.outstandingAdvances)}</span>
                 </div>
               </div>
             </div>
 
             {/* Top Debtors Credit Ledger Card */}
-            <div className="card p-5 space-y-3">
-              <h4 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2">
                 Top Outstanding Debts (Udhari)
               </h4>
               {debtors.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-4">No outstanding debtors credit balance</p>
               ) : (
                 <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {debtors.map((d, idx) => (
-                    <div key={d.id} className="flex justify-between items-center text-xs border-b border-slate-50 pb-1.5 last:border-0 last:pb-0">
+                  {debtors.map((d) => (
+                    <div key={d.id} className="flex justify-between items-center text-xs border-b border-slate-100 dark:border-slate-800 pb-1.5 last:border-0 last:pb-0">
                       <div>
-                        <span className="font-bold text-slate-800">{d.name}</span>
-                        <span className="text-[9px] font-semibold text-slate-400 uppercase ml-2 px-1 py-0.2 bg-slate-100 rounded">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{d.name}</span>
+                        <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 uppercase ml-2 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">
                           {d.type}
                         </span>
                       </div>
-                      <span className="font-bold text-red-600">{formatCurrency(d.balance)}</span>
+                      <span className="font-mono tabular-nums font-bold text-rose-600 dark:text-rose-400">{formatCurrency(d.balance)}</span>
                     </div>
                   ))}
                 </div>
@@ -1102,21 +1104,20 @@ export function AssetsManagementClient({
       {/* Record Company Payment Modal */}
       <Modal open={quickPayModal} onClose={() => setQuickPayModal(false)} title="Record Oil Company Stock Payment" size="lg">
         <form onSubmit={handleQuickPayment} className="space-y-4">
-          {error && <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{error}</div>}
+          {error && <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-3 py-2 rounded-md text-xs font-medium">{error}</div>}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Transfer Date *</label>
-              <input
-                type="date"
-                required
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Transfer Date *</label>
+              <CalendarPicker
                 value={payForm.date}
-                onChange={(e) => setPayForm({ ...payForm, date: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                onChange={(d) => setPayForm({ ...payForm, date: d })}
+                clearable={false}
+                className="w-full"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Amount Paid (₹) *</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Amount Paid (₹) *</label>
               <input
                 type="number"
                 min="0.01"
@@ -1125,18 +1126,18 @@ export function AssetsManagementClient({
                 placeholder="0.00"
                 value={payForm.amount}
                 onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Oil Company *</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Oil Company *</label>
               <select
                 value={payForm.oilCompany}
                 onChange={(e) => setPayForm({ ...payForm, oilCompany: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="HP Gas">HP Gas</option>
                 <option value="Indane">Indane</option>
@@ -1145,11 +1146,11 @@ export function AssetsManagementClient({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Payment Mode *</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Payment Mode *</label>
               <select
                 value={payForm.paymentMode}
                 onChange={(e) => setPayForm({ ...payForm, paymentMode: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="NEFT">NEFT</option>
                 <option value="RTGS">RTGS</option>
@@ -1163,34 +1164,34 @@ export function AssetsManagementClient({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Invoice / Bill Number</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Invoice / Bill Number</label>
               <input
                 type="text"
                 placeholder="e.g. HP/INV/2026/0045"
                 value={payForm.invoiceNo}
                 onChange={(e) => setPayForm({ ...payForm, invoiceNo: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">UTR / Txn Reference No.</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">UTR / Txn Reference No.</label>
               <input
                 type="text"
                 placeholder="e.g. N123456789012"
                 value={payForm.referenceNo}
                 onChange={(e) => setPayForm({ ...payForm, referenceNo: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Associated Cylinder Product</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Associated Cylinder Product</label>
               <select
                 value={payForm.productId}
                 onChange={(e) => setPayForm({ ...payForm, productId: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="NONE">None / Multiple / Mixed</option>
                 {products.map((p) => (
@@ -1199,41 +1200,41 @@ export function AssetsManagementClient({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Quantity (Cylinders)</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Quantity (Cylinders)</label>
               <input
                 type="number"
                 min="0"
                 placeholder="e.g. 200"
                 value={payForm.qtyCylinders}
                 onChange={(e) => setPayForm({ ...payForm, qtyCylinders: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Description / Remarks</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Description / Remarks</label>
             <textarea
               placeholder="Any additional notes..."
               value={payForm.description}
               onChange={(e) => setPayForm({ ...payForm, description: e.target.value })}
               rows={2}
-              className="input focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setQuickPayModal(false)}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-blue-750 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 transition cursor-pointer"
             >
               {isPending ? "Recording..." : "Record Payment"}
             </button>
@@ -1245,65 +1246,65 @@ export function AssetsManagementClient({
       <Modal open={editAssetModal} onClose={() => setEditAssetModal(false)} title="Update Physical Asset / Renewal Schedule" size="sm">
         <form onSubmit={handleAssetUpdate} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Asset Name / Reg. No.</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Asset Name / Reg. No.</label>
             <input
               type="text"
               disabled
               value={activeAsset?.name || ""}
-              className="input bg-slate-50 cursor-not-allowed text-slate-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-slate-100 dark:bg-slate-800/70 cursor-not-allowed text-slate-500 dark:text-slate-400"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Asset Type</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Asset Type</label>
             <input
               type="text"
               disabled
               value={activeAsset?.assetType || ""}
-              className="input bg-slate-50 cursor-not-allowed text-slate-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-slate-100 dark:bg-slate-800/70 cursor-not-allowed text-slate-500 dark:text-slate-400"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Asset Price / Valuation (₹) *</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Asset Price / Valuation (₹) *</label>
             <input
               type="number"
               min="0"
               required
               value={assetForm.price}
               onChange={(e) => setAssetForm({ ...assetForm, price: e.target.value })}
-              className="input focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Next Renewal Date</label>
-            <input
-              type="date"
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Next Renewal Date</label>
+            <CalendarPicker
               value={assetForm.nextRenewalDate}
-              onChange={(e) => setAssetForm({ ...assetForm, nextRenewalDate: e.target.value })}
-              className="input focus:ring-2 focus:ring-blue-500"
+              onChange={(d) => setAssetForm({ ...assetForm, nextRenewalDate: d })}
+              allowFuture
+              className="w-full"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Comment / Note</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Comment / Note</label>
             <input
               type="text"
               value={assetForm.comment}
               onChange={(e) => setAssetForm({ ...assetForm, comment: e.target.value })}
-              className="input focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setEditAssetModal(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="px-3.5 py-2 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 transition"
+              className="px-3.5 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 transition cursor-pointer"
             >
               {isPending ? "Updating..." : "Save Changes"}
             </button>

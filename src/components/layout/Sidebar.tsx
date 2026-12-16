@@ -568,6 +568,7 @@ export function Sidebar({
 
       {/* Sidebar: Desktop Fixed + Mobile Off-Canvas Drawer */}
       <aside
+        data-readonly="allow"
         data-mobile-drawer={mobileOpen ? "open" : "closed"}
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex flex-col transition-all duration-200",

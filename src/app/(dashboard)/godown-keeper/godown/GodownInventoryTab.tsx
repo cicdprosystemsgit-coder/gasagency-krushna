@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatDateTime } from "@/lib/utils";
 import {
   Package, ArrowDownToLine, ArrowUpFromLine, Plus,
@@ -27,7 +28,7 @@ interface Product {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>
+    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
       {children}
     </label>
   );
@@ -35,7 +36,7 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 
 function ErrorBanner({ msg }: { msg: string }) {
   return (
-    <div className="text-[13px] px-3 py-2.5 rounded-md" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#B91C1C" }}>
+    <div className="text-xs font-medium px-3 py-2.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
       {msg}
     </div>
   );
@@ -126,26 +127,27 @@ export function GodownInventoryTab({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-[16px] font-semibold" style={{ color: "#18181B" }}>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Inventory — {monthLabel}
           </h2>
-          <p className="text-[12px] mt-0.5" style={{ color: "#71717A" }}>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Manage product stock: receive from company, dispatch to office
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
+            type="button"
             onClick={() => { setError(""); setReceiveModal(true); }}
-            className="btn btn-primary"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors"
           >
             <ArrowDownToLine className="w-3.5 h-3.5" /> Receive Stock
           </button>
           <button
+            type="button"
             onClick={() => { setError(""); setDispatchModal(true); }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold"
-            style={{ background: "#F0FDF4", border: "1px solid #86EFAC", color: "#15803D" }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors"
           >
             <ArrowUpFromLine className="w-3.5 h-3.5" /> Dispatch to Office
           </button>
@@ -153,18 +155,15 @@ export function GodownInventoryTab({
       </div>
 
       {/* View toggle */}
-      <div className="flex gap-1 p-1 rounded-lg" style={{ background: "#F4F4F5" }}>
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
         {(["stock", "history"] as const).map(v => (
           <button
+            type="button"
             key={v}
             onClick={() => setView(v)}
-            className="flex-1 py-1.5 rounded-md text-[12px] font-semibold capitalize transition-all"
-            style={view === v
-              ? { background: "#fff", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }
-              : { background: "transparent", color: "#71717A" }
-            }
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${view === v ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
           >
-            {v === "stock" ? "📦 Current Stock" : "📋 Movement History"}
+            {v === "stock" ? "Current Stock" : "Movement History"}
           </button>
         ))}
       </div>
@@ -173,31 +172,30 @@ export function GodownInventoryTab({
       {view === "stock" && (
         <div className="space-y-2">
           {stockLevels.length === 0 ? (
-            <div className="rounded-xl py-16 text-center" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-              <Boxes className="w-8 h-8 mx-auto mb-2" style={{ color: "#E4E4E7" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>No inventory recorded yet</p>
-              <p className="text-[12px] mt-1" style={{ color: "#A1A1AA" }}>Click "Receive Stock" to log the first product arrival</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] py-16 text-center">
+              <Boxes className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No inventory recorded yet</p>
+              <p className="text-xs mt-1 text-slate-400 dark:text-slate-500">Click &quot;Receive Stock&quot; to log the first product arrival</p>
             </div>
           ) : (
-            <div className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-              <div className="px-4 py-3.5" style={{ borderBottom: "1px solid #F4F4F5" }}>
-                <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Current Stock Levels (All Time)</p>
-                <p className="text-[11px] mt-0.5" style={{ color: "#A1A1AA" }}>Net available = total received − dispatched to office</p>
+            <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+              <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">Current Stock Levels (All Time)</p>
+                <p className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">Net available = total received − dispatched to office</p>
               </div>
               {/* Mobile Vertical Cards (< 768px) */}
-              <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+              <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                 {stockLevels.map((s) => (
                   <div key={`mob-gkl-${s.id}`} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{s.name}</span>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-bold text-xs"
-                        style={{ background: s.available > 0 ? "#F0FDF4" : "#FEF2F2", color: s.available > 0 ? "#15803D" : "#B91C1C" }}>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{s.name}</span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md border font-bold font-mono tabular-nums text-xs ${s.available > 0 ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"}`}>
                         {s.available} avail
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <div><p className="text-[10px] text-zinc-400">Received</p><p className="font-bold text-blue-600">{s.received}</p></div>
-                      <div><p className="text-[10px] text-zinc-400">Dispatched</p><p className="font-bold text-emerald-600">{s.dispatched}</p></div>
+                      <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Received</p><p className="font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">{s.received}</p></div>
+                      <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Dispatched</p><p className="font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{s.dispatched}</p></div>
                     </div>
                   </div>
                 ))}
@@ -206,43 +204,37 @@ export function GodownInventoryTab({
               <div className="hidden md:block overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr style={{ background: "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                  <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                     {["Product", "Total Received", "Dispatched to Office", "Net Available"].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>{h}</th>
+                      <th key={h} className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {stockLevels.map((s, i) => (
-                    <tr key={s.id} style={{ borderBottom: i < stockLevels.length - 1 ? "1px solid #F4F4F5" : "none" }}>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {stockLevels.map((s) => (
+                    <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: "#EFF6FF" }}>
-                            <Package className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
+                          <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+                            <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                           </div>
-                          <span className="text-[13px] font-medium" style={{ color: "#18181B" }}>{s.name}</span>
+                          <span className="text-xs font-medium text-slate-900 dark:text-slate-100">{s.name}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <TrendingDown className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
-                          <span className="font-bold text-[15px]" style={{ color: "#2563EB" }}>{s.received}</span>
+                          <TrendingDown className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <span className="font-bold font-mono tabular-nums text-sm text-blue-600 dark:text-blue-400">{s.received}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <TrendingUp className="w-3.5 h-3.5" style={{ color: "#16A34A" }} />
-                          <span className="font-bold text-[15px]" style={{ color: "#16A34A" }}>{s.dispatched}</span>
+                          <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span className="font-bold font-mono tabular-nums text-sm text-emerald-600 dark:text-emerald-400">{s.dispatched}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full font-bold text-[14px]"
-                          style={{
-                            background: s.available > 0 ? "#F0FDF4" : "#FEF2F2",
-                            color: s.available > 0 ? "#15803D" : "#B91C1C",
-                          }}
-                        >
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-bold font-mono tabular-nums text-sm ${s.available > 0 ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"}`}>
                           {s.available}
                         </span>
                       </td>
@@ -260,9 +252,9 @@ export function GodownInventoryTab({
       {view === "history" && (
         <div className="space-y-3">
           {filteredMovements.length === 0 ? (
-            <div className="rounded-xl py-16 text-center" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-              <Calendar className="w-8 h-8 mx-auto mb-2" style={{ color: "#E4E4E7" }} />
-              <p className="text-[13px] font-medium" style={{ color: "#71717A" }}>No movements in {monthLabel}</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] py-16 text-center">
+              <Calendar className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No movements in {monthLabel}</p>
             </div>
           ) : (
             (() => {
@@ -278,33 +270,35 @@ export function GodownInventoryTab({
                 const received   = items.filter(m => m.moveType === "RECEIVED").reduce((a, m) => a + m.qty, 0);
                 const dispatched = items.filter(m => m.moveType === "DISPATCHED").reduce((a, m) => a + m.qty, 0);
                 return (
-                  <div key={day} className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-                    <div className="flex items-center justify-between px-4 py-2.5" style={{ background: "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                  <div key={day} className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+                    <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
-                        <span className="text-[12px] font-bold" style={{ color: "#18181B" }}>{dayLabel}</span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#EFF6FF", color: "#2563EB" }}>{items.length} movement{items.length > 1 ? "s" : ""}</span>
+                        <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white">{dayLabel}</span>
+                        <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
+                          {items.length} movement{items.length > 1 ? "s" : ""}
+                        </span>
                       </div>
-                      <div className="flex gap-3 text-[11px]">
-                        {received   > 0 && <span style={{ color: "#2563EB" }}>↓ Received: {received}</span>}
-                        {dispatched > 0 && <span style={{ color: "#16A34A" }}>↑ Dispatched: {dispatched}</span>}
+                      <div className="flex gap-3 text-[11px] font-mono tabular-nums font-semibold">
+                        {received   > 0 && <span className="text-blue-600 dark:text-blue-400">↓ Received: {received}</span>}
+                        {dispatched > 0 && <span className="text-emerald-600 dark:text-emerald-400">↑ Dispatched: {dispatched}</span>}
                       </div>
                     </div>
                     {/* Mobile Vertical List (< 768px) */}
-                    <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+                    <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                       {items.map((m) => (
                         <div key={`mob-gkm-${m.id}`} className="p-3 space-y-1 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-zinc-900 dark:text-zinc-100">{m.product.name}</span>
-                            <span className="font-bold text-sm" style={{ color: m.moveType === "RECEIVED" ? "#2563EB" : "#16A34A" }}>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">{m.product.name}</span>
+                            <span className={`font-bold font-mono tabular-nums text-sm ${m.moveType === "RECEIVED" ? "text-blue-600 dark:text-blue-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                               {m.moveType === "RECEIVED" ? "+" : "-"}{m.qty}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                             <span>{m.moveType === "RECEIVED" ? "↓ Received" : "↑ To Office"} · {m.recordedBy.name}</span>
-                            <span>{new Date(m.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                            <span className="font-mono tabular-nums">{new Date(m.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                           </div>
-                          {(m.batchNo || m.notes) && <p className="text-[11px] text-zinc-500">{[m.batchNo, m.notes].filter(Boolean).join(" · ")}</p>}
+                          {(m.batchNo || m.notes) && <p className="text-[11px] text-slate-500 dark:text-slate-400">{[m.batchNo, m.notes].filter(Boolean).join(" · ")}</p>}
                         </div>
                       ))}
                     </div>
@@ -312,35 +306,31 @@ export function GodownInventoryTab({
                     <div className="hidden md:block overflow-x-auto">
                     <table className="w-full">
                       <thead>
-                        <tr style={{ borderBottom: "1px solid #F4F4F5" }}>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
                           {["Product", "Type", "Qty", "Batch / Ref", "Notes", "Recorded By", "Time"].map(h => (
-                            <th key={h} className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide" style={{ color: "#A1A1AA" }}>{h}</th>
+                            <th key={h} className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody>
-                        {items.map((m, i) => (
-                          <tr key={m.id} style={{ borderBottom: i < items.length - 1 ? "1px solid #F4F4F5" : "none" }}>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {items.map((m) => (
+                          <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2">
-                                <Package className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#2563EB" }} />
-                                <span className="text-[12px] font-medium" style={{ color: "#18181B" }}>{m.product.name}</span>
+                                <Package className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                <span className="text-xs font-medium text-slate-900 dark:text-slate-100">{m.product.name}</span>
                               </div>
                             </td>
                             <td className="px-4 py-2.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                                style={m.moveType === "RECEIVED"
-                                  ? { background: "#EFF6FF", color: "#1D4ED8" }
-                                  : { background: "#F0FDF4", color: "#15803D" }
-                                }>
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${m.moveType === "RECEIVED" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"}`}>
                                 {m.moveType === "RECEIVED" ? "↓ Received" : "↑ To Office"}
                               </span>
                             </td>
-                            <td className="px-4 py-2.5 font-bold text-[14px]" style={{ color: m.moveType === "RECEIVED" ? "#2563EB" : "#16A34A" }}>{m.qty}</td>
-                            <td className="px-4 py-2.5 text-[12px]" style={{ color: "#71717A" }}>{m.batchNo || "—"}</td>
-                            <td className="px-4 py-2.5 text-[12px]" style={{ color: "#71717A" }}>{m.notes || "—"}</td>
-                            <td className="px-4 py-2.5 text-[12px]" style={{ color: "#52525B" }}>{m.recordedBy.name}</td>
-                            <td className="px-4 py-2.5 text-[11px]" style={{ color: "#71717A" }}>
+                            <td className={`px-4 py-2.5 font-bold font-mono tabular-nums text-sm ${m.moveType === "RECEIVED" ? "text-blue-600 dark:text-blue-400" : "text-emerald-600 dark:text-emerald-400"}`}>{m.qty}</td>
+                            <td className="px-4 py-2.5 text-xs font-mono text-slate-500 dark:text-slate-400">{m.batchNo || "—"}</td>
+                            <td className="px-4 py-2.5 text-xs text-slate-500 dark:text-slate-400">{m.notes || "—"}</td>
+                            <td className="px-4 py-2.5 text-xs text-slate-600 dark:text-slate-300">{m.recordedBy.name}</td>
+                            <td className="px-4 py-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                               {new Date(m.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                             </td>
                           </tr>
@@ -360,7 +350,7 @@ export function GodownInventoryTab({
       <Modal open={receiveModal} onClose={() => setReceiveModal(false)} title="Receive Stock at Godown">
         <form onSubmit={submitReceive} className="space-y-4">
           {error && <ErrorBanner msg={error} />}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel>Product *</FieldLabel>
               <select value={rForm.productId} onChange={e => setRForm({ ...rForm, productId: e.target.value })} className="input">
@@ -370,24 +360,24 @@ export function GodownInventoryTab({
             </div>
             <div>
               <FieldLabel>Date *</FieldLabel>
-              <input type="date" value={rForm.date} onChange={e => setRForm({ ...rForm, date: e.target.value })} className="input" />
+              <CalendarPicker value={rForm.date} onChange={d => setRForm({ ...rForm, date: d })} clearable={false} className="w-full" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel>Quantity *</FieldLabel>
-              <input type="number" min="1" value={rForm.qty} onChange={e => setRForm({ ...rForm, qty: e.target.value })} placeholder="0" className="input text-center text-lg font-bold" style={{ color: "#2563EB" }} />
+              <input type="number" min="1" value={rForm.qty} onChange={e => setRForm({ ...rForm, qty: e.target.value })} placeholder="0" className="input text-center text-lg font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400" />
             </div>
             <div>
               <FieldLabel>Batch / Ref No/HSN No.</FieldLabel>
-              <input value={rForm.batchNo} onChange={e => setRForm({ ...rForm, batchNo: e.target.value })} placeholder="e.g., LOT-001" className="input" />
+              <input value={rForm.batchNo} onChange={e => setRForm({ ...rForm, batchNo: e.target.value })} placeholder="e.g., LOT-001" className="input font-mono" />
             </div>
           </div>
           <div>
             <FieldLabel>Notes (optional)</FieldLabel>
             <textarea value={rForm.notes} onChange={e => setRForm({ ...rForm, notes: e.target.value })} rows={2} className="input resize-none" placeholder="Any remarks…" />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onClick={() => setReceiveModal(false)} className="btn btn-secondary">Cancel</button>
             <button type="submit" disabled={isPending} className="btn btn-primary">{isPending ? "Saving…" : "Record Receipt"}</button>
           </div>
@@ -400,18 +390,18 @@ export function GodownInventoryTab({
           {error && <ErrorBanner msg={error} />}
           {/* Stock quick-reference */}
           {stockLevels.length > 0 && (
-            <div className="rounded-lg px-3 py-2.5" style={{ background: "#F0FDF4", border: "1px solid #86EFAC" }}>
-              <p className="text-[11px] font-semibold mb-1.5" style={{ color: "#15803D" }}>Available stock in godown:</p>
+            <div className="rounded-lg px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <p className="text-[11px] font-semibold mb-1.5 text-emerald-700 dark:text-emerald-300">Available stock in godown:</p>
               <div className="flex flex-wrap gap-2">
                 {stockLevels.map(s => (
-                  <span key={s.id} className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: s.available > 0 ? "#DCFCE7" : "#FEE2E2", color: s.available > 0 ? "#166534" : "#991B1B" }}>
-                    {s.name}: <strong>{s.available}</strong>
+                  <span key={s.id} className={`text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md border ${s.available > 0 ? "bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800" : "bg-rose-100/80 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800"}`}>
+                    <span className="font-sans">{s.name}:</span> <strong>{s.available}</strong>
                   </span>
                 ))}
               </div>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel>Product *</FieldLabel>
               <select value={dForm.productId} onChange={e => setDForm({ ...dForm, productId: e.target.value })} className="input">
@@ -423,18 +413,18 @@ export function GodownInventoryTab({
             </div>
             <div>
               <FieldLabel>Date *</FieldLabel>
-              <input type="date" value={dForm.date} onChange={e => setDForm({ ...dForm, date: e.target.value })} className="input" />
+              <CalendarPicker value={dForm.date} onChange={d => setDForm({ ...dForm, date: d })} clearable={false} className="w-full" />
             </div>
           </div>
           <div>
             <FieldLabel>Quantity to dispatch *</FieldLabel>
-            <input type="number" min="1" value={dForm.qty} onChange={e => setDForm({ ...dForm, qty: e.target.value })} placeholder="0" className="input text-center text-lg font-bold" style={{ color: "#16A34A" }} />
+            <input type="number" min="1" value={dForm.qty} onChange={e => setDForm({ ...dForm, qty: e.target.value })} placeholder="0" className="input text-center text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400" />
           </div>
           <div>
             <FieldLabel>Notes (optional)</FieldLabel>
             <textarea value={dForm.notes} onChange={e => setDForm({ ...dForm, notes: e.target.value })} rows={2} className="input resize-none" placeholder="e.g., Morning batch for office" />
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onClick={() => setDispatchModal(false)} className="btn btn-secondary">Cancel</button>
             <button type="submit" disabled={isPending} className="btn btn-primary">{isPending ? "Dispatching…" : "Dispatch to Office"}</button>
           </div>

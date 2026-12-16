@@ -72,6 +72,7 @@ export type NotificationType =
   | "COMPLAINT_RAISED"
   | "COMPLAINT_RESOLVED"
   | "PAYMENT_RECEIVED"
+  | "SUBSCRIPTION_EXPIRY"
   | "SYSTEM_WELCOME";
 
 /**

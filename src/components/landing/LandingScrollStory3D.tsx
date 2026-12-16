@@ -559,6 +559,7 @@ export function LandingScrollStory3D() {
             <button
               key={`mob-tab-${role.id}`}
               type="button"
+              suppressHydrationWarning
               role="tab"
               aria-selected={isSelected}
               onClick={() => selectRole(idx)}
@@ -595,6 +596,7 @@ export function LandingScrollStory3D() {
                   <button
                     key={role.id}
                     type="button"
+                    suppressHydrationWarning
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => selectRole(idx)}
@@ -664,6 +666,7 @@ export function LandingScrollStory3D() {
                       <button
                         key={`${activeRole.id}-${st.num}`}
                         type="button"
+                        suppressHydrationWarning
                         onClick={() => scrollToStep(idx)}
                         className={`w-full text-left rounded-2xl border transition-all duration-200 cursor-pointer ${
                           isSelected
@@ -750,6 +753,7 @@ export function LandingScrollStory3D() {
 
                       <button
                         type="button"
+                        suppressHydrationWarning
                         onClick={() => setAutoPlay((prev) => !prev)}
                         aria-label={autoPlay ? "Pause role story tour" : "Auto-play chapters"}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/15 text-[11px] text-slate-200 shrink-0 cursor-pointer"
@@ -824,6 +828,7 @@ export function LandingScrollStory3D() {
                             <button
                               key={`${activeRole.id}-card-${st.num}`}
                               type="button"
+                              suppressHydrationWarning
                               onClick={() => scrollToStep(idx)}
                               className={`px-2 py-1.5 rounded-lg border text-left transition cursor-pointer ${
                                 activeCard
@@ -863,6 +868,7 @@ export function LandingScrollStory3D() {
                           </span>
                           <button
                             type="button"
+                            suppressHydrationWarning
                             onClick={() => scrollToStep(stepIdx - 1)}
                             disabled={stepIdx === 0}
                             aria-label="Previous chapter"
@@ -872,6 +878,7 @@ export function LandingScrollStory3D() {
                           </button>
                           <button
                             type="button"
+                            suppressHydrationWarning
                             onClick={() => scrollToStep(stepIdx + 1)}
                             disabled={stepIdx === totalSteps - 1}
                             aria-label="Next chapter"
@@ -898,6 +905,7 @@ export function LandingScrollStory3D() {
             <button
               key={`${activeRole.id}-mob-${st.num}`}
               type="button"
+              suppressHydrationWarning
               onClick={() => scrollToStep(idx)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 border ${
                 idx === stepIdx
@@ -968,6 +976,7 @@ export function LandingScrollStory3D() {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
+                  suppressHydrationWarning
                   onClick={() =>
                     scrollToStep((stepIdx - 1 + totalSteps) % totalSteps)
                   }
@@ -978,6 +987,7 @@ export function LandingScrollStory3D() {
                 </button>
                 <button
                   type="button"
+                  suppressHydrationWarning
                   onClick={() => scrollToStep((stepIdx + 1) % totalSteps)}
                   aria-label="Next chapter"
                   className="w-7 h-7 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center"

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrency } from "@/lib/utils";
+import type { getTaxSummary } from "@/app/actions/tax-summary";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfCurrency } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
@@ -12,25 +13,57 @@ import {
   Percent,
   Calendar,
   ChevronDown,
-  Building,
-  DollarSign,
-  ArrowUpRight,
-  ArrowDownRight,
-  Briefcase,
-  Layers,
-  Activity,
-  AlertCircle
+  AlertCircle,
+  BarChart3,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+import {
+  ErpMiniStatTile,
+  ErpStatusChip,
+  formatCompactINR,
+  useMounted,
+} from "@/components/dashboard/DashboardErpPrimitives";
+
+type TaxSummaryData = Awaited<ReturnType<typeof getTaxSummary>>;
 
 interface TaxSummaryClientProps {
-  initialData: any;
+  initialData: TaxSummaryData;
   defaultFY: string;
+}
+
+function TaxChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ value?: number }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 shadow-sm text-xs">
+      <p className="font-semibold text-slate-900 dark:text-slate-100">{label}</p>
+      <p className="font-mono font-semibold tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+        {formatCurrency(Number(payload[0]?.value ?? 0))}
+      </p>
+    </div>
+  );
 }
 
 export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientProps) {
   const router = useRouter();
   const [fy, setFy] = useState(defaultFY);
   const [isPending, startTransition] = useTransition();
+  const mounted = useMounted();
 
   const handleFYChange = (newFy: string) => {
     setFy(newFy);
@@ -39,15 +72,28 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
     });
   };
 
-  if (initialData.error) {
+  if (
+    !("metrics" in initialData) ||
+    !initialData.metrics ||
+    !initialData.expensesByCategory ||
+    !initialData.fdInterestDetails ||
+    !initialData.loanDetails
+  ) {
+    const errMessage =
+      "error" in initialData && initialData.error
+        ? initialData.error
+        : "Unable to load tax summary";
     return (
-      <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center max-w-lg mx-auto mt-10">
-        <AlertCircle className="w-12 h-12 text-red-600 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-red-800 mb-1">Error Generating Summary</h3>
-        <p className="text-sm text-red-600 mb-4">{initialData.error}</p>
+      <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg p-6 text-center max-w-lg mx-auto mt-10">
+        <AlertCircle className="w-10 h-10 text-rose-600 dark:text-rose-400 mx-auto mb-3" />
+        <h3 className="text-sm font-semibold text-rose-800 dark:text-rose-200 mb-1">
+          Error Generating Summary
+        </h3>
+        <p className="text-xs text-rose-600 dark:text-rose-300 mb-4">{errMessage}</p>
         <button
+          type="button"
           onClick={() => handleFYChange(defaultFY)}
-          className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold transition"
+          className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer"
         >
           Reset to Current FY
         </button>
@@ -55,7 +101,8 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
     );
   }
 
-  const { metrics, expensesByCategory, fdInterestDetails, loanDetails, fyStart, fyEnd } = initialData;
+  const { metrics, expensesByCategory, fdInterestDetails, loanDetails, fyStart, fyEnd } =
+    initialData;
 
   const handleExportPDF = async () => {
     const agency = await getClientAgencyHeader();
@@ -66,12 +113,20 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
       subtitle: `Period: ${fyStart} to ${fyEnd}`,
       filename: `Tax_ITR_Summary_FY_${fy}.pdf`,
       orientation: "portrait",
-      accentColor: [67, 56, 202],
+      accentColor: [37, 99, 235],
       kpis: [
         { label: "Gross Revenue", value: pdfCurrency(metrics.totalRevenue), tone: "positive" },
         { label: "Total COGS", value: pdfCurrency(metrics.totalCogs), tone: "neutral" },
-        { label: "Operating Expenses", value: pdfCurrency(metrics.totalOperatingExpenses), tone: "warning" },
-        { label: "Net Taxable Profit", value: pdfCurrency(metrics.netProfit), tone: metrics.netProfit >= 0 ? "positive" : "negative" },
+        {
+          label: "Operating Expenses",
+          value: pdfCurrency(metrics.totalOperatingExpenses),
+          tone: "warning",
+        },
+        {
+          label: "Net Taxable Profit",
+          value: pdfCurrency(metrics.netProfit),
+          tone: metrics.netProfit >= 0 ? "positive" : "negative",
+        },
       ],
       sections: [
         {
@@ -96,7 +151,10 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
             ["FD / RD Interest Earned", pdfCurrency(metrics.totalFdInterest)],
             ["Loan EMIs Paid", pdfCurrency(metrics.totalEmiPaid)],
             ["Loan Penalty / Additional Interest Paid", pdfCurrency(metrics.totalPenaltyPaid)],
-            [`Total GST Collected (${metrics.gstTotalInvoices} invoices)`, pdfCurrency(metrics.totalGstCollected)],
+            [
+              `Total GST Collected (${metrics.gstTotalInvoices} invoices)`,
+              pdfCurrency(metrics.totalGstCollected),
+            ],
           ],
           columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
         },
@@ -106,8 +164,13 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
                 kind: "table" as const,
                 heading: "2. Operating Expenses by Category",
                 head: [["Expense Category", "Total Amount"]],
-                body: expensesByCategory.map((exp: any) => [exp.category, pdfCurrency(exp.amount)]),
-                foot: [["TOTAL EXPENSES", pdfCurrency(expensesByCategory.reduce((s: number, e: any) => s + e.amount, 0))]],
+                body: expensesByCategory.map((exp) => [exp.category, pdfCurrency(exp.amount)]),
+                foot: [
+                  [
+                    "TOTAL EXPENSES",
+                    pdfCurrency(expensesByCategory.reduce((s, e) => s + e.amount, 0)),
+                  ],
+                ],
                 columnStyles: { 1: { halign: "right" as const, fontStyle: "bold" as const } },
               },
             ]
@@ -117,8 +180,10 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
               {
                 kind: "table" as const,
                 heading: "3. Fixed Deposit Interest Earned",
-                head: [["Bank Name", "Ref ID", "Principal", "Rate (%)", "Days", "Interest Earned"]],
-                body: fdInterestDetails.map((fd: any) => [
+                head: [
+                  ["Bank Name", "Ref ID", "Principal", "Rate (%)", "Days", "Interest Earned"],
+                ],
+                body: fdInterestDetails.map((fd) => [
                   fd.bankName,
                   fd.accountRef,
                   pdfCurrency(fd.principal),
@@ -126,7 +191,12 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
                   String(fd.daysInPeriod),
                   pdfCurrency(fd.interestEarned),
                 ]),
-                columnStyles: { 2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const }, 5: { halign: "right" as const, fontStyle: "bold" as const } },
+                columnStyles: {
+                  2: { halign: "right" as const },
+                  3: { halign: "right" as const },
+                  4: { halign: "right" as const },
+                  5: { halign: "right" as const, fontStyle: "bold" as const },
+                },
               },
             ]
           : []),
@@ -135,8 +205,10 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
               {
                 kind: "table" as const,
                 heading: "4. Loan & EMI Repayments",
-                head: [["Bank Name", "Loan Ref", "Principal", "Rate (%)", "EMI Paid", "Penalty / Int."]],
-                body: loanDetails.map((l: any) => [
+                head: [
+                  ["Bank Name", "Loan Ref", "Principal", "Rate (%)", "EMI Paid", "Penalty / Int."],
+                ],
+                body: loanDetails.map((l) => [
                   l.bankName,
                   l.loanRef,
                   pdfCurrency(l.principal),
@@ -144,7 +216,12 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
                   pdfCurrency(l.emiPaidAmount),
                   pdfCurrency(l.penaltyPaidAmount),
                 ]),
-                columnStyles: { 2: { halign: "right" as const }, 3: { halign: "right" as const }, 4: { halign: "right" as const }, 5: { halign: "right" as const } },
+                columnStyles: {
+                  2: { halign: "right" as const },
+                  3: { halign: "right" as const },
+                  4: { halign: "right" as const },
+                  5: { halign: "right" as const },
+                },
               },
             ]
           : []),
@@ -198,7 +275,7 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
               { header: "Category", key: "category", type: "text", width: 32 },
               { header: "Amount", key: "amount", type: "currency", sumTotal: true },
             ],
-            rows: expensesByCategory.map((e: any) => ({ category: e.category, amount: e.amount })),
+            rows: expensesByCategory.map((e) => ({ category: e.category, amount: e.amount })),
           },
         ],
       },
@@ -228,7 +305,12 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
               { header: "Principal", key: "principal", type: "currency", sumTotal: true },
               { header: "Rate (%)", key: "rate", type: "percent" },
               { header: "EMI Paid", key: "emiPaidAmount", type: "currency", sumTotal: true },
-              { header: "Penalty / Interest Paid", key: "penaltyPaidAmount", type: "currency", sumTotal: true },
+              {
+                header: "Penalty / Interest Paid",
+                key: "penaltyPaidAmount",
+                type: "currency",
+                sumTotal: true,
+              },
             ],
             rows: loanDetails,
           },
@@ -238,31 +320,40 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
   };
 
   const yearsList = ["2023-24", "2024-25", "2025-26", "2026-27", "2027-28"];
+  const pnlChartData = [
+    { label: "Gross Rev", amount: metrics.totalRevenue },
+    { label: "COGS", amount: metrics.totalCogs },
+    { label: "Gross Profit", amount: Math.max(0, metrics.grossProfit) },
+    { label: "OpEx", amount: metrics.totalOperatingExpenses },
+    { label: "Net Profit", amount: Math.max(0, metrics.netProfit) },
+  ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* Screen Controls & Header actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white/70 backdrop-blur-md p-4 rounded-3xl border border-slate-100 shadow-sm">
+    <div className="max-w-[1600px] mx-auto space-y-5 pb-12">
+      {/* ── Assessment Period & Exports Toolbar ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-indigo-50 rounded-2xl">
-            <Calendar className="w-5 h-5 text-indigo-600" />
+          <div className="w-8 h-8 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Calendar className="w-4 h-4" />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select Assessment Period</label>
-            <div className="relative inline-block mt-0.5">
+            <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+              Assessment Period ({fyStart} to {fyEnd})
+            </span>
+            <div className="relative inline-block">
               <select
                 value={fy}
                 onChange={(e) => handleFYChange(e.target.value)}
                 disabled={isPending}
-                className="appearance-none pr-8 pl-1 py-0.5 bg-transparent border-none text-slate-700 text-sm font-bold focus:outline-none focus:ring-0 cursor-pointer disabled:opacity-50"
+                className="appearance-none pr-6 pl-0 py-0.5 bg-transparent border-none text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:ring-0 cursor-pointer disabled:opacity-50"
               >
                 {yearsList.map((y) => (
-                  <option key={y} value={y}>
+                  <option key={y} value={y} className="bg-white dark:bg-slate-900">
                     Financial Year {y.length >= 7 ? y : `20${y}`}
                   </option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-0 top-1.5 w-4 h-4 text-slate-500 pointer-events-none" />
+              <ChevronDown className="absolute right-0 top-1.5 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
             </div>
           </div>
         </div>
@@ -276,219 +367,408 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
         />
       </div>
 
-      {/* Top metrics grids */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Revenue Widget */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-50 to-emerald-100/50 border border-emerald-100 rounded-3xl p-6 shadow-sm">
-          <div className="flex justify-between items-start">
+      {/* ── Top KPI Strip (ErpMiniStatTile Pattern) ── */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <ErpMiniStatTile
+          label="Gross Agency Revenue"
+          value={formatCurrency(metrics.totalRevenue)}
+          subtext={`${metrics.gstTotalInvoices} tax invoices · Cash & credit`}
+          icon={<TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Cost of Cylinders (COGS)"
+          value={formatCurrency(metrics.totalCogs)}
+          subtext={`GP Margin ${metrics.grossMargin.toFixed(1)}% · Gross ${formatCompactINR(metrics.grossProfit)}`}
+          icon={<TrendingDown className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          accentColor="#E11D48"
+        />
+        <ErpMiniStatTile
+          label="Net Taxable Profit"
+          value={formatCurrency(metrics.netProfit)}
+          subtext={`Net Margin ${metrics.netMargin.toFixed(1)}% · Target 8%-12%`}
+          icon={<Percent className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+      </section>
+
+      {/* ── P&L Waterfall Chart + Revenue Streams + GST Ledger ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
             <div>
-              <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Gross Agency Revenue</p>
-              <h3 className="text-3xl font-extrabold text-emerald-950 mt-2">{formatCurrency(metrics.totalRevenue)}</h3>
-            </div>
-            <div className="p-3 bg-emerald-500/10 rounded-2xl border border-emerald-500/20 text-emerald-700">
-              <TrendingUp className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-4 flex items-center gap-2 text-xs text-emerald-800">
-            <span className="font-semibold">{metrics.gstTotalInvoices} Tax Invoices</span>
-            <span className="text-emerald-500">|</span>
-            <span>Incl. Cash & Credit Refills</span>
-          </div>
-        </div>
-
-        {/* Cost of Cylinders (COGS) */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-rose-50 to-rose-100/50 border border-rose-100 rounded-3xl p-6 shadow-sm">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-rose-800 uppercase tracking-wider">Cost of Cylinders (COGS)</p>
-              <h3 className="text-3xl font-extrabold text-rose-950 mt-2">{formatCurrency(metrics.totalCogs)}</h3>
-            </div>
-            <div className="p-3 bg-rose-500/10 rounded-2xl border border-rose-500/20 text-rose-700">
-              <TrendingDown className="w-6 h-6" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                ITR Profit Waterfall
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Revenue vs COGS & operating costs
+              </p>
             </div>
           </div>
-          <div className="mt-4 flex items-center gap-2 text-xs text-rose-800">
-            <span className="font-bold">GP Margin: {metrics.grossMargin.toFixed(1)}%</span>
-            <span className="text-rose-500">|</span>
-            <span>Gross Profit: {formatCurrency(metrics.grossProfit)}</span>
-          </div>
-        </div>
-
-        {/* Net Taxable Profit */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-indigo-50 to-indigo-100/50 border border-indigo-100 rounded-3xl p-6 shadow-sm">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-indigo-800 uppercase tracking-wider">Net Taxable Profit</p>
-              <h3 className="text-3xl font-extrabold text-indigo-950 mt-2">{formatCurrency(metrics.netProfit)}</h3>
-            </div>
-            <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20 text-indigo-700">
-              <Percent className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-4 flex items-center gap-2 text-xs text-indigo-800">
-            <span className="font-bold">Net Margin: {metrics.netMargin.toFixed(1)}%</span>
-            <span className="text-indigo-500">|</span>
-            <span>Target Range: 8% - 12%</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Structured breakdowns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Revenue Sources Breakdown */}
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-50 pb-3">
-            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span className="w-1.5 h-3 bg-emerald-500 rounded-full"></span>
-              Revenue Streams Breakdown
-            </h4>
-            <span className="text-xs font-bold text-slate-400">Consolidated</span>
-          </div>
-
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl">
-              <div>
-                <p className="text-xs font-bold text-slate-700">Refill Deliveries Collection</p>
-                <p className="text-[10px] text-slate-400">Domestic gas refill invoices</p>
+          <div className="h-52 min-w-0">
+            {mounted ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={pnlChartData} margin={{ top: 6, right: 6, left: -14, bottom: 0 }}>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#94a3b8"
+                    strokeOpacity={0.2}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 10, fill: "#64748B" }}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 10, fill: "#64748B" }}
+                    tickFormatter={(v) => formatCompactINR(Number(v))}
+                  />
+                  <Tooltip
+                    content={<TaxChartTooltip />}
+                    cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
+                  />
+                  <Bar dataKey="amount" fill="#2563EB" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center">
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600" />
               </div>
-              <span className="text-sm font-extrabold text-slate-800">{formatCurrency(metrics.revenueDeliveries)}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl">
-              <div>
-                <p className="text-xs font-bold text-slate-700">Commercial Refills Sales</p>
-                <p className="text-[10px] text-slate-400">19kg cylinders and bulk business sales</p>
-              </div>
-              <span className="text-sm font-extrabold text-slate-800">{formatCurrency(metrics.revenueCommercial)}</span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl">
-              <div>
-                <p className="text-xs font-bold text-slate-700">Office Connections & Regulator Sales</p>
-                <p className="text-[10px] text-slate-400">New connections, pipes, stove service fees</p>
-              </div>
-              <span className="text-sm font-extrabold text-slate-800">{formatCurrency(metrics.revenueOffice)}</span>
-            </div>
+            )}
           </div>
         </div>
 
-        {/* GST Invoicing Ledger */}
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-50 pb-3">
-            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span className="w-1.5 h-3 bg-indigo-500 rounded-full"></span>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Revenue Streams
+            </h2>
+            <ErpStatusChip status="CONFIRMED" label="Consolidated" />
+          </div>
+
+          <div className="space-y-2">
+            {[
+              {
+                title: "Refill Deliveries Collection",
+                sub: "Domestic gas refill invoices",
+                val: metrics.revenueDeliveries,
+              },
+              {
+                title: "Commercial Refills Sales",
+                sub: "19kg cylinders & bulk business",
+                val: metrics.revenueCommercial,
+              },
+              {
+                title: "Office Connections & Accessories",
+                sub: "New connections, pipes, service",
+                val: metrics.revenueOffice,
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-slate-50/70 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-slate-400 truncate">{item.sub}</p>
+                </div>
+                <span className="text-xs sm:text-sm font-mono font-semibold tabular-nums text-slate-900 dark:text-white shrink-0">
+                  {formatCurrency(item.val)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               GST Collection Ledger
-            </h4>
-            <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">Active Invoices</span>
+            </h2>
+            <ErpStatusChip status="VERIFIED_BY_GODOWN" label="Active Invoices" />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-slate-50 rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">GST Taxable Value</p>
-              <p className="text-lg font-extrabold text-slate-800 mt-1">{formatCurrency(metrics.gstSubtotal)}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3.5 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-md text-center">
+              <p className="text-[10px] font-semibold text-slate-400 uppercase">GST Taxable Value</p>
+              <p className="text-base font-mono font-bold tabular-nums text-slate-900 dark:text-white mt-1">
+                {formatCurrency(metrics.gstSubtotal)}
+              </p>
             </div>
-            <div className="p-4 bg-indigo-50/50 border border-indigo-100/50 rounded-2xl text-center">
-              <p className="text-[10px] font-bold text-indigo-600 uppercase">GST Amount Collected</p>
-              <p className="text-lg font-extrabold text-indigo-800 mt-1">{formatCurrency(metrics.totalGstCollected)}</p>
+            <div className="p-3.5 bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/25 rounded-md text-center">
+              <p className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase">
+                GST Collected
+              </p>
+              <p className="text-base font-mono font-bold tabular-nums text-blue-800 dark:text-blue-300 mt-1">
+                {formatCurrency(metrics.totalGstCollected)}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-500 px-1 pt-1">
-            <span>Total Invoices Generated: <strong className="text-slate-800">{metrics.gstTotalInvoices}</strong></span>
-            <span>Combined Total: <strong className="text-slate-800">{formatCurrency(metrics.gstSubtotal + metrics.totalGstCollected)}</strong></span>
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span>
+              Invoices:{" "}
+              <strong className="font-mono text-slate-900 dark:text-white">
+                {metrics.gstTotalInvoices}
+              </strong>
+            </span>
+            <span>
+              Gross Billed:{" "}
+              <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
+                {formatCurrency(metrics.gstSubtotal + metrics.totalGstCollected)}
+              </strong>
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Operating Expenses list */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-50 pb-3">
-          <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <span className="w-1.5 h-3 bg-rose-500 rounded-full"></span>
+      {/* ── Operating & Administrative Costs ── */}
+      <div
+        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-4"
+        style={{ borderTopWidth: "2px", borderTopColor: "#D97706" }}
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Operating & Administrative Costs
-          </h4>
-          <span className="text-xs font-bold text-slate-400">Total: {formatCurrency(metrics.totalOperatingExpenses)}</span>
+          </h2>
+          <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300">
+            Total: {formatCurrency(metrics.totalOperatingExpenses)}
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 bg-slate-50 rounded-2xl">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Staff Salaries & Bonuses</p>
-            <p className="text-xl font-extrabold text-slate-800 mt-1">{formatCurrency(metrics.totalSalaries)}</p>
-            <p className="text-[10px] text-slate-400 mt-1">Excludes owner drawings</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="p-3.5 rounded-md bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Staff Salaries & Bonuses
+            </p>
+            <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+              {formatCurrency(metrics.totalSalaries)}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">Excludes owner drawings</p>
           </div>
-          <div className="p-4 bg-slate-50 rounded-2xl">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Office Expenses</p>
-            <p className="text-xl font-extrabold text-slate-800 mt-1">{formatCurrency(metrics.totalExpenses)}</p>
-            <p className="text-[10px] text-slate-400 mt-1">Rent, fuel, maintenance, billing</p>
+          <div className="p-3.5 rounded-md bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Office Expenses
+            </p>
+            <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+              {formatCurrency(metrics.totalExpenses)}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">Rent, fuel, maintenance, billing</p>
           </div>
-          <div className="p-4 bg-slate-50 rounded-2xl">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Bad Debts Written Off</p>
-            <p className="text-xl font-extrabold text-slate-800 mt-1">{formatCurrency(metrics.totalBadDebts)}</p>
-            <p className="text-[10px] text-slate-400 mt-1">Unrecoverable personal udhaari</p>
+          <div className="p-3.5 rounded-md bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Bad Debts Written Off
+            </p>
+            <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+              {formatCurrency(metrics.totalBadDebts)}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">Unrecoverable personal udhaari</p>
           </div>
         </div>
 
-        {/* Expenses category breakdown list */}
         {expensesByCategory.length > 0 ? (
-          <div className="pt-2">
-            <p className="text-xs font-bold text-slate-600 mb-2">Category Breakdown</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {expensesByCategory.map((exp: any) => (
-                <div key={exp.category} className="flex items-center justify-between p-3 border border-slate-100 rounded-2xl text-xs">
-                  <span className="font-semibold text-slate-700 truncate max-w-[120px]">{exp.category}</span>
-                  <span className="font-bold text-slate-800">{formatCurrency(exp.amount)}</span>
+          <div className="pt-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+              Category Breakdown
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              {expensesByCategory.map((exp) => (
+                <div
+                  key={exp.category}
+                  className="flex items-center justify-between p-2.5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 rounded-md text-xs"
+                >
+                  <span className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
+                    {exp.category}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                    {formatCurrency(exp.amount)}
+                  </span>
                 </div>
               ))}
             </div>
           </div>
         ) : (
-          <p className="text-xs text-slate-400 text-center py-4">No itemized category expenses logged during this period.</p>
+          <p className="text-xs text-slate-400 text-center py-4">
+            No itemized category expenses logged during this period.
+          </p>
         )}
       </div>
 
-      {/* Non-Operating Capital & Investments */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Capital Drawings */}
-        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2 border-b border-slate-50 pb-3">
-            <span className="w-1.5 h-3 bg-amber-500 rounded-full"></span>
-            Owner Draw Pool (Capital Outflow)
-          </h4>
-          <div className="p-4 bg-amber-50 rounded-2xl">
-            <p className="text-[10px] font-bold text-amber-800 uppercase">Total YTD Drawings</p>
-            <p className="text-2xl font-extrabold text-amber-950 mt-1">{formatCurrency(metrics.totalDrawings)}</p>
-            <p className="text-[10px] text-amber-700 mt-1.5">Capital withdrawals for personal usage (not tax-deductible expense)</p>
+      {/* ── Capital Drawings & FD Interest Income ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div
+          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3"
+          style={{ borderTopWidth: "2px", borderTopColor: "#D97706" }}
+        >
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            Owner Draw Pool
+          </h2>
+          <div className="p-4 bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25 rounded-md">
+            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 uppercase">
+              Total YTD Drawings
+            </p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-amber-950 dark:text-amber-200 mt-1">
+              {formatCurrency(metrics.totalDrawings)}
+            </p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-400/90 mt-1.5">
+              Capital withdrawals for personal usage (non-deductible capital outflow)
+            </p>
           </div>
         </div>
 
-        {/* FD Interest Earnings */}
-        <div className="lg:col-span-2 bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-50 pb-3">
-            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span className="w-1.5 h-3 bg-indigo-500 rounded-full"></span>
+        <div
+          className="lg:col-span-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3"
+          style={{ borderTopWidth: "2px", borderTopColor: "#0D9488" }}
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               Fixed Deposit (FD/RD) Interest Income
-            </h4>
-            <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-              +{formatCurrency(metrics.totalFdInterest)} Earned
-            </span>
+            </h2>
+            <ErpStatusChip
+              status="CONFIRMED"
+              label={`+${formatCurrency(metrics.totalFdInterest)} Earned`}
+            />
           </div>
 
           {fdInterestDetails.length > 0 ? (
             <>
-            <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
-              {fdInterestDetails.map((fd: any, idx: number) => (
-                <div key={`mob-fd-${idx}`} className="py-3 space-y-1.5 text-xs">
+              <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {fdInterestDetails.map((fd, idx) => (
+                  <div key={`mob-fd-${idx}`} className="py-3 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          {fd.bankName}
+                        </p>
+                        <p className="text-[10px] font-mono text-slate-400">Ref: {fd.accountRef}</p>
+                      </div>
+                      <span className="font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        +{formatCurrency(fd.interestEarned)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                      <div>
+                        <p className="text-[10px] text-slate-400">Principal</p>
+                        <p className="font-semibold text-slate-700 dark:text-slate-200">
+                          {formatCurrency(fd.principal)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-400">Rate</p>
+                        <p className="font-semibold text-slate-700 dark:text-slate-200">{fd.rate}%</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-400">Days</p>
+                        <p className="text-slate-700 dark:text-slate-200">{fd.daysInPeriod}d</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase">
+                      <th className="pb-2">Bank & Ref ID</th>
+                      <th className="pb-2 text-right">Principal</th>
+                      <th className="pb-2 text-right">Rate</th>
+                      <th className="pb-2 text-right">Active Days</th>
+                      <th className="pb-2 text-right">Interest Income</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {fdInterestDetails.map((fd, idx) => (
+                      <tr key={idx} className="text-slate-700 dark:text-slate-200">
+                        <td className="py-2.5">
+                          <p className="font-semibold text-slate-900 dark:text-white">{fd.bankName}</p>
+                          <p className="text-[10px] font-mono text-slate-400">Ref: {fd.accountRef}</p>
+                        </td>
+                        <td className="py-2.5 text-right font-mono tabular-nums font-medium">
+                          {formatCurrency(fd.principal)}
+                        </td>
+                        <td className="py-2.5 text-right font-mono tabular-nums font-medium">
+                          {fd.rate}%
+                        </td>
+                        <td className="py-2.5 text-right font-mono">{fd.daysInPeriod} days</td>
+                        <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                          +{formatCurrency(fd.interestEarned)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-slate-400 text-center py-6">
+              No active investments found during this financial year.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* ── Loans Repayments ── */}
+      <div
+        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-3"
+        style={{ borderTopWidth: "2px", borderTopColor: "#E11D48" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Loans Repayments (EMIs & Penalties Paid)
+          </h2>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300">
+              Total EMI: {formatCurrency(metrics.totalEmiPaid)}
+            </span>
+            {metrics.totalPenaltyPaid > 0 && (
+              <ErpStatusChip
+                status="REJECTED"
+                label={`Penalty: ${formatCurrency(metrics.totalPenaltyPaid)}`}
+              />
+            )}
+          </div>
+        </div>
+
+        {loanDetails.length > 0 ? (
+          <>
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {loanDetails.map((loan, idx) => (
+                <div key={`mob-ln-${idx}`} className="py-3 space-y-1.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-bold text-slate-800 dark:text-zinc-100">{fd.bankName}</p>
-                      <p className="text-[10px] text-slate-400">Ref: {fd.accountRef}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        {loan.bankName}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">Ref: {loan.loanRef}</p>
                     </div>
-                    <span className="font-bold text-emerald-600">+{formatCurrency(fd.interestEarned)}</span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {formatCurrency(loan.emiPaidAmount)}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-slate-400">Principal</p><p className="font-semibold">{formatCurrency(fd.principal)}</p></div>
-                    <div><p className="text-[10px] text-slate-400">Rate</p><p className="font-semibold">{fd.rate}%</p></div>
-                    <div><p className="text-[10px] text-slate-400">Days</p><p>{fd.daysInPeriod} days</p></div>
+                  <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                    <div>
+                      <p className="text-[10px] text-slate-400">Principal</p>
+                      <p className="font-semibold text-slate-700 dark:text-slate-200">
+                        {formatCurrency(loan.principal)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-slate-400">Rate</p>
+                      <p className="font-semibold text-slate-700 dark:text-slate-200">{loan.rate}%</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-slate-400">Penalty</p>
+                      <p className="font-semibold text-rose-600 dark:text-rose-400">
+                        {loan.penaltyPaidAmount > 0 ? `-${formatCurrency(loan.penaltyPaidAmount)}` : "—"}
+                      </p>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -496,117 +776,57 @@ export function TaxSummaryClient({ initialData, defaultFY }: TaxSummaryClientPro
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="text-slate-400 font-bold border-b border-slate-100 pb-2">
-                    <th className="pb-2">Bank & Ref ID</th>
-                    <th className="pb-2 text-right">Principal</th>
-                    <th className="pb-2 text-right">Rate</th>
-                    <th className="pb-2 text-right">Active Days</th>
-                    <th className="pb-2 text-right">Interest Income</th>
+                  <tr className="text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase">
+                    <th className="pb-2">Lender & Ref ID</th>
+                    <th className="pb-2 text-right">Sanctioned Principal</th>
+                    <th className="pb-2 text-right">Interest Rate</th>
+                    <th className="pb-2 text-right">YTD Total EMIs Paid</th>
+                    <th className="pb-2 text-right">Penalties / Charges</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {fdInterestDetails.map((fd: any, idx: number) => (
-                    <tr key={idx} className="text-slate-700 font-medium">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {loanDetails.map((loan, idx) => (
+                    <tr key={idx} className="text-slate-700 dark:text-slate-200">
                       <td className="py-2.5">
-                        <p className="font-bold text-slate-800">{fd.bankName}</p>
-                        <p className="text-[10px] text-slate-400">Ref: {fd.accountRef}</p>
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                          {loan.bankName}
+                        </p>
+                        <p className="text-[10px] font-mono text-slate-400">Ref: {loan.loanRef}</p>
                       </td>
-                      <td className="py-2.5 text-right font-semibold">{formatCurrency(fd.principal)}</td>
-                      <td className="py-2.5 text-right font-semibold">{fd.rate}%</td>
-                      <td className="py-2.5 text-right">{fd.daysInPeriod} days</td>
-                      <td className="py-2.5 text-right font-bold text-emerald-600">+{formatCurrency(fd.interestEarned)}</td>
+                      <td className="py-2.5 text-right font-mono tabular-nums font-medium">
+                        {formatCurrency(loan.principal)}
+                      </td>
+                      <td className="py-2.5 text-right font-mono tabular-nums font-medium">
+                        {loan.rate}%
+                      </td>
+                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
+                        {formatCurrency(loan.emiPaidAmount)}
+                      </td>
+                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400">
+                        {loan.penaltyPaidAmount > 0 ? `-${formatCurrency(loan.penaltyPaidAmount)}` : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            </>
-          ) : (
-            <p className="text-xs text-slate-400 text-center py-6">No active investments found during this financial year.</p>
-          )}
-        </div>
-      </div>
-
-      {/* Loans & Liabilities repayments */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-50 pb-3">
-          <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <span className="w-1.5 h-3 bg-red-500 rounded-full"></span>
-            Loans Repayments (EMIs & Penalty Paid)
-          </h4>
-          <div className="flex gap-2">
-            <span className="text-xs font-bold text-slate-400">Total EMI Paid: {formatCurrency(metrics.totalEmiPaid)}</span>
-            {metrics.totalPenaltyPaid > 0 && (
-              <span className="text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                Penalty: {formatCurrency(metrics.totalPenaltyPaid)}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {loanDetails.length > 0 ? (
-          <>
-          <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
-            {loanDetails.map((loan: any, idx: number) => (
-              <div key={`mob-ln-${idx}`} className="py-3 space-y-1.5 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-slate-800 dark:text-zinc-100">{loan.bankName}</p>
-                    <p className="text-[10px] text-slate-400">Ref: {loan.loanRef}</p>
-                  </div>
-                  <span className="font-extrabold text-slate-800 dark:text-zinc-100">{formatCurrency(loan.emiPaidAmount)}</span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div><p className="text-[10px] text-slate-400">Principal</p><p className="font-semibold">{formatCurrency(loan.principal)}</p></div>
-                  <div><p className="text-[10px] text-slate-400">Rate</p><p className="font-semibold">{loan.rate}%</p></div>
-                  <div><p className="text-[10px] text-slate-400">Penalty</p><p className="font-bold text-red-600">{loan.penaltyPaidAmount > 0 ? `-${formatCurrency(loan.penaltyPaidAmount)}` : "—"}</p></div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="text-slate-400 font-bold border-b border-slate-100 pb-2">
-                  <th className="pb-2">Lender & Ref ID</th>
-                  <th className="pb-2 text-right">Sanctioned Principal</th>
-                  <th className="pb-2 text-right">Interest Rate</th>
-                  <th className="pb-2 text-right">YTD Total EMIs Paid</th>
-                  <th className="pb-2 text-right">Of which Penalties / Charges</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {loanDetails.map((loan: any, idx: number) => (
-                  <tr key={idx} className="text-slate-700 font-medium">
-                    <td className="py-2.5">
-                      <p className="font-bold text-slate-800">{loan.bankName}</p>
-                      <p className="text-[10px] text-slate-400">Ref: {loan.loanRef}</p>
-                    </td>
-                    <td className="py-2.5 text-right font-semibold">{formatCurrency(loan.principal)}</td>
-                    <td className="py-2.5 text-right font-semibold">{loan.rate}%</td>
-                    <td className="py-2.5 text-right font-extrabold text-slate-800">{formatCurrency(loan.emiPaidAmount)}</td>
-                    <td className="py-2.5 text-right font-bold text-red-600">
-                      {loan.penaltyPaidAmount > 0 ? `-${formatCurrency(loan.penaltyPaidAmount)}` : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
           </>
         ) : (
-          <p className="text-xs text-slate-400 text-center py-6">No active loans repayments recorded during this period.</p>
+          <p className="text-xs text-slate-400 text-center py-6">
+            No active loan repayments recorded during this period.
+          </p>
         )}
       </div>
 
-      {/* Print Footer Details (Hidden in Screen view, Visible in Print view) */}
+      {/* Print Footer */}
       <div className="hidden print:block border-t border-slate-200 pt-8 mt-12">
         <div className="grid grid-cols-2 gap-8 text-xs text-slate-500">
           <div>
             <p className="font-bold text-slate-700 uppercase">Declaration</p>
             <p className="mt-2 leading-relaxed">
-              I hereby declare that this consolidated statement correctly reflects all transactions, incomes,
-              asset investments, operational cost elements, and liabilities associated with the business for the designated audit period.
+              I hereby declare that this consolidated statement correctly reflects all transactions,
+              incomes, asset investments, operational cost elements, and liabilities associated with
+              the business for the designated audit period.
             </p>
           </div>
           <div className="text-right flex flex-col justify-between items-end h-24">

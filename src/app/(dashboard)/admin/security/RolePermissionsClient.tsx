@@ -802,75 +802,75 @@ export function RolePermissionsClient() {
 
   if (isLoading) {
     return (
-      <div className="card p-12 text-center text-sm text-zinc-500 bg-white rounded-2xl border border-zinc-200 shadow-sm">
-        <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-3 text-blue-600" />
-        <p className="font-semibold text-zinc-800">Loading Access Management Matrix...</p>
-        <p className="text-xs text-zinc-400 mt-1">Retrieving agency roles, permissions and override policies</p>
+      <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400 bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800">
+        <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-3 text-blue-600 dark:text-blue-400" />
+        <p className="font-semibold text-slate-900 dark:text-white">Loading Access Management Matrix...</p>
+        <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Retrieving agency roles, permissions and override policies</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* ── Top Header & Telemetry Banner ── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 rounded-2xl p-6 text-white shadow-md border border-slate-800">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-4" style={{ borderTopColor: "#2563EB" }}>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
               <ShieldAlert className="w-3.5 h-3.5" />
-              Enterprise RBAC & Security Gateway
+              Enterprise RBAC &amp; Security Gateway
             </div>
-            <h2 className="text-xl font-extrabold tracking-tight">Role Access & Permission Management</h2>
-            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-              Fine-tune operational access for all system and custom staff roles. Toggle capabilities across all {RESOURCES.length} system modules or inspect the live role preview.
+            <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">Role Access &amp; Permission Management</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
+              Fine-tune operational access for all system and custom staff roles. Toggle capabilities across all <span className="font-mono tabular-nums">{RESOURCES.length}</span> system modules or inspect the live role preview.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setPreviewModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition shadow-xs cursor-pointer backdrop-blur-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold transition cursor-pointer"
               title="Preview exact sidebar experience and access summary for this role"
             >
-              <Eye className="w-4 h-4 text-emerald-300" />
+              <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               Role View Preview
             </button>
             <button
               onClick={handleSave}
               disabled={isPending || unsavedDiffsCount === 0}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold transition cursor-pointer ${
                 unsavedDiffsCount > 0
-                  ? "bg-blue-600 hover:bg-blue-500 text-white ring-2 ring-blue-300 animate-pulse"
-                  : "bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700"
+                  ? "bg-blue-600 hover:bg-blue-700 text-white"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 cursor-not-allowed"
               }`}
             >
-              {isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               Save Changes {unsavedDiffsCount > 0 ? `(${unsavedDiffsCount})` : ""}
             </button>
           </div>
         </div>
 
         {/* Telemetry Pills for Selected Role */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
-          <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-slate-400 uppercase font-semibold block">Configured For</span>
-            <p className="text-base font-bold text-white mt-0.5 truncate">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#475569" }}>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase font-semibold tracking-wider block">Configured For</span>
+            <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 truncate">
               {targetScope === "USER" ? (activePersonObj?.name ?? "Specific Staff") : activeRoleObj?.label}
             </p>
           </div>
-          <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-emerald-400 uppercase font-semibold block">Full Access Modules</span>
-            <p className="text-base font-bold text-emerald-300 mt-0.5">
-              {activeRoleStats.fullAccessCount} <span className="text-xs text-slate-400">/ {activeRoleStats.totalModules}</span>
+          <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#10B981" }}>
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-400 uppercase font-semibold tracking-wider block">Full Access Modules</span>
+            <p className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
+              {activeRoleStats.fullAccessCount} <span className="text-xs text-slate-400 dark:text-slate-500">/ {activeRoleStats.totalModules}</span>
             </p>
           </div>
-          <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-blue-400 uppercase font-semibold block">Read-Only / Partial</span>
-            <p className="text-base font-bold text-blue-300 mt-0.5">{activeRoleStats.readableCount}</p>
+          <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#2563EB" }}>
+            <span className="text-[11px] text-blue-700 dark:text-blue-400 uppercase font-semibold tracking-wider block">Read-Only / Partial</span>
+            <p className="text-base font-bold font-mono tabular-nums text-blue-700 dark:text-blue-300 mt-0.5">{activeRoleStats.readableCount}</p>
           </div>
-          <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-            <span className="text-[11px] text-amber-400 uppercase font-semibold block">Custom Overrides</span>
-            <p className="text-base font-bold text-amber-300 mt-0.5">
+          <div className="bg-slate-50/70 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#D97706" }}>
+            <span className="text-[11px] text-amber-700 dark:text-amber-400 uppercase font-semibold tracking-wider block">Custom Overrides</span>
+            <p className="text-base font-bold font-mono tabular-nums text-amber-700 dark:text-amber-300 mt-0.5">
               {activeRoleStats.totalCustomizedCount > 0 ? `${activeRoleStats.totalCustomizedCount} modules` : "Using Defaults"}
             </p>
           </div>
@@ -878,13 +878,13 @@ export function RolePermissionsClient() {
       </div>
 
       {/* ── Role & Specific Staff Selector + Mode Switcher ── */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1">
             {/* Target Role / Custom Role Dropdown */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 Target Role / Custom Role
               </label>
               <div className="flex items-center gap-1.5">
@@ -912,7 +912,7 @@ export function RolePermissionsClient() {
                     type="button"
                     onClick={() => handleDeleteRole(activeRoleObj.key, activeRoleObj.label)}
                     title={`Delete custom role "${activeRoleObj.label}"`}
-                    className="p-2 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 border border-zinc-200 rounded-xl transition cursor-pointer shrink-0"
+                    className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-200 dark:border-slate-700 rounded-md transition cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -922,8 +922,8 @@ export function RolePermissionsClient() {
 
             {/* Specific Staff Person Override Dropdown */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
-                <UserCog className="w-3.5 h-3.5 text-indigo-600" />
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <UserCog className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 Specific Person Override (Optional)
               </label>
               <div className="flex items-center gap-1.5">
@@ -965,7 +965,7 @@ export function RolePermissionsClient() {
                     onClick={handleResetPersonOverrides}
                     disabled={isPending}
                     title="Clear per-person overrides"
-                    className="px-2.5 py-2 rounded-xl text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer shrink-0"
+                    className="px-2.5 py-2 rounded-md text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 transition cursor-pointer shrink-0"
                   >
                     Reset
                   </button>
@@ -975,14 +975,14 @@ export function RolePermissionsClient() {
           </div>
 
           {/* Sub-View Switch: Module Matrix vs Tab Management */}
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-xl border border-zinc-200 self-start xl:self-end shrink-0">
+          <div className="inline-flex items-center gap-0.5 p-0.5 bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700 self-start xl:self-end shrink-0">
             <button
               type="button"
               onClick={() => setManagementSection("modules")}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition cursor-pointer ${
                 managementSection === "modules"
-                  ? "bg-white text-zinc-900 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               Module Permissions
@@ -990,10 +990,10 @@ export function RolePermissionsClient() {
             <button
               type="button"
               onClick={() => setManagementSection("tabs")}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                 managementSection === "tabs"
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -1003,14 +1003,14 @@ export function RolePermissionsClient() {
         </div>
 
         {targetScope === "USER" && activePersonObj && (
-          <div className="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between text-xs text-indigo-900">
+          <div className="px-3 py-2 rounded-md bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between text-xs text-indigo-900 dark:text-indigo-200">
             <span>
               Customizing individual modules &amp; page tabs for <strong>{activePersonObj.name}</strong> ({activePersonObj.customRole || activePersonObj.role})
             </span>
             <button
               type="button"
               onClick={() => setTargetScope("ROLE")}
-              className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+              className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
             >
               Switch back to Role
             </button>
@@ -1020,24 +1020,24 @@ export function RolePermissionsClient() {
 
       {/* ── DEDICATED PAGE TAB MANAGEMENT VIEW ── */}
       {managementSection === "tabs" && (
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-xs">
-          <div className="p-5 rounded-t-2xl border-b border-zinc-100 bg-gradient-to-r from-indigo-50/70 to-blue-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#4F46E5" }}>
+          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 Page Tab Visibility Manager —{" "}
-                <span className="text-indigo-700">
+                <span className="text-indigo-700 dark:text-indigo-300">
                   {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}
                 </span>
               </h3>
-              <p className="text-xs text-zinc-600 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Select any multi-tab page from the dropdown to view all its internal tabs and show or hide individual tabs for this role or staff member.
               </p>
             </div>
 
             {/* Page Selector Dropdown */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <label className="text-xs font-bold text-zinc-600 shrink-0">Select Page:</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">Select Page:</label>
               <div className="w-full sm:w-88">
                 <CustomSelect
                   searchable={true}
@@ -1070,11 +1070,11 @@ export function RolePermissionsClient() {
             ).length;
 
             return (
-              <div className="p-5 space-y-4">
+              <div className="p-4 sm:p-5 space-y-4">
                 {!readAllowed && (
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                  <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
                     <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>
                         <strong>Module View Blocked:</strong>{" "}
                         {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label} currently does not have{" "}
@@ -1084,7 +1084,7 @@ export function RolePermissionsClient() {
                     <button
                       type="button"
                       onClick={() => handleToggle(activeRole, pageCfg.resource, "read")}
-                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                      className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs cursor-pointer"
                     >
                       Enable Module View
                     </button>
@@ -1092,28 +1092,28 @@ export function RolePermissionsClient() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs font-bold text-zinc-700">
-                    Showing all {pageCfg.tabs.length} tabs in <span className="text-indigo-700">{pageCfg.pageTitle}</span> ({enabledCount} visible)
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Showing all <span className="font-mono tabular-nums">{pageCfg.tabs.length}</span> tabs in <span className="text-indigo-700 dark:text-indigo-300">{pageCfg.pageTitle}</span> (<span className="font-mono tabular-nums">{enabledCount}</span> visible)
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleSetMultipleTabs(pageCfg.resource, true)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 text-xs font-bold cursor-pointer"
+                      className="px-3 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 text-xs font-semibold cursor-pointer"
                     >
                       Show All Tabs
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSetMultipleTabs(pageCfg.resource, false)}
-                      className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                      className="px-3 py-1.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 text-xs font-semibold cursor-pointer"
                     >
                       Hide All Tabs
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSetMultipleTabs(pageCfg.resource, true, true)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-700 hover:bg-zinc-200 text-xs font-bold cursor-pointer"
+                      className="px-3 py-1.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer"
                     >
                       Reset Default
                     </button>
@@ -1127,20 +1127,22 @@ export function RolePermissionsClient() {
                     return (
                       <label
                         key={tab.key}
-                        className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 cursor-pointer transition-all ${
+                        className={`p-3.5 rounded-lg border flex items-start justify-between gap-3 cursor-pointer transition-all ${
                           isVisible
-                            ? "bg-emerald-50/40 border-emerald-200 hover:border-emerald-300"
-                            : "bg-zinc-50 border-zinc-200 opacity-75 hover:opacity-100"
+                            ? "bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-300 dark:hover:border-emerald-700"
+                            : "bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75 hover:opacity-100"
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-zinc-900">{tab.label}</div>
+                          <div className="text-xs font-semibold text-slate-900 dark:text-white">{tab.label}</div>
                           {tab.description && (
-                            <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">{tab.description}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{tab.description}</p>
                           )}
                           <span
-                            className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              isVisible ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-700"
+                            className={`inline-block mt-2 text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                              isVisible
+                                ? "bg-emerald-100/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                                : "bg-rose-100/80 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
                             }`}
                           >
                             {isVisible ? "Visible Tab" : "Hidden Tab"}
@@ -1160,17 +1162,17 @@ export function RolePermissionsClient() {
             );
           })()}
 
-          <div className="p-4 rounded-b-2xl bg-zinc-50 border-t border-zinc-200 flex items-center justify-between gap-3">
-            <span className="text-xs text-zinc-500">
+          <div className="p-4 rounded-b-lg bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               Tip: Save changes below to apply tab visibility immediately across all portals.
             </span>
             <button
               onClick={handleSave}
               disabled={isPending || unsavedDiffsCount === 0}
-              className={`px-5 py-2 text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1.5 ${
+              className={`px-4 py-2 text-xs font-semibold rounded-md transition cursor-pointer flex items-center gap-1.5 ${
                 unsavedDiffsCount > 0
                   ? "bg-blue-600 hover:bg-blue-700 text-white"
-                  : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed"
               }`}
             >
               {isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -1183,10 +1185,10 @@ export function RolePermissionsClient() {
       {managementSection === "modules" && (
       <>
       {/* ── Action Toolbar: Category Dropdown, Search & Batch Actions ── */}
-      <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-zinc-100 pb-3">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold text-zinc-500 shrink-0">Module Category:</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">Module Category:</span>
             <div className="w-64">
               <CustomSelect
                 size="sm"
@@ -1212,10 +1214,10 @@ export function RolePermissionsClient() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setFilterCustomOnly(!filterCustomOnly)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition cursor-pointer ${
                 filterCustomOnly
-                  ? "bg-amber-50 text-amber-800 border-amber-300"
-                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                  ? "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700"
+                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -1227,18 +1229,18 @@ export function RolePermissionsClient() {
         {/* Search & Quick Batch Buttons */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search module name or description (e.g. stock, godown, invoices)..."
-              className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-zinc-50 focus:bg-white transition"
+              className="w-full pl-9 pr-8 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 transition"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1247,33 +1249,33 @@ export function RolePermissionsClient() {
 
           {/* Quick Category Batch Buttons */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mr-1">
+            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mr-1">
               Quick Set:
             </span>
             <button
               onClick={() => handleBatchCategory("GRANT_READ")}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
               title="Grant Read permission for all filtered modules"
             >
               Grant View
             </button>
             <button
               onClick={() => handleBatchCategory("GRANT_ALL")}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/50 transition cursor-pointer"
               title="Grant Full Access (Read, Create, Update, Delete) for all filtered modules"
             >
               Grant Full
             </button>
             <button
               onClick={() => handleBatchCategory("REVOKE_ALL")}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 transition cursor-pointer"
               title="Revoke all access for filtered modules"
             >
               Revoke All
             </button>
             <button
               onClick={() => handleBatchCategory("RESET_DEFAULTS")}
-              className="px-2.5 py-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200 text-xs font-semibold transition cursor-pointer flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold transition cursor-pointer flex items-center gap-1"
               title="Reset all modules in this view to role defaults"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Reset Defaults
@@ -1283,13 +1285,13 @@ export function RolePermissionsClient() {
       </div>
 
       {/* ── Main Permissions Grid Table ── */}
-      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden shadow-xs">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredResources.length === 0 ? (
-            <div className="py-12 px-4 text-center text-zinc-400 text-xs">
-              <Filter className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
-              <p className="font-semibold text-zinc-600">No modules match your current filter</p>
+            <div className="py-12 px-4 text-center text-slate-400 dark:text-slate-500 text-xs">
+              <Filter className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="font-semibold text-slate-600 dark:text-slate-300">No modules match your current filter</p>
             </div>
           ) : filteredResources.map((res) => {
             const Icon = res.icon || Boxes;
@@ -1303,17 +1305,17 @@ export function RolePermissionsClient() {
                 key={`mob-rp-${res.key}`}
                 onClick={() => tabCfg && setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }))}
                 className={`p-3.5 space-y-2.5 text-xs transition-colors ${
-                  tabCfg ? "cursor-pointer hover:bg-zinc-50/80" : ""
-                } ${isTabDrawerOpen ? "bg-indigo-50/30" : ""}`}
+                  tabCfg ? "cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40" : ""
+                } ${isTabDrawerOpen ? "bg-indigo-50/30 dark:bg-indigo-950/20" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 text-zinc-700">
+                    <div className="w-8 h-8 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 text-slate-700 dark:text-slate-300">
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-zinc-900 dark:text-zinc-100">{res.label}</p>
-                      <p className="text-[11px] text-zinc-500">{res.description}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{res.label}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{res.description}</p>
                     </div>
                   </div>
                   {tabCfg && (
@@ -1323,7 +1325,7 @@ export function RolePermissionsClient() {
                         e.stopPropagation();
                         setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }));
                       }}
-                      className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer font-mono tabular-nums"
                     >
                       Tabs ({enabledTabCount}/{tabCfg.tabs.length})
                       {isTabDrawerOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
@@ -1337,9 +1339,9 @@ export function RolePermissionsClient() {
                       <label
                         key={act.key}
                         onClick={(e) => e.stopPropagation()}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 cursor-pointer bg-white"
+                        className="flex items-center justify-between px-2.5 py-2 rounded-md border border-slate-200 dark:border-slate-700 cursor-pointer bg-white dark:bg-slate-900"
                       >
-                        <span className="font-medium text-zinc-700 dark:text-zinc-300">{act.label}</span>
+                        <span className="font-medium text-slate-700 dark:text-slate-300">{act.label}</span>
                         <input
                           type="checkbox"
                           checked={isChecked}
@@ -1353,16 +1355,16 @@ export function RolePermissionsClient() {
                 {tabCfg && isTabDrawerOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-2 cursor-default"
+                    className="p-2.5 rounded-md bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2 cursor-default"
                   >
-                    <div className="text-[11px] font-bold text-indigo-900">Manage Page Tabs:</div>
+                    <div className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">Manage Page Tabs:</div>
                     <div className="space-y-1.5">
                       {tabCfg.tabs.map((tab) => {
                         const actKey = tabActionKey(tab.key);
                         const isVisible = currentScopeMatrix[res.key]?.[actKey] !== false;
                         return (
-                          <label key={tab.key} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100 cursor-pointer">
-                            <span className="font-medium text-zinc-800">{tab.label}</span>
+                          <label key={tab.key} className="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-white dark:bg-slate-900 border border-indigo-100 dark:border-indigo-800/60 cursor-pointer">
+                            <span className="font-medium text-slate-800 dark:text-slate-200">{tab.label}</span>
                             <input
                               type="checkbox"
                               checked={isVisible}
@@ -1383,25 +1385,25 @@ export function RolePermissionsClient() {
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-zinc-50/80 border-b border-zinc-200 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+              <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <th className="py-3.5 px-4 w-1/3">System Module Resource</th>
                 {ACTIONS.map((act) => (
                   <th key={act.key} className="py-3.5 px-3 text-center w-36">
                     <div>{act.label}</div>
-                    <span className="text-[9px] font-normal text-zinc-400 normal-case hidden lg:block">
+                    <span className="text-[9px] font-normal text-slate-400 dark:text-slate-500 normal-case hidden lg:block">
                       {act.desc}
                     </span>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 text-xs">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
               {filteredResources.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-zinc-400">
-                    <Filter className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
-                    <p className="font-semibold text-zinc-600">No modules match your current filter</p>
-                    <p className="text-[11px] text-zinc-400 mt-1">Try resetting the search or category filter</p>
+                  <td colSpan={5} className="py-12 text-center text-slate-400 dark:text-slate-500">
+                    <Filter className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                    <p className="font-semibold text-slate-600 dark:text-slate-300">No modules match your current filter</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Try resetting the search or category filter</p>
                   </td>
                 </tr>
               ) : (
@@ -1432,26 +1434,26 @@ export function RolePermissionsClient() {
                         tabCfg ? "cursor-pointer" : ""
                       } ${
                         isTabDrawerOpen
-                          ? "bg-indigo-50/40"
+                          ? "bg-indigo-50/40 dark:bg-indigo-950/20"
                           : hasRowOverride
-                          ? "bg-amber-50/30 hover:bg-zinc-50/80"
-                          : "hover:bg-zinc-50/80"
+                          ? "bg-amber-50/30 dark:bg-amber-950/15 hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                          : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                       }`}
                     >
                       {/* Module Info */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-start gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 mt-0.5 text-zinc-700">
+                          <div className="w-8 h-8 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 mt-0.5 text-slate-700 dark:text-slate-300">
                             <Icon className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-bold text-zinc-900">{res.label}</span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200">
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">{res.label}</span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                 {res.category}
                               </span>
                               {hasRowOverride && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                                   <Sparkles className="w-2.5 h-2.5" /> Customized
                                 </span>
                               )}
@@ -1462,12 +1464,12 @@ export function RolePermissionsClient() {
                                     e.stopPropagation();
                                     setExpandedTabRows((p) => ({ ...p, [res.key]: !p[res.key] }));
                                   }}
-                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border transition cursor-pointer ${
+                                  className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition cursor-pointer font-mono tabular-nums ${
                                     isTabDrawerOpen
                                       ? "bg-indigo-600 text-white border-indigo-700"
                                       : enabledTabCount < tabCfg.tabs.length
-                                      ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
-                                      : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                                      ? "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100"
+                                      : "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100"
                                   }`}
                                 >
                                   <Layers className="w-3 h-3" />
@@ -1480,7 +1482,7 @@ export function RolePermissionsClient() {
                                 </button>
                               )}
                             </div>
-                            <p className="text-[11px] text-zinc-500 mt-0.5 max-w-xl">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 max-w-xl">
                               {res.description}
                             </p>
                           </div>
@@ -1509,9 +1511,9 @@ export function RolePermissionsClient() {
                                 className={`w-10 h-5.5 rounded-full relative transition-all duration-200 flex items-center ${
                                   isChecked
                                     ? isActionCustomized
-                                      ? "bg-amber-600 ring-2 ring-amber-300 ring-offset-1"
+                                      ? "bg-amber-600 ring-2 ring-amber-300 dark:ring-amber-700 ring-offset-1 dark:ring-offset-slate-900"
                                       : "bg-blue-600"
-                                    : "bg-zinc-200"
+                                    : "bg-slate-200 dark:bg-slate-700"
                                 }`}
                               >
                                 <div
@@ -1524,9 +1526,9 @@ export function RolePermissionsClient() {
                                 className={`text-[10px] font-semibold mt-1 transition-colors ${
                                   isChecked
                                     ? isActionCustomized
-                                      ? "text-amber-700"
-                                      : "text-blue-600"
-                                    : "text-zinc-400"
+                                      ? "text-amber-700 dark:text-amber-400"
+                                      : "text-blue-600 dark:text-blue-400"
+                                    : "text-slate-400 dark:text-slate-500"
                                 }`}
                               >
                                 {isChecked ? (isActionCustomized ? "Allowed (Custom)" : "Allowed") : "Blocked"}
@@ -1539,26 +1541,26 @@ export function RolePermissionsClient() {
 
                     {/* Expandable Inline Page Tab Management Drawer */}
                     {tabCfg && isTabDrawerOpen && (
-                      <tr className="bg-indigo-50/40">
-                        <td colSpan={5} className="px-6 py-4 border-t border-indigo-100">
+                      <tr className="bg-indigo-50/40 dark:bg-indigo-950/20">
+                        <td colSpan={5} className="px-6 py-4 border-t border-indigo-100 dark:border-indigo-800/60">
                           <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
-                                <Layers className="w-4 h-4 text-indigo-600" />
-                                Internal Tabs in &ldquo;{res.label}&rdquo; ({enabledTabCount}/{tabCfg.tabs.length} visible)
+                              <div className="flex items-center gap-2 text-xs font-semibold text-indigo-950 dark:text-indigo-200">
+                                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                                Internal Tabs in &ldquo;{res.label}&rdquo; (<span className="font-mono tabular-nums">{enabledTabCount}/{tabCfg.tabs.length}</span> visible)
                               </div>
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => handleSetMultipleTabs(res.key, true)}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold cursor-pointer"
+                                  className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-[11px] font-semibold cursor-pointer"
                                 >
                                   Allow All Tabs
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleSetMultipleTabs(res.key, false)}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
+                                  className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-semibold cursor-pointer"
                                 >
                                   Hide All Tabs
                                 </button>
@@ -1572,10 +1574,10 @@ export function RolePermissionsClient() {
                                 return (
                                   <label
                                     key={tab.key}
-                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${
+                                    className={`px-3 py-2 rounded-md border flex items-center justify-between gap-2 cursor-pointer transition ${
                                       isVisible
-                                        ? "bg-white border-emerald-200 text-zinc-900 shadow-2xs"
-                                        : "bg-zinc-100/70 border-zinc-200 text-zinc-500"
+                                        ? "bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800/60 text-slate-900 dark:text-slate-100"
+                                        : "bg-slate-100/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
                                     }`}
                                   >
                                     <span className="text-[11px] font-semibold truncate">{tab.label}</span>
@@ -1602,14 +1604,14 @@ export function RolePermissionsClient() {
         </div>
 
         {/* Footer Bar */}
-        <div className="p-4 bg-zinc-50 border-t border-zinc-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-4 text-xs text-zinc-500">
+        <div className="p-4 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
               <span>Default Role Permission</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-600 ring-2 ring-amber-300" />
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-600 ring-2 ring-amber-300 dark:ring-amber-700" />
               <span>Agency Custom Override</span>
             </div>
           </div>
@@ -1618,17 +1620,17 @@ export function RolePermissionsClient() {
             <button
               onClick={loadPermissions}
               disabled={isPending}
-              className="px-4 py-2 text-xs font-bold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-100 rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition cursor-pointer flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Reload Policy
             </button>
             <button
               onClick={handleSave}
               disabled={isPending || unsavedDiffsCount === 0}
-              className={`px-5 py-2 text-xs font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1.5 ${
+              className={`px-4 py-2 text-xs font-semibold rounded-md transition cursor-pointer flex items-center gap-1.5 ${
                 unsavedDiffsCount > 0
                   ? "bg-blue-600 hover:bg-blue-700 text-white"
-                  : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
+                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed"
               }`}
             >
               {isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -1643,16 +1645,16 @@ export function RolePermissionsClient() {
       {/* ── Status Notification Alert ── */}
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center gap-3 text-xs font-semibold shadow-xs animate-fade-in ${
+          className={`p-4 rounded-lg flex items-center gap-3 text-xs font-semibold animate-fade-in ${
             message.type === "success"
-              ? "bg-emerald-50 border border-emerald-200 text-emerald-900"
-              : "bg-rose-50 border border-rose-200 text-rose-900"
+              ? "bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200"
+              : "bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200"
           }`}
         >
           {message.type === "success" ? (
-            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           )}
           <span>{message.text}</span>
         </div>
@@ -1665,37 +1667,37 @@ export function RolePermissionsClient() {
           onClose={() => setPreviewModalOpen(false)}
           title={`Live Access Preview — ${targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}`}
         >
-          <div className="space-y-6 text-sm max-h-[80vh] overflow-y-auto pr-1">
+          <div className="space-y-5 text-sm max-h-[80vh] overflow-y-auto pr-1">
             {/* Header info */}
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-2xl border border-blue-200">
+            <div className="bg-slate-50 dark:bg-slate-900/70 p-4 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2" style={{ borderTopColor: "#2563EB" }}>
               <div className="flex items-center gap-2">
-                <Eye className="w-5 h-5 text-blue-700" />
-                <h3 className="font-bold text-zinc-900 text-sm">
+                <Eye className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <h3 className="font-semibold text-slate-900 dark:text-white text-sm">
                   Staff Experience Simulator (Modules + Internal Tabs)
                 </h3>
               </div>
-              <p className="text-xs text-zinc-600 mt-1">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                 This preview mirrors what <strong>{targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}</strong> will see across navigation and internal page tabs.
               </p>
             </div>
 
             {/* Quick Metrics */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
-                <span className="text-[11px] font-semibold text-emerald-700 uppercase">Visible Modules</span>
-                <p className="text-xl font-bold text-emerald-900 mt-0.5">
+              <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-lg text-center">
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 uppercase">Visible Modules</span>
+                <p className="text-xl font-bold font-mono tabular-nums text-emerald-900 dark:text-emerald-200 mt-0.5">
                   {activeRoleStats.fullAccessCount + activeRoleStats.readableCount}
                 </p>
               </div>
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-center">
-                <span className="text-[11px] font-semibold text-rose-700 uppercase">Restricted (Hidden)</span>
-                <p className="text-xl font-bold text-rose-900 mt-0.5">
+              <div className="p-3 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 rounded-lg text-center">
+                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 uppercase">Restricted (Hidden)</span>
+                <p className="text-xl font-bold font-mono tabular-nums text-rose-900 dark:text-rose-200 mt-0.5">
                   {activeRoleStats.restrictedCount}
                 </p>
               </div>
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-center">
-                <span className="text-[11px] font-semibold text-amber-700 uppercase">Custom Overrides</span>
-                <p className="text-xl font-bold text-amber-900 mt-0.5">
+              <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-lg text-center">
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 uppercase">Custom Overrides</span>
+                <p className="text-xl font-bold font-mono tabular-nums text-amber-900 dark:text-amber-200 mt-0.5">
                   {activeRoleStats.totalCustomizedCount}
                 </p>
               </div>
@@ -1704,23 +1706,23 @@ export function RolePermissionsClient() {
             {/* Mock Sidebar View */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Simulated Sidebar &amp; Internal Page Tabs
                 </span>
-                <span className="text-[11px] text-zinc-400">
-                  Matches `RESOURCE_TO_NAV`
+                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                  Matches RESOURCE_TO_NAV
                 </span>
               </div>
 
-              <div className="bg-zinc-900 text-white p-4 rounded-2xl border border-zinc-800 space-y-4">
+              <div className="bg-slate-900 text-white p-4 rounded-lg border border-slate-800 space-y-4">
                 {/* Brand snippet */}
-                <div className="flex items-center gap-2 pb-3 border-b border-zinc-800">
-                  <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-xs text-white">
+                <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
+                  <div className="w-7 h-7 rounded-md bg-blue-600 flex items-center justify-center font-bold text-xs text-white">
                     GA
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-white">GasAgency Portal</p>
-                    <p className="text-[10px] text-zinc-400">
+                    <p className="text-xs font-semibold text-white">GasAgency Portal</p>
+                    <p className="text-[10px] text-slate-400">
                       Viewing as {targetScope === "USER" ? activePersonObj?.name : activeRoleObj?.label}
                     </p>
                   </div>
@@ -1741,7 +1743,7 @@ export function RolePermissionsClient() {
 
                     return (
                       <div key={cat.key} className="space-y-1">
-                        <span className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider px-2">
+                        <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider px-2">
                           {cat.label}
                         </span>
                         <div className="space-y-1">
@@ -1755,12 +1757,12 @@ export function RolePermissionsClient() {
                             return (
                               <div
                                 key={res.key}
-                                className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs transition space-y-1"
+                                className="px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-white/10 text-xs transition space-y-1"
                               >
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-2">
-                                    <Icon className="w-3.5 h-3.5 text-zinc-400" />
-                                    <span className="font-medium text-zinc-200">{res.label}</span>
+                                    <Icon className="w-3.5 h-3.5 text-slate-400" />
+                                    <span className="font-medium text-slate-200">{res.label}</span>
                                   </div>
                                   <div className="flex items-center gap-1">
                                     {canCreate && (
@@ -1813,16 +1815,16 @@ export function RolePermissionsClient() {
             {/* Restricted modules summary */}
             {activeRoleStats.restrictedCount > 0 && (
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-rose-700 block mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 block mb-2">
                   Hidden / Restricted Modules ({activeRoleStats.restrictedCount})
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {RESOURCES.filter((r) => !currentScopeMatrix[r.key]?.["read"]).map((r) => (
                     <span
                       key={r.key}
-                      className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200"
+                      className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60"
                     >
-                      <Lock className="w-3 h-3 text-rose-500" />
+                      <Lock className="w-3 h-3 text-rose-500 dark:text-rose-400" />
                       {r.label}
                     </span>
                   ))}
@@ -1830,10 +1832,10 @@ export function RolePermissionsClient() {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-zinc-200">
+            <div className="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 onClick={() => setPreviewModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl transition cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 rounded-md transition cursor-pointer"
               >
                 Close Preview
               </button>

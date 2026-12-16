@@ -27,6 +27,7 @@ const ROLE_LABELS: Record<string, string> = {
 export function Navbar({ userName, role, renewalAlerts = 0, sidebarCollapsed, onOpenMobileMenu }: NavbarProps) {
   return (
     <header
+      data-readonly="allow"
       className={cn(
         "fixed top-0 right-0 z-40 transition-all duration-200 left-0 max-w-full overflow-visible app-header",
         sidebarCollapsed ? "md:left-[52px]" : "md:left-[220px]"

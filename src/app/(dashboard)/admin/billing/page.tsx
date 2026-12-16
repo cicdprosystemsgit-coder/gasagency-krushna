@@ -19,19 +19,18 @@ export default async function BillingPage() {
   ]);
 
   return (
-    <div className="space-y-6">
+    // data-readonly="allow": renewing must work while the agency is read-only (docs/SUBSCRIPTION_LOCK_PLAN.md)
+    <div className="max-w-[1600px] mx-auto space-y-5" data-readonly="allow">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center border border-blue-100 shadow-xs">
-          <CreditCard className="w-5 h-5" style={{ color: "var(--color-primary)" }} />
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3.5 sm:px-5 flex items-center gap-3">
+        <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center border border-blue-200/70 dark:border-blue-800/50 text-blue-600 dark:text-blue-400 shrink-0">
+          <CreditCard className="w-4 h-4" />
         </div>
         <div>
-          <h1 className="text-xl font-extrabold text-zinc-900 tracking-tight">Billing & Subscription</h1>
-          <p className="text-xs text-zinc-500 mt-0.5">Manage your plan and view payment history</p>
+          <h1 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">Billing &amp; Subscription</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage your plan and view payment history</p>
         </div>
       </div>
-
-      <div className="divider" />
 
       <BillingClient
         currentPlan={agency?.subscriptionPlan ?? "basic"}

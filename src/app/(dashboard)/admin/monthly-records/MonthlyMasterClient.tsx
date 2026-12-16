@@ -231,9 +231,9 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
   const canLockMonth = ["ADMIN", "MANAGER"].includes(userRole);
 
   return (
-    <div className="space-y-4 sm:space-y-6 min-w-0">
+    <div className="max-w-[1600px] mx-auto space-y-5 min-w-0">
       {/* ── TOP ACTION BAR & MONTH SELECTOR ─────────────────────────────────── */}
-      <div className="flex flex-col gap-3 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-xs min-w-0">
+      <div className="flex flex-col gap-3 p-3.5 sm:p-4 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 min-w-0">
         {/* Row 1: Month Title & Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 w-full min-w-0">
           {/* Month Title */}
@@ -538,9 +538,9 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 1: GRAND CASH P&L ───────────────────────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "summary" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
           {/* Left: 14-point Grand Cash Statement */}
-          <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+          <div className="lg:col-span-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
             <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -697,7 +697,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
           </div>
 
           {/* Right: Profit / Day (01 to 31) Calendar List */}
-          <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden flex flex-col min-w-0">
+          <div className="lg:col-span-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden flex flex-col min-w-0">
             <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -880,7 +880,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
           </div>
 
           {/* Full Width: Product-Wise Profit Breakdown (All Products) */}
-          <div className="lg:col-span-12 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+          <div className="lg:col-span-12 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
             <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -983,7 +983,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 2: STAFF ADVANCES & SALARIES ──────────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "salary" && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
           <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1082,7 +1082,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 3: CUSTOMER & COMMERCIAL CREDIT LEDGER ────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "credit" && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
           <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1102,7 +1102,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
                 value={creditSearch}
                 onChange={(e) => setCreditSearch(e.target.value)}
                 placeholder="Search account / route..."
-                className="input w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border-slate-200"
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>
@@ -1172,8 +1172,8 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 4: MONTHLY CYLINDER DISTRIBUTION ──────────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "distribution" && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+        <div className="space-y-5">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
             <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1280,7 +1280,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 5: MONTHLY STOCK DETAILS & VALUATION ────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "stock" && (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
           <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1299,7 +1299,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
                 value={stockSearch}
                 onChange={(e) => setStockSearch(e.target.value)}
                 placeholder="Search cylinder, stove, fitting..."
-                className="input w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border-slate-200"
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>
@@ -1380,9 +1380,9 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
 
       {/* ── TAB 6: FLEET, DIGITAL, BANKS & COUNTER ──────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "fleetDigital" && (
-        <div className="space-y-4 sm:space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Row 1: Vehicle Maintenance & Diesel */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
             <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1430,9 +1430,9 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
           </div>
 
           {/* Row 2: Digital Collections & Bank Accounts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
             {/* Digital Collections */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
               <div className="p-3.5 sm:p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-purple-600 shrink-0" />
@@ -1484,7 +1484,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
             </div>
 
             {/* Bank Accounts */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
               <div className="p-3.5 sm:p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Landmark className="w-4 h-4 text-blue-600 shrink-0" />
@@ -1519,7 +1519,7 @@ export function MonthlyMasterClient({ initialData, userRole = "ADMIN" }: Props) 
           </div>
 
           {/* Row 3: Counter Extra Services */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xs overflow-hidden min-w-0">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden min-w-0">
             <div className="p-3.5 sm:p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-emerald-600 shrink-0" />

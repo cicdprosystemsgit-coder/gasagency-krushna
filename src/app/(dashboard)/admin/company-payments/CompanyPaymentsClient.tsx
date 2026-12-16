@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Plus, Trash2, Edit, Calendar, DollarSign, Tag, Landmark, RefreshCw, TrendingDown } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -368,20 +369,19 @@ export function CompanyPaymentsClient({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full md:w-auto">
             <div>
               <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">From</label>
-              <input
-                type="date"
+              <CalendarPicker
                 value={filters.from}
-                onChange={(e) => handleFilterChange({ ...filters, from: e.target.value })}
-                className="input py-1.5 px-3 text-xs"
+                onChange={(d) => handleFilterChange({ ...filters, from: d })}
+                className="w-full"
               />
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-400 uppercase mb-1">To</label>
-              <input
-                type="date"
+              <CalendarPicker
                 value={filters.to}
-                onChange={(e) => handleFilterChange({ ...filters, to: e.target.value })}
-                className="input py-1.5 px-3 text-xs"
+                onChange={(d) => handleFilterChange({ ...filters, to: d })}
+                minDate={filters.from || undefined}
+                className="w-full"
               />
             </div>
             <div>
@@ -548,12 +548,11 @@ export function CompanyPaymentsClient({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Transfer Date *</label>
-              <input
-                type="date"
-                required
+              <CalendarPicker
                 value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                onChange={(d) => setForm({ ...form, date: d })}
+                clearable={false}
+                className="w-full"
               />
             </div>
             <div>
@@ -690,12 +689,11 @@ export function CompanyPaymentsClient({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Transfer Date *</label>
-              <input
-                type="date"
-                required
+              <CalendarPicker
                 value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="input focus:ring-2 focus:ring-blue-500"
+                onChange={(d) => setForm({ ...form, date: d })}
+                clearable={false}
+                className="w-full"
               />
             </div>
             <div>

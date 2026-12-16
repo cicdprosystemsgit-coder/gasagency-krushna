@@ -5,6 +5,9 @@ import { formatDate } from "@/lib/utils";
 import Link from "next/link";
 import { ChevronLeft, Building2, Circle } from "lucide-react";
 import { AgencyDetailClient } from "./AgencyDetailClient";
+import { AgencyAccessPanel } from "@/components/subscription/AgencyAccessPanel";
+import { computeAgencyAccess } from "@/lib/subscription-access";
+import type { AgencyAccessRow } from "@/app/actions/subscription";
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; label: string }> = {
   ACTIVE:    { bg: "#DCFCE7", color: "#15803D", label: "Active" },
@@ -29,6 +32,7 @@ export default async function AgencyDetailPage({ params }: { params: Promise<{ i
     where: { id },
     include: {
       users: { orderBy: { createdAt: "asc" } },
+      subscription: { select: { plan: true, endDate: true, isActive: true, billingCycle: true, amount: true } },
       _count: {
         select: {
           godownRecords: true, deliveryRecords: true,
@@ -42,6 +46,25 @@ export default async function AgencyDetailPage({ params }: { params: Promise<{ i
   if (!agency) notFound();
 
   const s = STATUS_STYLE[agency.status] ?? STATUS_STYLE.INACTIVE;
+
+  // Subscription read-only lock state (docs/SUBSCRIPTION_LOCK_PLAN.md §6)
+  const accessRow: AgencyAccessRow = {
+    id: agency.id,
+    name: agency.name,
+    ownerName: agency.ownerName,
+    email: agency.email,
+    phone: agency.phone,
+    status: agency.status,
+    subscriptionPlan: agency.subscriptionPlan,
+    trialEndsAt: agency.trialEndsAt?.toISOString() ?? null,
+    gracePeriodDays: agency.gracePeriodDays,
+    lockMessage: agency.lockMessage,
+    lockChangedAt: agency.lockChangedAt?.toISOString() ?? null,
+    subscription: agency.subscription
+      ? { ...agency.subscription, endDate: agency.subscription.endDate.toISOString() }
+      : null,
+    access: computeAgencyAccess(agency),
+  };
 
   return (
     <div>
@@ -73,7 +96,7 @@ export default async function AgencyDetailPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 20, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 400px", gap: 20, alignItems: "start" }}>
         {/* Main column */}
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
 
@@ -108,6 +131,10 @@ export default async function AgencyDetailPage({ params }: { params: Promise<{ i
 
         {/* Info panel */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, padding: 20 }}>
+            <p style={{ fontSize: 12, fontWeight: 600, color: "#94A3B8", letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 14 }}>Subscription &amp; Access</p>
+            <AgencyAccessPanel agency={accessRow} />
+          </div>
           <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, padding: 20 }}>
             <p style={{ fontSize: 12, fontWeight: 600, color: "#94A3B8", letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 14 }}>Agency Details</p>
             {[

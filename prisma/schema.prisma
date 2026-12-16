@@ -24,6 +24,13 @@ enum AgencyStatus {
   PENDING_VERIFICATION
 }
 
+/// Superadmin override of the subscription-based read-only lock (docs/SUBSCRIPTION_LOCK_PLAN.md)
+enum SubscriptionLockMode {
+  AUTO // follow subscription / trial dates
+  FORCE_LOCK // read-only now, whatever the dates
+  FORCE_UNLOCK // full access (until lockOverrideUntil, if set)
+}
+
 enum ApprovalStatus {
   PENDING
   APPROVED
@@ -163,6 +170,15 @@ model Agency {
   verificationCodeHash  String?
   verificationExpiresAt DateTime?
   verificationAttempts  Int       @default(0)
+
+  // ── Subscription read-only lock (docs/SUBSCRIPTION_LOCK_PLAN.md) ──
+  lockMode          SubscriptionLockMode @default(AUTO)
+  lockMessage       String? // custom message shown in the agency's banner
+  lockOverrideUntil DateTime? // end of a FORCE_UNLOCK (null = indefinite)
+  lockChangedAt     DateTime?
+  lockChangedById   String?
+  gracePeriodDays   Int                  @default(3)
+  expiryNoticeKey   String? // reminder de-duplication: "<expiryISO>:<stage>"
 
   users                  User[]
   products               Product[]

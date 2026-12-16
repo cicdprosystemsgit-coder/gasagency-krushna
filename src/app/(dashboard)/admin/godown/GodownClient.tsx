@@ -4,8 +4,9 @@ import { useState, useTransition, useCallback, useMemo, Fragment } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { StatsCard } from "@/components/ui/StatsCard";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatDateTime } from "@/lib/utils";
 import {
   Plus,
@@ -191,13 +192,13 @@ function CylinderRows({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between border-b pb-2">
-        <label className="text-[12px] font-bold tracking-wider uppercase text-slate-500 flex items-center gap-1.5">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+        <label className="text-[11px] font-semibold tracking-wider uppercase text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
           {label && (
             <>
               <span>{label}</span>
               <span title="Add all products that need to be tracked on this vehicle log">
-                <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+                <HelpCircle className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
               </span>
             </>
           )}
@@ -206,8 +207,7 @@ function CylinderRows({
           type="button"
           disabled={items.length >= products.length}
           onClick={() => onChange([...items, newRow(products, items)])}
-          className="flex items-center gap-1 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all border shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          style={{ background: "#EFF6FF", color: "#2563EB", borderColor: "#BFDBFE" }}
+          className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           title={items.length >= products.length ? "All available cylinder types are already added" : undefined}
         >
           <Plus className="w-3.5 h-3.5" /> Add Cylinder Type
@@ -215,26 +215,23 @@ function CylinderRows({
       </div>
 
       {items.length === 0 ? (
-        <div
-          className="flex flex-col items-center justify-center p-8 rounded-xl border border-dashed text-center"
-          style={{ borderColor: "#E2E8F0", background: "#F8FAFC" }}
-        >
-          <AlertCircle className="w-6 h-6 mb-2 text-slate-400 animate-pulse" />
-          <p className="text-[13px] font-medium text-slate-500">No cylinder types added yet</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Click the "Add Cylinder Type" button to register cylinders to this vehicle.</p>
+        <div className="flex flex-col items-center justify-center p-6 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-center">
+          <AlertCircle className="w-5 h-5 mb-2 text-slate-400 dark:text-slate-500" />
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No cylinder types added yet</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Click the &quot;Add Cylinder Type&quot; button to register cylinders to this vehicle.</p>
         </div>
       ) : (
-        <div className="border border-slate-200 rounded-xl overflow-visible shadow-xs bg-white">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-visible bg-white dark:bg-[#0F172A]">
           <div className="overflow-visible">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b" style={{ borderColor: "#E2E8F0" }}>
-                  <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">Cylinder Product Type</th>
-                  <th className="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center w-36">Quantity</th>
-                  <th className="py-2.5 px-3 w-12 text-center"></th>
+                <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cylinder Product Type</th>
+                  <th className="py-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-36">Quantity</th>
+                  <th className="py-2 px-3 w-12 text-center"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {items.map((row) => {
                   const otherSelectedIds = new Set(
                     items.filter((r) => r.id !== row.id && r.productId).map((r) => r.productId)
@@ -244,7 +241,7 @@ function CylinderRows({
                   );
 
                   return (
-                  <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="p-2">
                       <CustomSelect
                         value={row.productId}
@@ -268,27 +265,27 @@ function CylinderRows({
                     </td>
                     <td className="p-2">
                       <div className="flex items-center justify-center">
-                        <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden h-7 bg-white">
+                        <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden h-7 bg-white dark:bg-slate-900">
                           <button
                             type="button"
                             onClick={() => updateRow(row.id, "qty", Math.max(0, row.qty - 1))}
-                            className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                            className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
-                            <Minus className="w-3 h-3 text-slate-500" />
+                            <Minus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                           </button>
                           <input
                             type="number"
                             min="0"
                             value={row.qty}
                             onChange={(e) => updateRow(row.id, "qty", e.target.value)}
-                            className="w-10 h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200"
+                            className="w-12 h-7 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-transparent text-xs focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200 dark:border-slate-700"
                           />
                           <button
                             type="button"
                             onClick={() => updateRow(row.id, "qty", row.qty + 1)}
-                            className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                            className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
-                            <Plus className="w-3 h-3 text-slate-500" />
+                            <Plus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                           </button>
                         </div>
                       </div>
@@ -297,7 +294,7 @@ function CylinderRows({
                       <button
                         type="button"
                         onClick={() => onChange(items.filter((r) => r.id !== row.id))}
-                        className="btn-action btn-action-danger w-8 h-8 rounded-lg flex items-center justify-center mx-auto"
+                        className="btn-action btn-action-danger w-7 h-7 rounded-md flex items-center justify-center mx-auto cursor-pointer"
                         title="Remove Row"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -313,13 +310,10 @@ function CylinderRows({
       )}
 
       {items.length > 0 && (
-        <div
-          className="flex items-center justify-between px-4 py-3 rounded-xl border shadow-xs"
-          style={{ background: "#F8FAFC", borderColor: "#E2E8F0" }}
-        >
-          <span className="text-[12px] font-bold text-slate-500 uppercase tracking-wider">Total Cylinders</span>
-          <span className="text-[18px] font-extrabold text-slate-800 px-3 py-0.5 rounded-lg bg-white border border-slate-200 shadow-2xs">
-            {total} <span className="text-[11px] font-medium text-slate-400 lowercase">units</span>
+        <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Cylinders</span>
+          <span className="text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white px-2.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+            {total} <span className="text-[11px] font-sans font-medium text-slate-400 lowercase">units</span>
           </span>
         </div>
       )}
@@ -382,26 +376,23 @@ function AddTypeModal({
     >
       <form id="add-type-form" onSubmit={handleSubmit} className="space-y-4">
         {err && (
-          <div
-            className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2"
-            style={{ background: "#FEF2F2", color: "#B91C1C", borderColor: "#FCA5A5" }}
-          >
+          <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span className="font-medium">{err}</span>
           </div>
         )}
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cylinder Product Details</p>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cylinder Product Details</p>
           </div>
           <div className="p-4">
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Type Name *</label>
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Type Name *</label>
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. 19kg Commercial, 14.2kg Domestic"
-              className="input text-[13px] focus:ring-2 focus:ring-blue-100"
+              className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
         </div>
@@ -959,47 +950,75 @@ export function GodownClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard title="Total Filled Received" value={totalFilled} subtitle="All time approved" icon={<Package className="w-5 h-5 text-blue-600" />} color="blue" />
-        <StatsCard title="Total Empty Returned" value={totalEmpty} subtitle="All time approved" icon={<ArrowUpDown className="w-5 h-5 text-amber-600" />} color="orange" />
-        <StatsCard title="Today's Arrivals" value={todayCount} subtitle="Supply vehicles today" icon={<Truck className="w-5 h-5 text-green-600" />} color="green" />
-        <StatsCard title="Awaiting Review" value={pendingCount} subtitle="Pending approvals" icon={<CheckCircle2 className="w-5 h-5 text-rose-600" />} color={pendingCount > 0 ? "orange" : "green"} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <ErpMiniStatTile
+          label="Total Filled Received"
+          value={totalFilled}
+          unit="units"
+          subtext="All time approved"
+          icon={<Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Total Empty Returned"
+          value={totalEmpty}
+          unit="units"
+          subtext="All time approved"
+          icon={<ArrowUpDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+          accentColor="#D97706"
+        />
+        <ErpMiniStatTile
+          label="Today's Arrivals"
+          value={todayCount}
+          unit="trips"
+          subtext="Supply vehicles today"
+          icon={<Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Awaiting Review"
+          value={pendingCount}
+          unit="pending"
+          subtext="Pending approvals"
+          icon={<CheckCircle2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          accentColor={pendingCount > 0 ? "#E11D48" : "#10B981"}
+        />
       </div>
 
       {/* Live Godown Cylinder Stock in Hand (Filled & Empty per Product) */}
       {liveGodownStocks.length > 0 && (
-        <div className="p-4 rounded-xl border bg-white shadow-xs" style={{ borderColor: "var(--color-border)" }}>
-          <div className="flex items-center justify-between mb-3">
+        <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Live Godown Stock in Hand (Filled &amp; Empty Cylinders)
-              </p>
-              <p className="text-[11px] text-slate-400">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Live Godown Stock in Hand
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Includes starting stock, approved plant arrivals/exits, deliveries, and vehicle loads
               </p>
             </div>
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-                Total Filled: {liveGodownStocks.reduce((s, x) => s + x.godownFilled, 0)}
+            <div className="flex items-center gap-2 text-xs font-semibold font-mono tabular-nums">
+              <span className="px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                Filled: {liveGodownStocks.reduce((s, x) => s + x.godownFilled, 0)}
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
-                Total Empty: {liveGodownStocks.reduce((s, x) => s + x.godownEmpty, 0)}
+              <span className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                Empty: {liveGodownStocks.reduce((s, x) => s + x.godownEmpty, 0)}
               </span>
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {liveGodownStocks.map((st) => (
-              <div key={st.productId} className="p-3 rounded-lg border border-slate-200 bg-slate-50/60">
-                <p className="text-xs font-bold text-slate-800 truncate mb-2" title={st.productName}>
+              <div key={st.productId} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate mb-2" title={st.productName}>
                   {st.productName}
                 </p>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-blue-700 font-semibold">
+                <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                  <span className="text-blue-600 dark:text-blue-400 font-semibold">
                     Filled: <strong>{st.godownFilled}</strong>
                   </span>
-                  <span className="text-amber-700 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">
                     Empty: <strong>{st.godownEmpty}</strong>
                   </span>
                 </div>
@@ -1010,13 +1029,13 @@ export function GodownClient({
       )}
 
       {/* Control Panel */}
-      <div className="p-4 rounded-xl border flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center shadow-sm bg-white" style={{ borderColor: "var(--color-border)" }}>
-        <div className="flex flex-col sm:flex-row gap-3 flex-1">
+      <div className="p-3.5 sm:p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-col xl:flex-row gap-3 justify-between items-stretch xl:items-center bg-white dark:bg-[#0F172A]">
+        <div className="flex flex-col sm:flex-row gap-3 flex-1 min-w-0">
           <div className="relative flex-1 max-w-xs">
-            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><Search className="w-4 h-4" /></span>
-            <input type="text" placeholder="Search vehicle number..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="input pl-9 text-[13px]" />
+            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500"><Search className="w-4 h-4" /></span>
+            <input type="text" placeholder="Search vehicle number..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-9 pr-3 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
           </div>
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg border self-start" style={{ background: "var(--color-bg)", borderColor: "var(--color-border)" }}>
+          <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 self-start">
             {(["ALL", "PENDING", "APPROVED", "PENDING_EXIT", "DELETED"] as const).map((tab) => {
               const label =
                 tab === "ALL"
@@ -1033,21 +1052,21 @@ export function GodownClient({
               return (
                 <button
                   key={tab}
+                  type="button"
                   onClick={() => setStatusFilter(tab)}
-                  className="px-3 py-1 rounded-md text-[12px] font-semibold transition-all whitespace-nowrap flex items-center gap-1.5"
-                  style={
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
                     active
-                      ? {
-                          background: tab === "DELETED" ? "#FEF2F2" : "#FFFFFF",
-                          color: tab === "DELETED" ? "#DC2626" : "var(--color-text-primary)",
-                          boxShadow: "var(--shadow-sm)",
-                        }
-                      : { color: tab === "DELETED" && deletedRecords.length > 0 ? "#DC2626" : "var(--color-text-secondary)" }
-                  }
+                      ? tab === "DELETED"
+                        ? "bg-rose-600 text-white"
+                        : "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : tab === "DELETED" && deletedRecords.length > 0
+                      ? "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
                 >
                   <span>{label}</span>
                   {count !== undefined && count > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
                       {count}
                     </span>
                   )}
@@ -1058,23 +1077,23 @@ export function GodownClient({
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <ExportActions onExportPDF={handleExportGodownPDF} onExportExcel={handleExportGodownExcel} />
-          <button onClick={() => { setError(""); setModifyRecordId(null); setEntryVehicleNo(""); setEntryDate(new Date().toISOString().slice(0, 16)); setEntryNotes(""); setEntryErvNo(""); setEntryErvDate(""); if (products.length > 0) setEntryItems([newRow(products)]); entryGps.resetGps(); setEntryOpen(true); }} className="btn btn-primary py-2 px-4 shadow-sm">
-            <LogIn className="w-4 h-4" /> Record Entry
+          <button type="button" onClick={() => { setError(""); setModifyRecordId(null); setEntryVehicleNo(""); setEntryDate(new Date().toISOString().slice(0, 16)); setEntryNotes(""); setEntryErvNo(""); setEntryErvDate(""); if (products.length > 0) setEntryItems([newRow(products)]); entryGps.resetGps(); setEntryOpen(true); }} className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer">
+            <LogIn className="w-3.5 h-3.5" /> Record Entry
           </button>
-          <button onClick={() => { setError(""); if (products.length > 0) setExitItems([newRow(products)]); exitGps.resetGps(); setExitOpen(true); }} className="btn py-2 px-4 shadow-sm hover:opacity-95 font-semibold text-[13px]" style={{ background: "#F59E0B", color: "#FFFFFF" }}>
-            <LogOut className="w-4 h-4" /> Record Exit
+          <button type="button" onClick={() => { setError(""); if (products.length > 0) setExitItems([newRow(products)]); exitGps.resetGps(); setExitOpen(true); }} className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer">
+            <LogOut className="w-3.5 h-3.5" /> Record Exit
           </button>
         </div>
       </div>
 
       {/* Records Section */}
-      <div className="rounded-xl border shadow-sm overflow-hidden bg-white" style={{ borderColor: "var(--color-border)" }}>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
         {/* MOBILE STACKED CARDS (<768px) */}
-        <div className="block md:hidden divide-y divide-slate-100">
+        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
           {filteredRecords.length === 0 ? (
             <div className="py-12 text-center">
-              <Truck className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-              <p className="font-semibold text-slate-700 text-xs">
+              <Truck className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="font-semibold text-slate-700 dark:text-slate-300 text-xs">
                 {statusFilter === "DELETED" ? "No deleted supply records found" : "No records found"}
               </p>
             </div>
@@ -1086,7 +1105,7 @@ export function GodownClient({
               return (
                 <div key={`mob-gdn-${r.id}`} className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-slate-800 px-2.5 py-1 rounded bg-slate-100 border">
+                    <span className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-100 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                       {r.vehicleNo}
                     </span>
                     {isDeletedView ? (
@@ -1096,47 +1115,49 @@ export function GodownClient({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-900/70 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
                     <div>
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Filled Received</span>
-                      <span className="font-bold text-blue-600 text-sm">{r.filledCylindersReceived}</span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-semibold block">Filled Received</span>
+                      <span className="font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 text-sm">{r.filledCylindersReceived}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Empty Returned</span>
-                      <span className="font-bold text-amber-600 text-sm">{r.emptyCylindersReturned}</span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-semibold block">Empty Returned</span>
+                      <span className="font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 text-sm">{r.emptyCylindersReturned}</span>
                     </div>
-                    <div className="col-span-2 text-[11px] text-slate-500">
-                      <span className="font-bold">Entry:</span> {formatDateTime(r.entryDate)}
+                    <div className="col-span-2 text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                      <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">Entry:</span> {formatDateTime(r.entryDate)}
                     </div>
                     {exitDt && (
-                      <div className="col-span-2 text-[11px] text-emerald-600 font-semibold">
-                        <span className="font-bold">Exit:</span> {formatDateTime(exitDt)}
+                      <div className="col-span-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold font-mono tabular-nums">
+                        <span className="font-sans font-bold">Exit:</span> {formatDateTime(exitDt)}
                       </div>
                     )}
                     {isDeletedView && r.deletedAt && (
-                      <div className="col-span-2 text-[11px] text-rose-600 font-semibold">
-                        <span className="font-bold">Deleted On:</span> {formatDateTime(r.deletedAt)}
+                      <div className="col-span-2 text-[11px] text-rose-600 dark:text-rose-400 font-semibold font-mono tabular-nums">
+                        <span className="font-sans font-bold">Deleted On:</span> {formatDateTime(r.deletedAt)}
                       </div>
                     )}
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-xs text-slate-500 font-medium">By: {r.submittedBy.name}</span>
-                    <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">By: {r.submittedBy.name}</span>
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
                       {isDeletedView ? (
                         <>
                           <button
+                            type="button"
                             onClick={() => handleRestore(r)}
                             disabled={isPending}
-                            className="btn text-[11px] py-1 px-2 border border-blue-300 bg-blue-50 text-blue-700 font-bold inline-flex items-center gap-1"
+                            className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" /> Restore
                           </button>
                           {canPermanentDelete && (
                             <button
+                              type="button"
                               onClick={() => handlePermanentDelete(r)}
                               disabled={isPending}
-                              className="btn text-[11px] py-1 px-2 border border-rose-300 bg-rose-50 text-rose-700 font-bold inline-flex items-center gap-1"
+                              className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" /> Delete
                             </button>
@@ -1147,23 +1168,26 @@ export function GodownClient({
                           {r.status === "PENDING" && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => handleApprove(r.id)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2 border border-emerald-300 bg-emerald-50 text-emerald-700 font-bold"
+                                className="rounded-md text-[11px] py-1 px-2 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
                               >
                                 Approve
                               </button>
                               <button
+                                type="button"
                                 onClick={() => openModifyEntry(r)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2 border border-blue-300 bg-blue-50 text-blue-700 font-bold"
+                                className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold cursor-pointer"
                               >
                                 Edit
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleReject(r.id)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2 border border-rose-300 bg-rose-50 text-rose-700 font-bold"
+                                className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold cursor-pointer"
                               >
                                 Reject
                               </button>
@@ -1171,6 +1195,7 @@ export function GodownClient({
                           )}
                           {r.status === "APPROVED" && !exited && (
                             <button
+                              type="button"
                               onClick={() => {
                                 setError("");
                                 setExitRecordId(r.id);
@@ -1182,16 +1207,17 @@ export function GodownClient({
                                 }
                                 setExitOpen(true);
                               }}
-                              className="btn text-[11px] py-1 px-2.5 bg-amber-500 text-white font-bold rounded-lg"
+                              className="text-[11px] py-1 px-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-md cursor-pointer"
                             >
                               Record Exit
                             </button>
                           )}
                           {canDelete && (
                             <button
+                              type="button"
                               onClick={() => handleSoftDelete(r)}
                               disabled={isPending}
-                              className="btn text-[11px] py-1 px-2 border border-rose-300 bg-rose-50 text-rose-700 font-bold inline-flex items-center gap-0.5"
+                              className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
                               title="Delete Record"
                             >
                               <Trash2 className="w-3 h-3" /> Delete
@@ -1209,30 +1235,30 @@ export function GodownClient({
 
         {/* DESKTOP TABLE (>=768px) */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="table">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b">
-                <th className="w-8 text-center"></th>
-                <th>Vehicle No.</th>
-                <th>Entry Date &amp; Time</th>
-                <th>Exit Date &amp; Time</th>
-                <th className="text-center">Filled In</th>
-                <th className="text-center">Empty Out</th>
-                <th>Submitted By</th>
-                <th>{statusFilter === "DELETED" ? "Deleted On" : "Status"}</th>
-                <th className="text-center">GPS</th>
-                <th className="text-center">Action</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                <th className="py-2.5 px-3 w-8 text-center"></th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Vehicle No.</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Entry Date &amp; Time</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Exit Date &amp; Time</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Filled In</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Empty Out</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Submitted By</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{statusFilter === "DELETED" ? "Deleted On" : "Status"}</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">GPS</th>
+                <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredRecords.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-16 text-center">
-                    <Truck className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                    <p className="font-semibold text-slate-700 text-[14px]">
+                    <Truck className="w-10 h-10 mx-auto mb-2.5 text-slate-300 dark:text-slate-600" />
+                    <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
                       {statusFilter === "DELETED" ? "No deleted records found" : "No records found"}
                     </p>
-                    <p className="text-[12px] text-slate-400 mt-1">
+                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
                       {statusFilter === "DELETED" ? "Any supply vehicle records you delete will appear here." : "Try adjusting your filters or search terms."}
                     </p>
                   </td>
@@ -1247,43 +1273,43 @@ export function GodownClient({
                   const isDeletedView = statusFilter === "DELETED";
                   return (
                     <Fragment key={r.id}>
-                      <tr className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => toggleRow(r.id)}>
-                        <td className="text-center py-4">
-                          <button type="button" className="p-1 rounded hover:bg-slate-100 transition-colors text-slate-500">
+                      <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer" onClick={() => toggleRow(r.id)}>
+                        <td className="text-center py-3 px-3">
+                          <button type="button" className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-slate-500 dark:text-slate-400">
                             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                           </button>
                         </td>
-                        <td className="py-4">
-                          <span className="font-mono text-[13px] font-bold text-slate-800 px-2.5 py-1 rounded bg-slate-100 border">{r.vehicleNo}</span>
+                        <td className="py-3 px-3">
+                          <span className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-100 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">{r.vehicleNo}</span>
                         </td>
-                        <td className="text-[12px] text-slate-600 font-medium">{formatDateTime(r.entryDate)}</td>
-                        <td className="text-[12px]">
+                        <td className="py-3 px-3 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">{formatDateTime(r.entryDate)}</td>
+                        <td className="py-3 px-3 text-xs">
                           {exitDt ? (
-                            <span className="font-semibold text-emerald-600">{formatDateTime(exitDt)}</span>
+                            <span className="font-semibold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatDateTime(exitDt)}</span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold animate-pulse" style={{ background: "#FEF9C3", color: "#854D0E" }}>In Godown</span>
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">In Godown</span>
                           )}
                         </td>
-                        <td className="text-center font-bold text-[14px] text-blue-600">{r.filledCylindersReceived}</td>
-                        <td className="text-center font-bold text-[14px] text-amber-600">{r.emptyCylindersReturned}</td>
-                        <td className="text-slate-600 font-medium text-[13px]">{r.submittedBy.name}</td>
-                        <td className="py-4">
+                        <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-sm text-blue-600 dark:text-blue-400">{r.filledCylindersReceived}</td>
+                        <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-sm text-amber-600 dark:text-amber-400">{r.emptyCylindersReturned}</td>
+                        <td className="py-3 px-3 text-slate-700 dark:text-slate-300 font-medium text-xs">{r.submittedBy.name}</td>
+                        <td className="py-3 px-3">
                           {isDeletedView ? (
-                            <span className="text-[12px] font-medium text-rose-600">
+                            <span className="text-xs font-mono tabular-nums font-medium text-rose-600 dark:text-rose-400">
                               {r.deletedAt ? formatDateTime(r.deletedAt) : "Deleted"}
                             </span>
                           ) : (
                             <StatusBadge status={r.status} />
                           )}
                         </td>
-                        <td className="text-center py-4" onClick={(e) => e.stopPropagation()}>
+                        <td className="text-center py-3 px-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex flex-col gap-1 items-center justify-center">
                             {r.entryLat && r.entryLng ? (
                               <a
                                 href={`https://www.google.com/maps/search/?api=1&query=${r.entryLat},${r.entryLng}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 hover:bg-blue-100 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+                                className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded px-1.5 py-0.5 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
                                 title="Entry Geolocation"
                               >
                                 Entry <Navigation className="w-2.5 h-2.5" />
@@ -1294,31 +1320,33 @@ export function GodownClient({
                                 href={`https://www.google.com/maps/search/?api=1&query=${r.exitLat},${r.exitLng}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 hover:bg-amber-100 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+                                className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded px-1.5 py-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
                                 title="Exit Geolocation"
                               >
                                 Exit <Navigation className="w-2.5 h-2.5" />
                               </a>
                             ) : null}
-                            {!r.entryLat && !r.exitLat && <span className="text-[11px] text-slate-400 italic">—</span>}
+                            {!r.entryLat && !r.exitLat && <span className="text-[11px] text-slate-400 dark:text-slate-500">—</span>}
                           </div>
                         </td>
-                        <td className="text-center py-4" onClick={(e) => e.stopPropagation()}>
+                        <td className="text-center py-3 px-3" onClick={(e) => e.stopPropagation()}>
                           {isDeletedView ? (
                             <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5">
                               <button
+                                type="button"
                                 onClick={() => handleRestore(r)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2.5 border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                                className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                                 title="Restore to active records"
                               >
                                 <RotateCcw className="w-3 h-3" /> Restore
                               </button>
                               {canPermanentDelete && (
                                 <button
+                                  type="button"
                                   onClick={() => handlePermanentDelete(r)}
                                   disabled={isPending}
-                                  className="btn text-[11px] py-1 px-2.5 border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold inline-flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                                  className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                                   title="Permanently remove from database"
                                 >
                                   <Trash2 className="w-3 h-3" /> Delete Permanently
@@ -1330,25 +1358,28 @@ export function GodownClient({
                               {r.status === "PENDING" && (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() => handleApprove(r.id)}
                                     disabled={isPending}
-                                    className="btn text-[11px] py-1 px-2 border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                    className="rounded-md text-[11px] py-1 px-2 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                     title="Approve Entry"
                                   >
                                     <Check className="w-3 h-3" /> Approve
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => openModifyEntry(r)}
                                     disabled={isPending}
-                                    className="btn text-[11px] py-1 px-2 border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                    className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                     title="Modify Entry"
                                   >
                                     <Edit className="w-3 h-3" /> Modify
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => handleReject(r.id)}
                                     disabled={isPending}
-                                    className="btn text-[11px] py-1 px-2 border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                    className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                     title="Reject Entry"
                                   >
                                     <X className="w-3 h-3" /> Reject
@@ -1357,6 +1388,7 @@ export function GodownClient({
                               )}
                               {r.status === "APPROVED" && !exited && (
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     setError("");
                                     setExitRecordId(r.id);
@@ -1370,30 +1402,31 @@ export function GodownClient({
                                     setExitErvDate(r.ervDate ? new Date(r.ervDate).toISOString().slice(0, 10) : "");
                                     setExitOpen(true);
                                   }}
-                                  className="btn text-[12px] py-1 px-3 font-bold text-white shadow-xs hover:opacity-95 transition-all"
-                                  style={{ background: "#F59E0B" }}
+                                  className="rounded-md text-xs py-1 px-2.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer"
                                 >
                                   Record Exit
                                 </button>
                               )}
                               {r.status === "APPROVED" && exited && (
-                                <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
-                                  <span className="text-[12px] font-semibold text-slate-400 flex items-center gap-1">
-                                    <Check className="w-3.5 h-3.5 text-emerald-500" /> Completed
+                                <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5">
+                                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                    <Check className="w-3.5 h-3.5 text-emerald-500" /> Done
                                   </span>
                                   <div className="flex flex-col sm:flex-row gap-1">
                                     <button
+                                      type="button"
                                       onClick={() => openModifyEntry(r)}
                                       disabled={isPending}
-                                      className="btn text-[11px] py-1 px-2 border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                      className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                       title="Modify Entry details"
                                     >
                                       <Edit className="w-3 h-3" /> Edit Entry
                                     </button>
                                     <button
+                                      type="button"
                                       onClick={() => openModifyExit(r)}
                                       disabled={isPending}
-                                      className="btn text-[11px] py-1 px-2 border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                      className="rounded-md text-[11px] py-1 px-2 border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                       title="Modify Exit details"
                                     >
                                       <Edit className="w-3 h-3" /> Edit Exit
@@ -1403,9 +1436,10 @@ export function GodownClient({
                               )}
                               {canDelete && (
                                 <button
+                                  type="button"
                                   onClick={() => handleSoftDelete(r)}
                                   disabled={isPending}
-                                  className="btn text-[11px] py-1 px-2 border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                  className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                   title="Delete record"
                                 >
                                   <Trash2 className="w-3 h-3" /> Delete
@@ -1418,37 +1452,39 @@ export function GodownClient({
 
                       {/* Expandable row */}
                       {isExpanded && (
-                        <tr className="bg-slate-50/30">
-                          <td colSpan={10} className="p-4 border-t">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
+                        <tr className="bg-slate-50/70 dark:bg-slate-900/50">
+                          <td colSpan={10} className="p-4 border-t border-slate-200 dark:border-slate-800">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               {/* Entry details */}
-                              <div className="bg-white p-4 rounded-xl border">
-                                <div className="flex items-center gap-2 pb-2 mb-3 border-b">
-                                  <LogIn className="w-4 h-4 text-blue-600" />
-                                  <h4 className="text-[12px] font-bold text-slate-800 uppercase tracking-wider">Entry Summary (Filled In)</h4>
+                              <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800">
+                                <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200 dark:border-slate-800">
+                                  <LogIn className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                  <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Entry Summary (Filled In)</h4>
                                 </div>
                                 {entryCylinders.length === 0 ? (
-                                  <p className="text-[12px] text-slate-400 italic">No entry details available.</p>
+                                  <p className="text-xs text-slate-400 dark:text-slate-500 italic">No entry details available.</p>
                                 ) : (
-                                  <div className="space-y-2">
+                                  <div className="space-y-1.5">
                                     {entryCylinders.map((item, idx) => (
-                                      <div key={idx} className="flex justify-between items-center text-[13px] py-1 border-b border-dashed last:border-b-0">
-                                        <span className="text-slate-600 font-medium">{item.productName}</span>
-                                        <span className="font-bold text-slate-800">{item.qty} units</span>
+                                      <div key={idx} className="flex justify-between items-center text-xs py-1 border-b border-dashed border-slate-200 dark:border-slate-800 last:border-b-0">
+                                        <span className="text-slate-600 dark:text-slate-300 font-medium">{item.productName}</span>
+                                        <span className="font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{item.qty} units</span>
                                       </div>
                                     ))}
-                                    <div className="flex justify-between items-center text-[13px] font-bold pt-2 border-t text-slate-800">
+                                    <div className="flex justify-between items-center text-xs font-bold pt-2 border-t border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white">
                                       <span>Total Received</span>
-                                      <span>{r.filledCylindersReceived} units</span>
+                                      <span className="font-mono tabular-nums">{r.filledCylindersReceived} units</span>
                                     </div>
                                     {r.ervNo && (
-                                      <div className="mt-3 pt-3 border-t border-slate-100 flex flex-col gap-1 text-[12px] text-slate-600">
+                                      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">
                                         <div>
-                                          <span className="font-semibold text-slate-700">Invoice No:</span> <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded border">{r.ervNo}</span>
+                                          <span className="font-semibold text-slate-700 dark:text-slate-300">Invoice No:</span>{" "}
+                                          <span className="font-mono bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">{r.ervNo}</span>
                                         </div>
                                         {r.ervDate && (
                                           <div>
-                                            <span className="font-semibold text-slate-700">Invoice Issue Date:</span> <span>{new Date(r.ervDate).toLocaleDateString()}</span>
+                                            <span className="font-semibold text-slate-700 dark:text-slate-300">Invoice Issue Date:</span>{" "}
+                                            <span className="font-mono tabular-nums">{new Date(r.ervDate).toLocaleDateString()}</span>
                                           </div>
                                         )}
                                       </div>
@@ -1456,45 +1492,45 @@ export function GodownClient({
                                   </div>
                                 )}
                                 {r.notes && (
-                                  <div className="mt-4 p-3 rounded bg-slate-50 border text-[12px] text-slate-600">
-                                    <span className="font-semibold block mb-0.5 text-slate-700">Entry Notes:</span>
+                                  <div className="mt-3 p-3 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+                                    <span className="font-semibold block mb-0.5 text-slate-700 dark:text-slate-200">Entry Notes:</span>
                                     {r.notes}
                                   </div>
                                 )}
                               </div>
 
                               {/* Exit details */}
-                              <div className="bg-white p-4 rounded-xl border">
-                                <div className="flex items-center gap-2 pb-2 mb-3 border-b">
-                                  <LogOut className="w-4 h-4 text-emerald-600" />
-                                  <h4 className="text-[12px] font-bold text-slate-800 uppercase tracking-wider">Exit Summary (Empty Out)</h4>
+                              <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800">
+                                <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200 dark:border-slate-800">
+                                  <LogOut className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                  <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 uppercase tracking-wider">Exit Summary (Empty Out)</h4>
                                 </div>
                                 {!exited ? (
                                   <div className="flex flex-col items-center justify-center py-6">
-                                    <p className="text-[12px] text-slate-400 italic">Vehicle has not exited yet.</p>
-                                    <button onClick={(e) => { e.stopPropagation(); setError(""); setExitRecordId(r.id); if (products.length > 0) setExitItems([newRow(products)]); setExitOpen(true); }} className="btn btn-secondary mt-3 text-[11px] py-1.5 px-3 flex items-center gap-1.5">
+                                    <p className="text-xs text-slate-400 dark:text-slate-500 italic">Vehicle has not exited yet.</p>
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); setError(""); setExitRecordId(r.id); if (products.length > 0) setExitItems([newRow(products)]); setExitOpen(true); }} className="btn btn-secondary mt-3 text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer">
                                       <LogOut className="w-3.5 h-3.5" /> Record Exit Now
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="space-y-2">
+                                  <div className="space-y-1.5">
                                     {exitCylinders.length === 0 ? (
-                                      <p className="text-[12px] text-slate-400 italic">No exit details available.</p>
+                                      <p className="text-xs text-slate-400 dark:text-slate-500 italic">No exit details available.</p>
                                     ) : (
                                       exitCylinders.map((item, idx) => (
-                                        <div key={idx} className="flex justify-between items-center text-[13px] py-1 border-b border-dashed last:border-b-0">
-                                          <span className="text-slate-600 font-medium">{item.productName}</span>
-                                          <span className="font-bold text-slate-800">{item.qty} units</span>
+                                        <div key={idx} className="flex justify-between items-center text-xs py-1 border-b border-dashed border-slate-200 dark:border-slate-800 last:border-b-0">
+                                          <span className="text-slate-600 dark:text-slate-300 font-medium">{item.productName}</span>
+                                          <span className="font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{item.qty} units</span>
                                         </div>
                                       ))
                                     )}
-                                    <div className="flex justify-between items-center text-[13px] font-bold pt-2 border-t text-slate-800">
+                                    <div className="flex justify-between items-center text-xs font-bold pt-2 border-t border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white">
                                       <span>Total Returned</span>
-                                      <span>{r.emptyCylindersReturned} units</span>
+                                      <span className="font-mono tabular-nums">{r.emptyCylindersReturned} units</span>
                                     </div>
                                     {getExitNotes(r) && (
-                                      <div className="mt-4 p-3 rounded bg-slate-50 border text-[12px] text-slate-600">
-                                        <span className="font-semibold block mb-0.5 text-slate-700">Exit Notes:</span>
+                                      <div className="mt-3 p-3 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+                                        <span className="font-semibold block mb-0.5 text-slate-700 dark:text-slate-200">Exit Notes:</span>
                                         {getExitNotes(r)}
                                       </div>
                                     )}
@@ -1515,13 +1551,13 @@ export function GodownClient({
 
         {/* Pagination Panel */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between px-6 py-4 bg-slate-50/50 border-t border-slate-100">
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-slate-50/70 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800">
             <div className="flex-1 flex justify-between sm:hidden">
               <button
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
                 disabled={currentPage === 1}
-                className="relative inline-flex items-center px-4 py-2 border border-slate-300 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                className="relative inline-flex items-center px-3.5 py-1.5 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
               >
                 Previous
               </button>
@@ -1529,26 +1565,26 @@ export function GodownClient({
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
                 disabled={currentPage === totalPages}
-                className="ml-3 relative inline-flex items-center px-4 py-2 border border-slate-300 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                className="ml-3 relative inline-flex items-center px-3.5 py-1.5 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
               >
                 Next
               </button>
             </div>
             <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-medium">
-                  Showing <span className="font-semibold text-slate-800">{Math.min((currentPage - 1) * itemsPerPage + 1, filteredRecords.length)}</span> to{" "}
-                  <span className="font-semibold text-slate-800">{Math.min(currentPage * itemsPerPage, filteredRecords.length)}</span> of{" "}
-                  <span className="font-semibold text-slate-800">{filteredRecords.length}</span> entries
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium font-mono tabular-nums">
+                  Showing <span className="font-semibold text-slate-800 dark:text-slate-200">{Math.min((currentPage - 1) * itemsPerPage + 1, filteredRecords.length)}</span> to{" "}
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredRecords.length)}</span> of{" "}
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{filteredRecords.length}</span> entries
                 </p>
               </div>
               <div>
-                <nav className="relative z-0 inline-flex rounded-lg shadow-2xs gap-1" aria-label="Pagination">
+                <nav className="relative z-0 inline-flex rounded-md gap-1" aria-label="Pagination">
                   <button
                     type="button"
                     onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
                     disabled={currentPage === 1}
-                    className="relative inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-40 transition-colors"
+                    className="relative inline-flex items-center px-2 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -1559,10 +1595,10 @@ export function GodownClient({
                         type="button"
                         key={pageNum}
                         onClick={() => setCurrentPage(pageNum)}
-                        className={`relative inline-flex items-center px-3 py-1.5 rounded-lg border text-xs font-bold transition-all duration-150 ${
+                        className={`relative inline-flex items-center px-3 py-1.5 rounded-md border text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                           currentPage === pageNum
-                            ? "z-10 bg-blue-600 border-blue-600 text-white shadow-xs"
-                            : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300"
+                            ? "z-10 bg-blue-600 border-blue-600 text-white"
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                         }`}
                       >
                         {pageNum}
@@ -1573,7 +1609,7 @@ export function GodownClient({
                     type="button"
                     onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
                     disabled={currentPage === totalPages}
-                    className="relative inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-40 transition-colors"
+                    className="relative inline-flex items-center px-2 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -1594,7 +1630,7 @@ export function GodownClient({
         footer={
           <>
             <button type="button" onClick={() => { setEntryOpen(false); setModifyRecordId(null); }} className="btn btn-secondary">Cancel</button>
-            <button form="entry-form" type="submit" disabled={isPending} className="btn btn-primary shadow-sm px-5">
+            <button form="entry-form" type="submit" disabled={isPending} className="btn btn-primary px-5">
               {isPending ? "Submitting..." : modifyRecordId ? "Update Entry" : "Record Entry"}
             </button>
           </>
@@ -1602,7 +1638,7 @@ export function GodownClient({
       >
         <form id="entry-form" onSubmit={handleEntrySubmit} className="space-y-4">
           {error && (
-            <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
+            <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="font-medium">{error}</span>
             </div>
@@ -1621,50 +1657,54 @@ export function GodownClient({
             showWhenIdle
             label="Entry Location"
           />
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vehicle &amp; Schedule</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Vehicle &amp; Schedule</p>
             </div>
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Vehicle Number *</label>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Vehicle Number *</label>
                 <div className="relative">
-                  <input value={entryVehicleNo} onChange={(e) => setEntryVehicleNo(e.target.value.toUpperCase())} placeholder="MH12AB1234" className="input font-mono text-[13px] font-bold tracking-widest" style={{ textTransform: "uppercase" }} />
+                  <input value={entryVehicleNo} onChange={(e) => setEntryVehicleNo(e.target.value.toUpperCase())} placeholder="MH12AB1234" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono font-bold tracking-widest focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" style={{ textTransform: "uppercase" }} />
                   {entryVehicleNo && (
                     <span className="absolute inset-y-0 right-2 flex items-center">
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">✓ OK</span>
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 rounded px-1.5 py-0.5">✓ OK</span>
                     </span>
                   )}
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Entry Date &amp; Time *</label>
-                <input type="datetime-local" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className="input text-[13px]" />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Entry Date &amp; Time *</label>
+                <input type="datetime-local" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Invoice No</label>
-                <input value={entryErvNo} onChange={(e) => setEntryErvNo(e.target.value)} placeholder="e.g. INV-12345" className="input text-[13px]" />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Invoice No</label>
+                <input value={entryErvNo} onChange={(e) => setEntryErvNo(e.target.value)} placeholder="e.g. INV-12345" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Invoice Issue Date</label>
-                <input type="date" value={entryErvDate} onChange={(e) => setEntryErvDate(e.target.value)} className="input text-[13px]" />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Invoice Issue Date</label>
+                <CalendarPicker
+                  value={entryErvDate}
+                  onChange={setEntryErvDate}
+                  className="w-full"
+                />
               </div>
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 overflow-visible">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cylinders Received</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cylinders Received</p>
             </div>
             <div className="p-4">
               <CylinderRows items={entryItems} products={products} onChange={setEntryItems} onAddType={openAddType} label="" />
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Remarks (Optional)</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Remarks (Optional)</p>
             </div>
             <div className="p-4">
-              <textarea value={entryNotes} onChange={(e) => setEntryNotes(e.target.value)} rows={2} placeholder="Driver details, invoice / challan numbers, supply company remarks..." className="input text-[13px] resize-none" />
+              <textarea value={entryNotes} onChange={(e) => setEntryNotes(e.target.value)} rows={2} placeholder="Driver details, invoice / challan numbers, supply company remarks..." className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
           </div>
         </form>
@@ -1680,7 +1720,7 @@ export function GodownClient({
         footer={
           <>
             <button type="button" onClick={() => { setExitOpen(false); setExitRecordId(""); }} className="btn btn-secondary">Cancel</button>
-            <button form="exit-form" type="submit" disabled={isPending || !exitRecordId} className="btn font-semibold text-[13px] px-5 shadow-sm" style={{ background: "#F59E0B", color: "#FFFFFF" }}>
+            <button form="exit-form" type="submit" disabled={isPending || !exitRecordId} className="inline-flex items-center justify-center rounded-md bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold text-xs px-5 py-2 transition-colors cursor-pointer">
               {isPending ? "Saving..." : isEditingExit ? "Update Exit" : "Record Exit"}
             </button>
           </>
@@ -1688,7 +1728,7 @@ export function GodownClient({
       >
         <form id="exit-form" onSubmit={handleExitSubmit} className="space-y-4">
           {error && (
-            <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
+            <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="font-medium">{error}</span>
             </div>
@@ -1709,33 +1749,33 @@ export function GodownClient({
           />
           
           {isEditingExit ? (
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vehicle Under Review</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+              <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Vehicle Under Review</p>
               </div>
-              <div className="p-4 bg-slate-50/50">
+              <div className="p-4 bg-slate-50/50 dark:bg-slate-900/40">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
-                    <Truck className="w-4 h-4 text-blue-600" />
+                  <div className="w-8 h-8 rounded-md bg-blue-100 dark:bg-blue-950/60 flex items-center justify-center">
+                    <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   </div>
                   <div>
-                    <p className="text-[13px] font-bold font-mono text-blue-800">{selectedRecord?.vehicleNo}</p>
-                    <p className="text-[11px] text-blue-600">Entered: {selectedRecord ? formatDateTime(selectedRecord.entryDate) : ""}</p>
+                    <p className="text-xs font-bold font-mono text-blue-800 dark:text-blue-300">{selectedRecord?.vehicleNo}</p>
+                    <p className="text-[11px] font-mono tabular-nums text-blue-600 dark:text-blue-400">Entered: {selectedRecord ? formatDateTime(selectedRecord.entryDate) : ""}</p>
                   </div>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 overflow-visible">
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Select Active Vehicle</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+              <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Select Active Vehicle</p>
               </div>
               <div className="p-4">
                 {pendingExitRecords.length === 0 ? (
-                  <div className="p-4 rounded-xl border flex flex-col items-center text-center" style={{ background: "#FFFBEB", borderColor: "#FDE68A" }}>
+                  <div className="p-4 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 flex flex-col items-center text-center">
                     <Truck className="w-7 h-7 text-amber-500 mb-2" />
-                    <p className="text-[13px] font-bold text-amber-800">No vehicles currently in Godown</p>
-                    <p className="text-[11px] text-amber-600 mt-0.5">Record a vehicle entry first, then approve it to log an exit.</p>
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">No vehicles currently in Godown</p>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">Record a vehicle entry first, then approve it to log an exit.</p>
                   </div>
                 ) : (
                   <CustomSelect
@@ -1763,57 +1803,61 @@ export function GodownClient({
             </div>
           )}
           {selectedRecord && (
-            <div className="px-4 py-3 rounded-xl border flex items-center justify-between" style={{ background: "#F0FDF4", borderColor: "#BBF7D0" }}>
+            <div className="px-4 py-3 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <div className="w-8 h-8 rounded-md bg-emerald-100 dark:bg-emerald-950/60 flex items-center justify-center">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div>
-                  <p className="text-[13px] font-bold font-mono text-emerald-800">{selectedRecord.vehicleNo}</p>
-                  <p className="text-[11px] text-emerald-600">Entered: {formatDateTime(selectedRecord.entryDate)}</p>
+                  <p className="text-xs font-bold font-mono text-emerald-800 dark:text-emerald-300">{selectedRecord.vehicleNo}</p>
+                  <p className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400">Entered: {formatDateTime(selectedRecord.entryDate)}</p>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Filled In</p>
-                <p className="text-[16px] font-extrabold text-emerald-800">{selectedRecord.filledCylindersReceived} <span className="text-[11px] font-normal">pcs</span></p>
+                <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Filled In</p>
+                <p className="text-base font-bold font-mono tabular-nums text-emerald-900 dark:text-emerald-200">{selectedRecord.filledCylindersReceived} <span className="text-[11px] font-sans font-normal">pcs</span></p>
               </div>
             </div>
           )}
           {selectedRecord && (
             <>
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Exit Details &amp; Invoice Info</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Exit Details &amp; Invoice Info</p>
                 </div>
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Exit Date &amp; Time *</label>
-                    <input type="datetime-local" value={exitDate} onChange={(e) => setExitDate(e.target.value)} className="input text-[13px]" />
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Exit Date &amp; Time *</label>
+                    <input type="datetime-local" value={exitDate} onChange={(e) => setExitDate(e.target.value)} className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Invoice No</label>
-                    <input value={exitErvNo} onChange={(e) => setExitErvNo(e.target.value)} placeholder="e.g. INV-12345" className="input text-[13px]" />
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Invoice No</label>
+                    <input value={exitErvNo} onChange={(e) => setExitErvNo(e.target.value)} placeholder="e.g. INV-12345" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Invoice Issue Date</label>
-                    <input type="date" value={exitErvDate} onChange={(e) => setExitErvDate(e.target.value)} className="input text-[13px]" />
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Invoice Issue Date</label>
+                    <CalendarPicker
+                      value={exitErvDate}
+                      onChange={setExitErvDate}
+                      className="w-full"
+                    />
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 overflow-visible">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cylinders Returned (Empty Out)</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cylinders Returned (Empty Out)</p>
                 </div>
                 <div className="p-4">
                   <CylinderRows items={exitItems} products={products} onChange={setExitItems} onAddType={openAddType} label="" />
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Exit Notes (Optional)</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Exit Notes (Optional)</p>
                 </div>
                 <div className="p-4">
-                  <textarea value={exitNotes} onChange={(e) => setExitNotes(e.target.value)} rows={2} placeholder="Driver status, cylinder condition notes..." className="input text-[13px] resize-none" />
+                  <textarea value={exitNotes} onChange={(e) => setExitNotes(e.target.value)} rows={2} placeholder="Driver status, cylinder condition notes..." className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
                 </div>
               </div>
             </>

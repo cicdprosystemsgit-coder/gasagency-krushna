@@ -37,15 +37,18 @@ function StatCard({ title, value, sub, color, icon }: {
   title: string; value: string; sub?: string; color: string; icon: React.ReactNode;
 }) {
   return (
-    <div className="card p-4">
+    <div
+      className="rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 bg-white dark:bg-[#0F172A] p-4"
+      style={{ borderTopColor: color }}
+    >
       <div className="flex items-start justify-between mb-3">
-        <p className="text-[12px] font-medium" style={{ color: "#71717A" }}>{title}</p>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: color + "20", color }}>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{title}</p>
+        <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0" style={{ background: color + "20", color }}>
           {icon}
         </div>
       </div>
-      <p className="text-[20px] font-bold tracking-tight" style={{ color: "#18181B" }}>{value}</p>
-      {sub && <p className="text-[11px] mt-0.5" style={{ color: "#A1A1AA" }}>{sub}</p>}
+      <p className="text-xl font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white">{value}</p>
+      {sub && <p className="text-[11px] mt-0.5 text-slate-400 dark:text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -219,14 +222,14 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
   }
 
   return (
-    <div>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3.5 sm:px-5 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>
+          <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
             Analytics Dashboard
           </h1>
-          <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>
+          <p className="text-xs mt-0.5 text-slate-500 dark:text-slate-400">
             Business intelligence
           </p>
         </div>
@@ -238,7 +241,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
           />
           <button
             onClick={() => window.location.reload()}
-            className="btn btn-secondary flex items-center gap-1.5 animate-none"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer disabled:opacity-50"
             disabled={isPending}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`} /> Refresh
@@ -247,7 +250,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
           title="Total Revenue"
           value={formatCurrency(plSummary?.totalRevenue ?? 0)}
@@ -279,19 +282,19 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       </div>
 
       {/* Revenue Trend Chart */}
-      <div className="card mb-4">
-        <div className="card-section flex items-center justify-between">
-          <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Revenue Trend (6 months)</p>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <p className="text-xs font-semibold text-slate-900 dark:text-white">Revenue Trend (6 months)</p>
         </div>
         <div className="p-4">
           {revenue.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-[13px]" style={{ color: "#A1A1AA" }}>No data yet</div>
+            <div className="h-48 flex items-center justify-center text-xs text-slate-400 dark:text-slate-500">No data yet</div>
           ) : (
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={revenue}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#71717A" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#71717A" }} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#94A3B8" strokeOpacity={0.25} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748B" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#64748B" }} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
                 <Tooltip formatter={(v) => formatCurrency(v as number)} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Line type="monotone" dataKey="domestic" stroke="#2563EB" strokeWidth={2} dot={{ r: 3 }} name="Domestic" />
@@ -307,7 +310,7 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Analytics & Intelligence" />
       ) : (
-        <div className="mb-4">
+        <div>
           <PageTabs
             tabs={filterTabs(tabs).map((t) => ({
               id: t.id,
@@ -323,19 +326,19 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       {!noTabsPermitted && activeTab === "overview" && (
         <div className="grid lg:grid-cols-2 gap-4">
           {/* Product Sales */}
-          <div className="card">
-            <div className="card-section">
-              <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Product-wise Sales (This Month)</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">Product-wise Sales (This Month)</p>
             </div>
             <div className="p-4">
               {productSales.length === 0 ? (
-                <p className="text-[13px] text-center py-8" style={{ color: "#A1A1AA" }}>No sales data</p>
+                <p className="text-xs text-center py-8 text-slate-400 dark:text-slate-500">No sales data</p>
               ) : (
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={productSales}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#71717A" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#71717A" }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94A3B8" strokeOpacity={0.25} />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} />
+                    <YAxis tick={{ fontSize: 11, fill: "#64748B" }} />
                     <Tooltip />
                     <Bar dataKey="qty" fill="#2563EB" name="Qty" radius={[3, 3, 0, 0]} />
                   </BarChart>
@@ -345,13 +348,13 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
           </div>
 
           {/* Expense breakdown pie */}
-          <div className="card">
-            <div className="card-section">
-              <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Expense Breakdown</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">Expense Breakdown</p>
             </div>
             <div className="p-4">
               {pieData.length === 0 ? (
-                <p className="text-[13px] text-center py-8" style={{ color: "#A1A1AA" }}>No expenses recorded</p>
+                <p className="text-xs text-center py-8 text-slate-400 dark:text-slate-500">No expenses recorded</p>
               ) : (
                 <div className="flex items-center gap-4">
                   <ResponsiveContainer width="60%" height={200}>
@@ -364,12 +367,12 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
                       <Tooltip formatter={(v) => formatCurrency(v as number)} />
                     </PieChart>
                   </ResponsiveContainer>
-                  <div className="flex flex-col gap-1 flex-1">
+                  <div className="flex flex-col gap-1.5 flex-1">
                     {pieData.slice(0, 6).map((item, i) => (
                       <div key={i} className="flex items-center gap-1.5 text-[11px]">
-                        <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
-                        <span className="truncate" style={{ color: "#52525B" }}>{item.name}</span>
-                        <span className="ml-auto font-medium" style={{ color: "#18181B" }}>{formatCurrency(item.value)}</span>
+                        <div className="w-2 h-2 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
+                        <span className="truncate text-slate-600 dark:text-slate-300">{item.name}</span>
+                        <span className="ml-auto font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{formatCurrency(item.value)}</span>
                       </div>
                     ))}
                   </div>
@@ -380,11 +383,11 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
 
           {/* P&L Summary */}
           {plSummary && (
-            <div className="card lg:col-span-2">
-              <div className="card-section">
-                <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>P&L Summary — This Month</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden lg:col-span-2">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">P&amp;L Summary — This Month</p>
               </div>
-              <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { label: "Domestic Revenue", value: plSummary.domesticRevenue, color: "#2563EB" },
                   { label: "Commercial Revenue", value: plSummary.commercialRevenue, color: "#0891B2" },
@@ -395,9 +398,9 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
                   { label: "Gross Margin", value: `${plSummary.grossMargin}%`, color: "#7C3AED", isText: true },
                   { label: "Net Margin", value: `${plSummary.netMargin}%`, color: plSummary.netMargin >= 0 ? "#16A34A" : "#DC2626", isText: true },
                 ].map((item) => (
-                  <div key={item.label} className="text-center p-3 rounded-lg" style={{ background: item.color + "08" }}>
-                    <p className="text-[11px] mb-1" style={{ color: "#71717A" }}>{item.label}</p>
-                    <p className="text-[16px] font-bold" style={{ color: item.color }}>
+                  <div key={item.label} className="text-center p-3 rounded-md border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                    <p className="text-[11px] mb-1 text-slate-500 dark:text-slate-400">{item.label}</p>
+                    <p className="text-base font-bold font-mono tabular-nums" style={{ color: item.color }}>
                       {(item as { isText?: boolean }).isText ? item.value : formatCurrency(item.value as number)}
                     </p>
                   </div>
@@ -409,44 +412,47 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       )}
 
       {!noTabsPermitted && effectiveTab === "delivery" && (
-        <div className="card">
-          <div className="card-section">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Delivery Boy Performance (This Month)</p>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">Delivery Boy Performance (This Month)</p>
           </div>
           {deliveryPerf.length === 0 ? (
-            <div className="p-8 text-center text-[13px]" style={{ color: "#A1A1AA" }}>No delivery data this month</div>
+            <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">No delivery data this month</div>
           ) : (
             <div className="p-4">
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={deliveryPerf} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: "#71717A" }} />
-                  <YAxis dataKey="name" type="category" tick={{ fontSize: 11, fill: "#52525B" }} width={100} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#94A3B8" strokeOpacity={0.25} />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: "#64748B" }} />
+                  <YAxis dataKey="name" type="category" tick={{ fontSize: 11, fill: "#64748B" }} width={100} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="delivered" fill="#2563EB" name="Delivered" radius={[0, 3, 3, 0]} />
-                  <Bar dataKey="target" fill="#E4E4E7" name="Target" radius={[0, 3, 3, 0]} />
+                  <Bar dataKey="target" fill="#94A3B8" name="Target" radius={[0, 3, 3, 0]} />
                 </BarChart>
               </ResponsiveContainer>
               {/* Mobile Vertical Cards (< 768px) */}
-              <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800 mt-4">
+              <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 mt-4">
                 {deliveryPerf.map((d, i) => (
                   <div key={`mob-dp-${i}`} className="py-3 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">{d.name}</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{d.name}</span>
                       {d.achievement !== null ? (
-                        <span className="badge" style={{
-                          background: d.achievement >= 100 ? "#DCFCE7" : d.achievement >= 75 ? "#FEF9C3" : "#FEE2E2",
-                          color: d.achievement >= 100 ? "#15803D" : d.achievement >= 75 ? "#854D0E" : "#B91C1C",
-                        }}>
+                        <span className={`px-2 py-0.5 rounded-md border font-mono tabular-nums text-[11px] font-semibold ${
+                          d.achievement >= 100
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                            : d.achievement >= 75
+                            ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                            : "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                        }`}>
                           {d.achievement}%
                         </span>
-                      ) : <span className="text-zinc-400">—</span>}
+                      ) : <span className="text-slate-400">—</span>}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div><p className="text-[10px] text-zinc-400">Delivered</p><p className="font-semibold">{d.delivered}</p></div>
-                      <div><p className="text-[10px] text-zinc-400">Target</p><p>{d.target || "—"}</p></div>
-                      <div><p className="text-[10px] text-zinc-400">Cash</p><p className="font-semibold text-emerald-600">{formatCurrency(d.cashCollected)}</p></div>
+                    <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                      <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Delivered</p><p className="font-semibold text-slate-900 dark:text-slate-100">{d.delivered}</p></div>
+                      <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Target</p><p className="text-slate-600 dark:text-slate-300">{d.target || "—"}</p></div>
+                      <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Cash</p><p className="font-semibold text-emerald-600 dark:text-emerald-400">{formatCurrency(d.cashCollected)}</p></div>
                     </div>
                   </div>
                 ))}
@@ -466,20 +472,23 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
                 <tbody>
                   {deliveryPerf.map((d, i) => (
                     <tr key={i}>
-                      <td className="font-medium">{d.name}</td>
-                      <td>{d.delivered}</td>
-                      <td>{d.target || "—"}</td>
+                      <td className="font-medium text-slate-900 dark:text-slate-100">{d.name}</td>
+                      <td className="font-mono tabular-nums">{d.delivered}</td>
+                      <td className="font-mono tabular-nums">{d.target || "—"}</td>
                       <td>
                         {d.achievement !== null ? (
-                          <span className="badge" style={{
-                            background: d.achievement >= 100 ? "#DCFCE7" : d.achievement >= 75 ? "#FEF9C3" : "#FEE2E2",
-                            color: d.achievement >= 100 ? "#15803D" : d.achievement >= 75 ? "#854D0E" : "#B91C1C",
-                          }}>
+                          <span className={`px-2 py-0.5 rounded-md border font-mono tabular-nums text-[11px] font-semibold ${
+                            d.achievement >= 100
+                              ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                              : d.achievement >= 75
+                              ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                              : "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                          }`}>
                             {d.achievement}%
                           </span>
                         ) : "—"}
                       </td>
-                      <td>{formatCurrency(d.cashCollected)}</td>
+                      <td className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">{formatCurrency(d.cashCollected)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -491,31 +500,30 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       )}
 
       {!noTabsPermitted && effectiveTab === "customers" && (
-        <div className="card">
-          <div className="card-section">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Top 10 Customers (Last 3 Months)</p>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">Top 10 Customers (Last 3 Months)</p>
           </div>
           {topCustomers.length === 0 ? (
-            <div className="p-8 text-center text-[13px]" style={{ color: "#A1A1AA" }}>No customer data</div>
+            <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">No customer data</div>
           ) : (
             <>
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
               {topCustomers.map((c, i) => (
                 <div key={`mob-tc-${i}`} className="p-3.5 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded shrink-0" style={{
-                      background: i === 0 ? "#FEF9C3" : i === 1 ? "#F4F4F5" : i === 2 ? "#FED7AA" : "#F4F4F5",
-                      color: i === 0 ? "#854D0E" : "#52525B",
-                    }}>
+                    <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 ${
+                      i === 0 ? "bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300" : i === 2 ? "bg-orange-100 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    }`}>
                       #{i + 1}
                     </span>
                     <div className="min-w-0">
-                      <p className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{c.name}</p>
-                      <p className="text-[11px] text-zinc-400">{c.qty} cylinders</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">{c.name}</p>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{c.qty} cylinders</p>
                     </div>
                   </div>
-                  <span className="font-bold text-emerald-600 shrink-0">{formatCurrency(c.cash)}</span>
+                  <span className="font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">{formatCurrency(c.cash)}</span>
                 </div>
               ))}
             </div>
@@ -534,16 +542,15 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
                 {topCustomers.map((c, i) => (
                   <tr key={i}>
                     <td>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded" style={{
-                        background: i === 0 ? "#FEF9C3" : i === 1 ? "#F4F4F5" : i === 2 ? "#FED7AA" : "#F4F4F5",
-                        color: i === 0 ? "#854D0E" : "#52525B",
-                      }}>
+                      <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded ${
+                        i === 0 ? "bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300" : i === 2 ? "bg-orange-100 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                      }`}>
                         #{i + 1}
                       </span>
                     </td>
-                    <td className="font-medium">{c.name}</td>
-                    <td>{c.qty}</td>
-                    <td className="font-semibold" style={{ color: "#16A34A" }}>{formatCurrency(c.cash)}</td>
+                    <td className="font-medium text-slate-900 dark:text-slate-100">{c.name}</td>
+                    <td className="font-mono tabular-nums">{c.qty}</td>
+                    <td className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">{formatCurrency(c.cash)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -555,19 +562,19 @@ export function AnalyticsDashboardClient({ revenue, productSales, deliveryPerf, 
       )}
 
       {!noTabsPermitted && effectiveTab === "inventory" && (
-        <div className="card">
-          <div className="card-section">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Inventory Turnover (Last 3 Months)</p>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">Inventory Turnover (Last 3 Months)</p>
           </div>
           <div className="p-4">
             {inventory.length === 0 ? (
-              <p className="text-[13px] text-center py-8" style={{ color: "#A1A1AA" }}>No inventory data</p>
+              <p className="text-xs text-center py-8 text-slate-400 dark:text-slate-500">No inventory data</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={inventory}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#71717A" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#71717A" }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#94A3B8" strokeOpacity={0.25} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748B" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "#64748B" }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="inflow" fill="#2563EB" name="Stock In" radius={[3, 3, 0, 0]} />

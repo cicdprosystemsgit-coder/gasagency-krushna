@@ -12,18 +12,38 @@ import {
 function getModePillStyle(mode: string): { bg: string; text: string; border: string } {
   const lower = mode.toLowerCase();
   if (lower.includes("phonepe")) {
-    return { bg: "bg-purple-50", text: "text-purple-800", border: "border-purple-200" };
+    return {
+      bg: "bg-purple-50 dark:bg-purple-950/60",
+      text: "text-purple-800 dark:text-purple-300",
+      border: "border-purple-200 dark:border-purple-800",
+    };
   }
   if (lower.includes("gpay") || lower.includes("google")) {
-    return { bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200" };
+    return {
+      bg: "bg-emerald-50 dark:bg-emerald-950/60",
+      text: "text-emerald-800 dark:text-emerald-300",
+      border: "border-emerald-200 dark:border-emerald-800",
+    };
   }
   if (lower.includes("paytm")) {
-    return { bg: "bg-sky-50", text: "text-sky-800", border: "border-sky-200" };
+    return {
+      bg: "bg-sky-50 dark:bg-sky-950/60",
+      text: "text-sky-800 dark:text-sky-300",
+      border: "border-sky-200 dark:border-sky-800",
+    };
   }
   if (lower.includes("paybook")) {
-    return { bg: "bg-teal-50", text: "text-teal-800", border: "border-teal-200" };
+    return {
+      bg: "bg-teal-50 dark:bg-teal-950/60",
+      text: "text-teal-800 dark:text-teal-300",
+      border: "border-teal-200 dark:border-teal-800",
+    };
   }
-  return { bg: "bg-indigo-50", text: "text-indigo-800", border: "border-indigo-200" };
+  return {
+    bg: "bg-indigo-50 dark:bg-indigo-950/60",
+    text: "text-indigo-800 dark:text-indigo-300",
+    border: "border-indigo-200 dark:border-indigo-800",
+  };
 }
 
 interface OnlinePaymentBreakdownCardProps {
@@ -188,30 +208,30 @@ export function OnlinePaymentBreakdownCard({
   };
 
   return (
-    <div className="rounded-xl border border-purple-200/80 bg-white overflow-hidden shadow-2xs">
+    <div className="rounded-lg border border-violet-200 dark:border-violet-800/80 bg-white dark:bg-[#0F172A] overflow-hidden">
       <div
         role={editable ? "button" : undefined}
         onClick={editable ? () => setIsExpanded((v) => !v) : undefined}
-        className={`flex items-center justify-between px-4 py-2.5 bg-purple-50/70 border-b border-purple-100 ${
-          editable ? "cursor-pointer hover:bg-purple-50 transition-colors" : ""
+        className={`flex items-center justify-between px-4 py-2.5 bg-violet-50/70 dark:bg-violet-950/30 border-b border-violet-200 dark:border-violet-800/80 ${
+          editable ? "cursor-pointer hover:bg-violet-50 dark:hover:bg-violet-950/40 transition-colors" : ""
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 bg-purple-100 text-purple-700 rounded-md shrink-0">
+          <div className="p-1 bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 rounded shrink-0">
             <Smartphone className="w-3.5 h-3.5" />
           </div>
-          <span className="text-xs font-bold text-purple-950 truncate">{title}</span>
+          <span className="text-xs font-semibold text-violet-950 dark:text-violet-200 truncate">{title}</span>
           {editable && (
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700">
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
               Editable
             </span>
           )}
           {Math.abs(totalDelta) > 0.5 && (
             <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums ${
                 totalDelta > 0
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                  : "bg-amber-100 text-amber-800 border border-amber-200"
+                  ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                  : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
               }`}
             >
               {totalDelta > 0
@@ -221,11 +241,11 @@ export function OnlinePaymentBreakdownCard({
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-black text-purple-800 font-mono">
+          <span className="text-xs font-mono font-bold text-violet-800 dark:text-violet-300 tabular-nums">
             {formatCurrency(displayTotal)}
           </span>
           {editable && (
-            <span className="text-purple-500">
+            <span className="text-violet-500 dark:text-violet-400">
               {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </span>
           )}
@@ -235,10 +255,10 @@ export function OnlinePaymentBreakdownCard({
       {(!editable || isExpanded) && (
         <div className={compact ? "p-2 space-y-2" : "space-y-0"}>
           {editable && (
-            <div className="px-3.5 py-2 bg-indigo-50/50 border-b border-indigo-100 flex items-start gap-2 text-[11px] text-indigo-800">
-              <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+            <div className="px-3.5 py-2 bg-blue-50/50 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/50 flex items-start gap-2 text-[11px] text-blue-800 dark:text-blue-200">
+              <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
               <span>
-                Edit any payment method below if a customer paid extra online (e.g., paid ₹1,000 via PhonePe and received cash change back) or switched payment apps. Expected Physical Cash updates automatically.
+                Edit any payment method below if a customer paid extra online or switched payment apps. Expected Physical Cash updates automatically.
               </span>
             </div>
           )}
@@ -246,35 +266,35 @@ export function OnlinePaymentBreakdownCard({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-100 text-slate-500">
-                  <th className="py-2 px-3.5 text-[10px] font-bold uppercase tracking-wider">Payment Method</th>
-                  <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">Deliveries</th>
+                <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                  <th className="py-2 px-3.5 text-[11px] font-semibold">Payment Method</th>
+                  <th className="py-2 px-3 text-[11px] font-semibold text-right">Deliveries</th>
                   {(editable || systemTotal > 0) && Math.abs(totalDelta) > 0.5 && (
-                    <th className="py-2 px-3 text-[10px] font-bold uppercase tracking-wider text-right">System Recorded</th>
+                    <th className="py-2 px-3 text-[11px] font-semibold text-right">System Recorded</th>
                   )}
-                  <th className="py-2 px-3.5 text-[10px] font-bold uppercase tracking-wider text-right">
+                  <th className="py-2 px-3.5 text-[11px] font-semibold text-right">
                     {editable ? "Verified Amount (₹)" : "Amount"}
                   </th>
                   {editable && <th className="py-2 px-2 w-8" />}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {rows.map((row) => {
                   const sty = getModePillStyle(row.mode);
                   const sysAmt = Number(row.systemAmount) || 0;
                   const diff = Math.round(((row.amount || 0) - sysAmt) * 100) / 100;
                   const showSystemCol = (editable || systemTotal > 0) && Math.abs(totalDelta) > 0.5;
                   return (
-                    <tr key={row.mode} className="hover:bg-slate-50/60 transition-colors">
+                    <tr key={row.mode} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="py-2 px-3.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${sty.bg} ${sty.text} ${sty.border}`}>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${sty.bg} ${sty.text} ${sty.border}`}>
                             {row.mode}
                           </span>
                           {editable && Math.abs(diff) > 0.5 && (
                             <span
-                              className={`text-[10px] font-semibold ${
-                                diff > 0 ? "text-emerald-700" : "text-amber-700"
+                              className={`text-[11px] font-mono font-semibold tabular-nums ${
+                                diff > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
                               }`}
                             >
                               ({diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)})
@@ -282,15 +302,15 @@ export function OnlinePaymentBreakdownCard({
                           )}
                         </div>
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-semibold text-slate-600">
+                      <td className="py-2 px-3 text-right font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                         {row.count > 0 ? row.count : "—"}
                       </td>
                       {showSystemCol && (
-                        <td className="py-2 px-3 text-right font-mono text-slate-500">
+                        <td className="py-2 px-3 text-right font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                           {formatCurrency(sysAmt)}
                         </td>
                       )}
-                      <td className="py-2 px-3.5 text-right font-mono font-bold text-slate-900">
+                      <td className="py-2 px-3.5 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                         {editable ? (
                           <div className="inline-flex items-center justify-end gap-1">
                             <span className="text-slate-400 text-[11px]">₹</span>
@@ -301,7 +321,7 @@ export function OnlinePaymentBreakdownCard({
                               value={row.amount === 0 ? "" : row.amount}
                               placeholder="0"
                               onChange={(e) => handleAmountChange(row.mode, e.target.value)}
-                              className="w-28 text-right px-2.5 py-1 border border-purple-200 rounded-lg text-xs font-bold text-slate-900 bg-purple-50/20 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              className="w-28 text-right px-2.5 py-1 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 tabular-nums"
                             />
                           </div>
                         ) : (
@@ -315,7 +335,7 @@ export function OnlinePaymentBreakdownCard({
                               type="button"
                               onClick={() => handleRemoveCustomMethod(row.mode)}
                               title={`Remove ${row.mode}`}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                              className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded transition cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -326,18 +346,18 @@ export function OnlinePaymentBreakdownCard({
                   );
                 })}
               </tbody>
-              <tfoot className="bg-purple-50/40 border-t border-purple-100">
+              <tfoot className="bg-violet-50/50 dark:bg-violet-950/20 border-t border-violet-200 dark:border-violet-800/70">
                 <tr>
-                  <td className="py-2 px-3.5 font-bold text-purple-950">Total Online / Digital</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold text-purple-800">
+                  <td className="py-2 px-3.5 font-semibold text-violet-950 dark:text-violet-200">Total Online / Digital</td>
+                  <td className="py-2 px-3 text-right font-mono font-semibold text-violet-800 dark:text-violet-300 tabular-nums">
                     {totalCount > 0 ? totalCount : "—"}
                   </td>
                   {(editable || systemTotal > 0) && Math.abs(totalDelta) > 0.5 && (
-                    <td className="py-2 px-3 text-right font-mono font-semibold text-slate-500">
+                    <td className="py-2 px-3 text-right font-mono font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                       {formatCurrency(systemTotal)}
                     </td>
                   )}
-                  <td className="py-2 px-3.5 text-right font-mono font-black text-purple-900">
+                  <td className="py-2 px-3.5 text-right font-mono font-bold text-violet-900 dark:text-violet-200 tabular-nums">
                     {formatCurrency(displayTotal)}
                   </td>
                   {editable && <td />}
@@ -347,7 +367,7 @@ export function OnlinePaymentBreakdownCard({
           </div>
 
           {editable && (
-            <div className="px-3.5 py-2.5 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               {showAddCustom ? (
                 <div className="flex flex-wrap items-center gap-2 w-full">
                   <input
@@ -355,7 +375,7 @@ export function OnlinePaymentBreakdownCard({
                     value={customMethodName}
                     onChange={(e) => setCustomMethodName(e.target.value)}
                     placeholder="App / Method name (e.g. BHIM, Razorpay, Card)"
-                    className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                   <input
                     type="number"
@@ -364,12 +384,12 @@ export function OnlinePaymentBreakdownCard({
                     value={customMethodAmount}
                     onChange={(e) => setCustomMethodAmount(e.target.value)}
                     placeholder="Amount (₹)"
-                    className="w-28 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-28 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                   <button
                     type="button"
                     onClick={handleAddCustomMethod}
-                    className="px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 transition"
+                    className="px-3 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition cursor-pointer"
                   >
                     Add
                   </button>
@@ -380,7 +400,7 @@ export function OnlinePaymentBreakdownCard({
                       setCustomMethodName("");
                       setCustomMethodAmount("");
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300 transition"
+                    className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -390,7 +410,7 @@ export function OnlinePaymentBreakdownCard({
                   <button
                     type="button"
                     onClick={() => setShowAddCustom(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-lg border border-purple-200 transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 px-3 py-1.5 rounded-md border border-violet-200 dark:border-violet-800 transition cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add Payment Method / App
@@ -399,7 +419,7 @@ export function OnlinePaymentBreakdownCard({
                     <button
                       type="button"
                       onClick={handleResetToSystem}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg hover:bg-slate-200/60 transition"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2.5 py-1.5 rounded-md hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       Reset to Delivery System ({formatCurrency(systemTotal)})

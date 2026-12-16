@@ -9,7 +9,7 @@ import {
   ArrowUp,
   Banknote,
   Building2,
-  Car,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -54,7 +54,7 @@ const MISSION_STEPS: MissionStepSpec[] = [
     shortLabel: "1. Office",
     zoneLabel: "Agency Office",
     headline: "Manager assigns 4 Domestic + 2 Commercial route",
-    promptQuestion: "Gate pass ready. Drive Bolero Pik-Up to Godown Depot?",
+    promptQuestion: "Gate pass ready. Drive LPG Delivery Truck to Godown Depot?",
     actionLabel: "Drive to Godown",
     icon: Building2,
   },
@@ -89,7 +89,7 @@ const MISSION_STEPS: MissionStepSpec[] = [
     id: "domestic_arrive",
     shortLabel: "5. Villa",
     zoneLabel: "Sharma Villa",
-    headline: "Bolero parks cleanly beside Domestic Villa porch",
+    headline: "LPG Delivery Truck parks cleanly beside Domestic Villa porch",
     promptQuestion: "Customer waiting! Hand over 14.2kg cylinder & collect ₹915?",
     actionLabel: "Deliver & Open Pay",
     icon: Home,
@@ -160,16 +160,20 @@ const INITIAL_TELEMETRY: GameTelemetry = {
   ledgerStatus: "Manifest: 4 Dom + 2 Comm",
   isTransit: false,
   activeZoneName: "Agency Office Hub",
+  targetDistanceM: 0,
+  zoneReached: true,
+  completedStepsCount: 0,
 };
 
 export function LandingHero3DStage() {
   const [stageIndex, setStageIndex] = useState(0);
   const [paymentMode, setPaymentMode] = useState<GamePaymentMode>("upi");
   const [b2bPaymentMode, setB2bPaymentMode] = useState<GameB2BPaymentMode>("gst_upi");
-  const [autoPlay, setAutoPlay] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(true);
   const [freeDrive, setFreeDrive] = useState(false);
   const [cameraMode, setCameraMode] = useState<GameCameraMode>("follow");
   const [resetCounter, setResetCounter] = useState(0);
+  const [manualActionCounter, setManualActionCounter] = useState(0);
   const [telemetry, setTelemetry] = useState<GameTelemetry>(INITIAL_TELEMETRY);
 
   const driveKeysRef = useRef<DriveKeyState>({
@@ -181,6 +185,7 @@ export function LandingHero3DStage() {
 
   const activeMission = MISSION_STEPS[stageIndex] ?? MISSION_STEPS[0];
   const MissionIcon = activeMission.icon;
+  const all11Complete = telemetry.completedStepsCount >= MISSION_STEPS.length;
 
   const advanceStage = useCallback(() => {
     setStageIndex((prev) => (prev + 1) % MISSION_STEPS.length);
@@ -190,13 +195,16 @@ export function LandingHero3DStage() {
     setStageIndex((prev) => Math.max(0, prev - 1));
   }, []);
 
+  const triggerManualTaskAction = useCallback(() => {
+    setManualActionCounter((c) => c + 1);
+  }, []);
+
   const handleSelectStage = (idx: number) => {
     setStageIndex(idx);
     setAutoPlay(false);
-    setFreeDrive(false);
   };
 
-  // Global keyboard arrow & WASD support for mission stepping or Free Drive
+  // Global keyboard arrow, WASD & Space support for mission stepping or hand-control driving
   useEffect(() => {
     const isTypingTarget = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
@@ -220,6 +228,9 @@ export function LandingHero3DStage() {
         } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
           e.preventDefault();
           driveKeysRef.current.right = true;
+        } else if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          triggerManualTaskAction();
         }
         return;
       }
@@ -248,7 +259,7 @@ export function LandingHero3DStage() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [advanceStage, prevStage, freeDrive]);
+  }, [advanceStage, prevStage, freeDrive, triggerManualTaskAction]);
 
   const setTouchKey = (key: keyof DriveKeyState, pressed: boolean) => {
     driveKeysRef.current[key] = pressed;
@@ -276,7 +287,9 @@ export function LandingHero3DStage() {
             />
             <span className="text-xs font-semibold text-slate-100 truncate">
               {freeDrive
-                ? `Free Drive • ${telemetry.activeZoneName}`
+                ? all11Complete
+                  ? "Drive Mode • 11/11 Tasks Completed!"
+                  : `Drive Mode • Step ${stageIndex + 1}/11 • ${activeMission.zoneLabel}`
                 : `Step ${stageIndex + 1}/11 • ${activeMission.zoneLabel}`}
             </span>
           </div>
@@ -284,25 +297,27 @@ export function LandingHero3DStage() {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() => {
                 setFreeDrive((prev) => !prev);
                 setAutoPlay(false);
                 setCameraMode("follow");
               }}
-              aria-label="Toggle Free Drive WASD/Arrow mode"
+              aria-label="Toggle Hand-Control Drive WASD/Arrow mode"
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                 freeDrive
                   ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/50"
                   : "bg-white/10 hover:bg-white/15 text-slate-200"
               }`}
-              title="Drive the Bolero Pik-Up freely with Arrow keys / WASD"
+              title="Drive the LPG Delivery Truck yourself & complete all 11 tasks"
             >
-              <Car className="w-3.5 h-3.5" />
+              <Truck className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{freeDrive ? "Exit Drive" : "Drive Truck"}</span>
             </button>
 
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() =>
                 setCameraMode((prev) => (prev === "follow" ? "overview" : "follow"))
               }
@@ -326,6 +341,7 @@ export function LandingHero3DStage() {
 
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() => {
                 setFreeDrive(false);
                 setAutoPlay((prev) => !prev);
@@ -343,6 +359,7 @@ export function LandingHero3DStage() {
 
             <button
               type="button"
+              suppressHydrationWarning
               onClick={() => {
                 setResetCounter((c) => c + 1);
                 setCameraMode("follow");
@@ -366,6 +383,7 @@ export function LandingHero3DStage() {
             freeDrive={freeDrive}
             cameraMode={cameraMode}
             resetCounter={resetCounter}
+            manualActionCounter={manualActionCounter}
             driveKeysRef={driveKeysRef}
             onStageAdvance={advanceStage}
             onTelemetryChange={setTelemetry}
@@ -376,77 +394,183 @@ export function LandingHero3DStage() {
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/92 dark:bg-[#0F172A]/92 backdrop-blur-sm border border-slate-200/90 dark:border-slate-700/80 shadow-xs text-[11px] font-semibold text-slate-800 dark:text-slate-100">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  telemetry.isTransit ? "bg-amber-500 animate-ping" : "bg-emerald-500"
+                  all11Complete
+                    ? "bg-emerald-500"
+                    : telemetry.isTransit
+                      ? "bg-amber-500 animate-ping"
+                      : "bg-emerald-500"
                 }`}
               />
               <span>{telemetry.ledgerStatus}</span>
             </div>
 
             <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/75 text-[10px] font-medium text-slate-200 backdrop-blur-sm">
-              {freeDrive ? "Keys: ↑ ↓ ← → or WASD to Drive" : "Keys: ← / → Step • Drag 360°"}
+              {freeDrive
+                ? "↑↓←→ / WASD Drive • Space Complete Task"
+                : "Keys: ← / → Step • Drag 360°"}
             </div>
           </div>
 
-          {/* Bottom Interactive HUD (Story Mission Prompt OR Free-Drive Steer Pad) */}
+          {/* Bottom Interactive HUD (Unified Mission Tasks + Hand-Control Steer Pad) */}
           <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex justify-center">
             {freeDrive ? (
-              <div className="pointer-events-auto rounded-2xl bg-slate-900/88 backdrop-blur-md border border-slate-700/80 shadow-xl px-4 py-2.5 flex items-center gap-4 text-white">
-                <div className="hidden sm:block">
-                  <p className="text-xs font-bold text-cyan-300">Free Drive Mode Active</p>
-                  <p className="text-[11px] text-slate-300">
-                    Drive around Godown, CNG Pump, Villa, Apartments, Hotel &amp; Office
-                  </p>
+              <div className="pointer-events-auto w-full max-w-[680px] rounded-2xl bg-slate-900/92 backdrop-blur-md border border-slate-700/80 shadow-xl px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-white">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
+                      all11Complete
+                        ? "bg-emerald-600 text-white"
+                        : telemetry.zoneReached
+                          ? "bg-cyan-600 text-white"
+                          : "bg-blue-600 text-white"
+                    }`}
+                  >
+                    <MissionIcon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-bold text-white leading-tight truncate">
+                        {activeMission.headline}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 ${
+                          all11Complete || telemetry.zoneReached
+                            ? "bg-emerald-500/25 text-emerald-300 border border-emerald-400/40"
+                            : "bg-cyan-500/20 text-cyan-300 border border-cyan-400/35"
+                        }`}
+                      >
+                        {all11Complete
+                          ? "11/11 Complete"
+                          : telemetry.zoneReached
+                            ? "In Zone ✓"
+                            : `${telemetry.targetDistanceM}m`}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-300 mt-0.5 leading-snug">
+                      {telemetry.zoneReached
+                        ? activeMission.promptQuestion
+                        : `Steer along road toward ${activeMission.zoneLabel} (${telemetry.targetDistanceM}m) or tap Complete`}
+                    </p>
+                  </div>
                 </div>
 
-                {/* On-screen Left / Up / Down / Right Drive Pad */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 flex-wrap">
+                  {activeMission.id === "domestic_pay" && (
+                    <div className="flex items-center gap-1 bg-slate-800 p-0.5 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMode("upi")}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                          paymentMode === "upi" ? "bg-blue-600 text-white" : "text-slate-300"
+                        }`}
+                      >
+                        <QrCode className="w-3 h-3" />
+                        UPI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMode("cash")}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                          paymentMode === "cash" ? "bg-emerald-600 text-white" : "text-slate-300"
+                        }`}
+                      >
+                        <Banknote className="w-3 h-3" />
+                        Cash
+                      </button>
+                    </div>
+                  )}
+
+                  {activeMission.id === "hotel_gst" && (
+                    <div className="flex items-center gap-1 bg-slate-800 p-0.5 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setB2bPaymentMode("gst_upi")}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                          b2bPaymentMode === "gst_upi" ? "bg-blue-600 text-white" : "text-slate-300"
+                        }`}
+                      >
+                        <QrCode className="w-3 h-3" />
+                        GST UPI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setB2bPaymentMode("udhari")}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                          b2bPaymentMode === "udhari" ? "bg-amber-600 text-white" : "text-slate-300"
+                        }`}
+                      >
+                        <FileText className="w-3 h-3" />
+                        Udhari
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Compact Left / Up / Down / Right Drive Pad */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Steer left"
+                      onMouseDown={() => setTouchKey("left", true)}
+                      onMouseUp={() => setTouchKey("left", false)}
+                      onMouseLeave={() => setTouchKey("left", false)}
+                      onTouchStart={() => setTouchKey("left", true)}
+                      onTouchEnd={() => setTouchKey("left", false)}
+                      className="w-8 h-8 rounded-lg bg-white/15 hover:bg-cyan-500/35 active:bg-cyan-500 flex items-center justify-center cursor-pointer transition touch-none"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Accelerate forward"
+                      onMouseDown={() => setTouchKey("up", true)}
+                      onMouseUp={() => setTouchKey("up", false)}
+                      onMouseLeave={() => setTouchKey("up", false)}
+                      onTouchStart={() => setTouchKey("up", true)}
+                      onTouchEnd={() => setTouchKey("up", false)}
+                      className="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-400 flex items-center justify-center cursor-pointer transition touch-none"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Reverse brake"
+                      onMouseDown={() => setTouchKey("down", true)}
+                      onMouseUp={() => setTouchKey("down", false)}
+                      onMouseLeave={() => setTouchKey("down", false)}
+                      onTouchStart={() => setTouchKey("down", true)}
+                      onTouchEnd={() => setTouchKey("down", false)}
+                      className="w-8 h-8 rounded-lg bg-white/15 hover:bg-amber-500/35 active:bg-amber-500 flex items-center justify-center cursor-pointer transition touch-none"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Steer right"
+                      onMouseDown={() => setTouchKey("right", true)}
+                      onMouseUp={() => setTouchKey("right", false)}
+                      onMouseLeave={() => setTouchKey("right", false)}
+                      onTouchStart={() => setTouchKey("right", true)}
+                      onTouchEnd={() => setTouchKey("right", false)}
+                      className="w-8 h-8 rounded-lg bg-white/15 hover:bg-cyan-500/35 active:bg-cyan-500 flex items-center justify-center cursor-pointer transition touch-none"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    aria-label="Steer left"
-                    onMouseDown={() => setTouchKey("left", true)}
-                    onMouseUp={() => setTouchKey("left", false)}
-                    onMouseLeave={() => setTouchKey("left", false)}
-                    onTouchStart={() => setTouchKey("left", true)}
-                    onTouchEnd={() => setTouchKey("left", false)}
-                    className="w-9 h-9 rounded-xl bg-white/15 hover:bg-cyan-500/35 active:bg-cyan-500 flex items-center justify-center cursor-pointer transition"
+                    onClick={triggerManualTaskAction}
+                    title="Complete step task (Space / Enter)"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
                   >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Accelerate forward"
-                    onMouseDown={() => setTouchKey("up", true)}
-                    onMouseUp={() => setTouchKey("up", false)}
-                    onMouseLeave={() => setTouchKey("up", false)}
-                    onTouchStart={() => setTouchKey("up", true)}
-                    onTouchEnd={() => setTouchKey("up", false)}
-                    className="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-400 flex items-center justify-center cursor-pointer transition"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Reverse brake"
-                    onMouseDown={() => setTouchKey("down", true)}
-                    onMouseUp={() => setTouchKey("down", false)}
-                    onMouseLeave={() => setTouchKey("down", false)}
-                    onTouchStart={() => setTouchKey("down", true)}
-                    onTouchEnd={() => setTouchKey("down", false)}
-                    className="w-9 h-9 rounded-xl bg-white/15 hover:bg-amber-500/35 active:bg-amber-500 flex items-center justify-center cursor-pointer transition"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Steer right"
-                    onMouseDown={() => setTouchKey("right", true)}
-                    onMouseUp={() => setTouchKey("right", false)}
-                    onMouseLeave={() => setTouchKey("right", false)}
-                    onTouchStart={() => setTouchKey("right", true)}
-                    onTouchEnd={() => setTouchKey("right", false)}
-                    className="w-9 h-9 rounded-xl bg-white/15 hover:bg-cyan-500/35 active:bg-cyan-500 flex items-center justify-center cursor-pointer transition"
-                  >
-                    <ArrowRight className="w-4 h-4" />
+                    <span>
+                      {all11Complete
+                        ? "Replay Shift"
+                        : telemetry.zoneReached
+                          ? activeMission.actionLabel
+                          : "Go & Complete"}
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -462,7 +586,7 @@ export function LandingHero3DStage() {
                     </p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
                       {telemetry.isTransit
-                        ? "Vikram is driving the Bolero Pik-Up along the smart town avenue..."
+                        ? "Vikram is driving the LPG Delivery Truck along the smart town avenue..."
                         : activeMission.promptQuestion}
                     </p>
                   </div>
@@ -530,6 +654,7 @@ export function LandingHero3DStage() {
                   {/* Left / Right Step Buttons (Keyboard Arrow Sync) */}
                   <button
                     type="button"
+                    suppressHydrationWarning
                     disabled={stageIndex === 0}
                     onClick={() => {
                       setAutoPlay(false);
@@ -549,6 +674,7 @@ export function LandingHero3DStage() {
 
                   <button
                     type="button"
+                    suppressHydrationWarning
                     onClick={() => {
                       setAutoPlay(false);
                       advanceStage();
@@ -565,17 +691,18 @@ export function LandingHero3DStage() {
           </div>
         </div>
 
-        {/* 11-Step Interactive Route Selector */}
+        {/* 11-Step Interactive Route Selector (Synced in both Guided & Drive Modes) */}
         <div className="px-3 py-2 bg-slate-50/95 dark:bg-[#0B1220] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           {MISSION_STEPS.map((step, idx) => {
-            const isCurrent = !freeDrive && idx === stageIndex;
-            const isPast = !freeDrive && idx < stageIndex;
+            const isPast = idx < stageIndex || (all11Complete && idx === stageIndex);
+            const isCurrent = !isPast && idx === stageIndex;
             return (
               <button
                 key={step.id}
                 type="button"
+                suppressHydrationWarning
                 onClick={() => handleSelectStage(idx)}
-                className={`relative px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                className={`relative px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 inline-flex items-center gap-1 ${
                   isCurrent
                     ? "text-white"
                     : isPast
@@ -590,6 +717,7 @@ export function LandingHero3DStage() {
                     className="absolute inset-0 rounded-xl bg-blue-600 shadow-xs"
                   />
                 )}
+                {isPast && <Check className="relative z-10 w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />}
                 <span className="relative z-10">{step.shortLabel}</span>
               </button>
             );

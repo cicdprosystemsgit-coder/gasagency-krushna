@@ -173,6 +173,7 @@ export function LandingModuleExplorer() {
             <button
               key={domain.id}
               type="button"
+              suppressHydrationWarning
               role="tab"
               aria-selected={active}
               onClick={() => setActiveIdx(idx)}
@@ -227,6 +228,7 @@ export function LandingModuleExplorer() {
                 <button
                   key={domain.id}
                   type="button"
+                  suppressHydrationWarning
                   aria-label={`View ${domain.tab}`}
                   onClick={() => setActiveIdx(idx)}
                   className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${idx === activeIdx
@@ -243,6 +245,7 @@ export function LandingModuleExplorer() {
               </span>
               <button
                 type="button"
+                suppressHydrationWarning
                 onClick={handlePrev}
                 aria-label="Previous workflow photo"
                 className="w-7 h-7 rounded-full bg-white dark:bg-[#0D1526] text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs"
@@ -251,6 +254,7 @@ export function LandingModuleExplorer() {
               </button>
               <button
                 type="button"
+                suppressHydrationWarning
                 onClick={handleNext}
                 aria-label="Next workflow photo"
                 className="w-7 h-7 rounded-full bg-white dark:bg-[#0D1526] text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs"
@@ -333,6 +337,7 @@ export function LandingModuleExplorer() {
                 <button
                   key={`${domain.id}-${copyIdx}`}
                   type="button"
+                  suppressHydrationWarning
                   aria-hidden={isDuplicate}
                   tabIndex={isDuplicate ? -1 : 0}
                   onClick={() => setActiveIdx(idx)}

@@ -75,6 +75,7 @@ import {
   YAxis,
 } from "recharts";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 
 export type TimeWindowKey = "today" | "7d" | "30d";
 
@@ -3273,11 +3274,12 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                   <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     Due Date
                   </label>
-                  <input
-                    type="date"
+                  <CalendarPicker
                     value={todoModal.dueDate}
-                    onChange={(e) => setTodoModal({ ...todoModal, dueDate: e.target.value })}
-                    className="h-8 w-full px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 font-mono"
+                    onChange={(d) => setTodoModal({ ...todoModal, dueDate: d })}
+                    allowFuture
+                    buttonClassName="h-8"
+                    className="w-full"
                   />
                 </div>
                 {todoModal.mode === "edit" && (

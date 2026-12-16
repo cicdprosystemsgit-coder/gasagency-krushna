@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatDateTime } from "@/lib/utils";
 import {
   Plus, Minus, X, HelpCircle, Truck, User, Edit2, Activity,
@@ -1090,34 +1091,50 @@ export function InternalVehiclesClient({
   }
 
   return (
-    <>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Header stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: "Total Vehicles", val: vehicles.length, color: "#2563EB", bg: "#EFF6FF" },
-          { label: "Active Today", val: todayTrips.length, color: "#16A34A", bg: "#F0FDF4" },
-          { label: "Out for Delivery", val: activeTrips.length, color: "#D97706", bg: "#FFFBEB" },
-          { label: "Returned", val: todayTrips.filter((t) => t.tripStatus === "RETURNED").length, color: "#7C3AED", bg: "#F5F3FF" },
+          { label: "Total Vehicles", val: vehicles.length, accent: "#2563EB", textCls: "text-blue-600 dark:text-blue-400" },
+          { label: "Active Today", val: todayTrips.length, accent: "#10B981", textCls: "text-emerald-600 dark:text-emerald-400" },
+          { label: "Out for Delivery", val: activeTrips.length, accent: "#D97706", textCls: "text-amber-600 dark:text-amber-400" },
+          { label: "Returned", val: todayTrips.filter((t) => t.tripStatus === "RETURNED").length, accent: "#7C3AED", textCls: "text-violet-600 dark:text-violet-400" },
         ].map((s) => (
-          <div key={s.label} className="rounded-lg p-4" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
-            <p className="text-[11px] font-medium uppercase tracking-wide mb-1" style={{ color: "#71717A" }}>{s.label}</p>
-            <p className="text-2xl font-bold" style={{ color: s.color }}>{s.val}</p>
+          <div
+            key={s.label}
+            className="rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 bg-white dark:bg-[#0F172A] p-4"
+            style={{ borderTopColor: s.accent }}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{s.label}</p>
+            <p className={`text-2xl font-bold font-mono tabular-nums ${s.textCls}`}>{s.val}</p>
           </div>
         ))}
       </div>
 
       {/* Tab bar */}
-      <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg mb-4" style={{ background: "#F4F4F5", width: "fit-content" }}>
+      <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
         {(["trips", "vehicles", "deleted_trips"] as const).map((tab) => {
           const label = tab === "trips" ? "Today's Trips" : tab === "vehicles" ? "Vehicle Fleet" : "Deleted Trips";
           const count = tab === "deleted_trips" ? deletedTripLogs.length : undefined;
+          const active = activeTab === tab;
           return (
-            <button key={tab} onClick={() => setActiveTab(tab)}
-              className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-all flex items-center gap-1.5"
-              style={activeTab === tab ? { background: tab === "deleted_trips" ? "#FEF2F2" : "#fff", color: tab === "deleted_trips" ? "#DC2626" : "#18181B", boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: tab === "deleted_trips" && deletedTripLogs.length > 0 ? "#DC2626" : "#71717A" }}>
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                active
+                  ? tab === "deleted_trips"
+                    ? "bg-rose-600 text-white"
+                    : "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : tab === "deleted_trips" && deletedTripLogs.length > 0
+                  ? "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
               <span>{label}</span>
               {count !== undefined && count > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums font-bold ${active ? "bg-white/20 text-white" : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"}`}>
                   {count}
                 </span>
               )}
@@ -1131,17 +1148,17 @@ export function InternalVehiclesClient({
         <>
           {/* Pending Vehicle Return Entry Banner (from Verified Cylinder Closings) */}
           {pendingReturnsState.length > 0 && (
-            <div className="mb-4 p-3.5 bg-gradient-to-r from-purple-50 to-emerald-50 border border-purple-200 rounded-xl space-y-2.5 shadow-2xs">
+            <div className="p-3.5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg space-y-2.5" style={{ borderTopColor: "#7C3AED" }}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0">
+                  <div className="w-7 h-7 rounded-md bg-violet-600 text-white flex items-center justify-center shrink-0">
                     <ClipboardCheck className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">
                       {pendingReturnsState.length} Cylinder Closing(s) Ready for Vehicle Return Entry
                     </p>
-                    <p className="text-[11px] text-zinc-600">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Submit the Vehicle Return Entry form below to finalize trip returns &amp; sync cylinder counts cleanly without double records.
                     </p>
                   </div>
@@ -1154,24 +1171,24 @@ export function InternalVehiclesClient({
                   return (
                     <div
                       key={rc.closingId}
-                      className="bg-white p-2.5 rounded-lg border border-purple-200/80 flex items-center justify-between gap-2"
+                      className="bg-slate-50 dark:bg-slate-900/70 p-2.5 rounded-md border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-zinc-900 truncate flex items-center gap-1.5">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate flex items-center gap-1.5">
                           <span>{rc.deliveryBoyName}</span>
-                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono tabular-nums font-bold">
                             Trip #{rc.tripNumber || 1}
                           </span>
-                          <span className="text-[10px] font-normal text-zinc-500">({rc.dateKey})</span>
+                          <span className="text-[10px] font-mono font-normal text-slate-500 dark:text-slate-400">({rc.dateKey})</span>
                         </p>
-                        <p className="text-[11px] text-zinc-600">
-                          Filled Ret: <b className="text-emerald-700">{filledSum}</b> · Empty Ret: <b className="text-purple-700">{emptySum}</b>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                          Filled Ret: <b className="text-emerald-600 dark:text-emerald-400">{filledSum}</b> · Empty Ret: <b className="text-violet-600 dark:text-violet-400">{emptySum}</b>
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => applyReturnHandoffToModal(rc)}
-                        className="shrink-0 btn text-[11px] font-bold bg-purple-600 hover:bg-purple-700 text-white py-1.5 px-3 rounded-lg whitespace-nowrap cursor-pointer"
+                        className="shrink-0 text-[11px] font-semibold bg-violet-600 hover:bg-violet-700 text-white py-1.5 px-3 rounded-md whitespace-nowrap cursor-pointer transition-colors"
                       >
                         Open Return Form
                       </button>
@@ -1184,16 +1201,16 @@ export function InternalVehiclesClient({
 
           {/* Approved / Pending Vehicle Loading Banner */}
           {requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length > 0 && (
-            <div className="mb-4 p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl flex items-center justify-between gap-3 shadow-2xs flex-wrap">
+            <div className="p-3.5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg flex items-center justify-between gap-3 flex-wrap" style={{ borderTopColor: "#2563EB" }}>
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
                   <Truck className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-zinc-900">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white">
                     {requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length} Delivery Boy Loading Request(s) Ready
                   </p>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Click Load Request to auto-fill Record Vehicle Departure with requested cylinders and driver details.
                   </p>
                 </div>
@@ -1201,15 +1218,17 @@ export function InternalVehiclesClient({
               <div className="flex items-center gap-2">
                 {activeUnfulfilledRequests.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => applyRequestToDepartureForm(activeUnfulfilledRequests[0])}
-                    className="btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-lg shadow-2xs whitespace-nowrap"
+                    className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-md whitespace-nowrap cursor-pointer transition-colors"
                   >
                     Open &amp; Load Request
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setActiveTab("vehicles")}
-                  className="btn text-xs font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 py-1.5 px-3 rounded-lg shadow-2xs whitespace-nowrap"
+                  className="text-xs font-semibold bg-slate-50 dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 py-1.5 px-3 rounded-md whitespace-nowrap cursor-pointer transition-colors"
                 >
                   View Fleet ({requestsState.filter((r) => r.status === "APPROVED" || r.status === "PENDING").length})
                 </button>
@@ -1217,9 +1236,9 @@ export function InternalVehiclesClient({
             </div>
           )}
 
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Internal vehicle trip log</p>
-            <button onClick={() => {
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Internal vehicle trip log</h3>
+            <button type="button" onClick={() => {
               setError("");
               setEditTripLogId(null);
               if (productsState.length > 0) {
@@ -1239,41 +1258,41 @@ export function InternalVehiclesClient({
                 fuelType: "Petrol",
               });
               setTripModal(true);
-              departureGps.resetGps(); // Reset so idle CTA shows fresh each time
-            }} className="btn btn-primary">
+              departureGps.resetGps();
+            }} className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer">
               <Plus className="w-3.5 h-3.5" /> Record Departure
             </button>
           </div>
-          <div className="rounded-lg overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {tripLogs.length === 0 ? (
                 <div className="py-12 px-4 text-center">
-                  <Truck className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
-                  <p className="text-[13px] text-zinc-400">No trips recorded yet today</p>
+                  <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                  <p className="text-xs text-slate-400 dark:text-slate-500">No trips recorded yet today</p>
                 </div>
               ) : tripLogs.map((t) => (
                 <div key={`mob-iv-${t.id}`} className="p-3.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
-                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{t.vehicle.vehicleNo}</p>
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono font-bold">
                           Trip #{t.tripNumber || 1}
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
                     </div>
                     <span className={`badge ${TRIP_STATUS_COLORS[t.tripStatus] ?? "badge-neutral"} shrink-0`}>
                       {TRIP_STATUS_LABELS[t.tripStatus] ?? t.tripStatus}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Loaded</p><p className="font-bold text-blue-600">{t.cylindersLoaded}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Delivered</p><p className="font-bold text-emerald-600">{t.cylindersDelivered || "—"}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Returned</p><p className="font-bold text-amber-600">{t.cylindersReturned || "—"}</p></div>
+                  <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Loaded</p><p className="font-bold text-blue-600 dark:text-blue-400">{t.cylindersLoaded}</p></div>
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Delivered</p><p className="font-bold text-emerald-600 dark:text-emerald-400">{t.cylindersDelivered || "—"}</p></div>
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Returned</p><p className="font-bold text-amber-600 dark:text-amber-400">{t.cylindersReturned || "—"}</p></div>
                   </div>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     Dep: {t.departureTime ? formatDateTime(t.departureTime) : "—"} · Ret: {t.returnTime ? formatDateTime(t.returnTime) : "—"}
                   </p>
                 </div>
@@ -1281,77 +1300,82 @@ export function InternalVehiclesClient({
             </div>
 
             <div className="hidden md:block overflow-x-auto">
-              <table className="table">
-                <thead><tr>
-                  <th>Vehicle</th><th>Delivery Boy</th><th>Cylinders Loaded</th>
-                  <th>Departure</th><th>Return</th><th>Delivered</th><th>Returned</th>
-                  <th className="text-center">Status</th>
-                  <th className="text-center">GPS</th>
-                  <th className="text-center">Action</th>
+              <table className="w-full text-left border-collapse">
+                <thead><tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Vehicle</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Delivery Boy</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Cylinders Loaded</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Departure</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Return</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Delivered</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Returned</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Status</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">GPS</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Action</th>
                 </tr></thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {tripLogs.length === 0 ? (
                     <tr><td colSpan={10} className="py-14 text-center">
-                      <Truck className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-                      <p className="text-[13px]" style={{ color: "#A1A1AA" }}>No trips recorded yet today</p>
+                      <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                      <p className="text-xs text-slate-400 dark:text-slate-500">No trips recorded yet today</p>
                     </td></tr>
                   ) : tripLogs.map((t) => (
-                    <tr key={t.id}>
-                      <td>
+                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <p className="font-mono font-semibold text-xs text-slate-900 dark:text-slate-100">{t.vehicle.vehicleNo}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono font-bold">
                             Trip #{t.tripNumber || 1}
                           </span>
                         </div>
-                        <p className="text-[11px]" style={{ color: "#A1A1AA" }}>{t.vehicle.vehicleName}</p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500">{t.vehicle.vehicleName}</p>
                       </td>
-                      <td className="text-[13px]" style={{ color: "#52525B" }}>{t.vehicle.assignedTo?.name ?? "—"}</td>
-                      <td className="text-center">
-                        <span className="font-bold text-[13px]" style={{ color: "#2563EB" }}>{t.cylindersLoaded}</span>
+                      <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300">{t.vehicle.assignedTo?.name ?? "—"}</td>
+                      <td className="py-3 px-3 text-center">
+                        <span className="font-bold font-mono tabular-nums text-xs text-blue-600 dark:text-blue-400">{t.cylindersLoaded}</span>
                         {getTripItems(t).length > 0 && (
-                          <div className="text-[10px] text-slate-400 font-normal mt-0.5 whitespace-nowrap">
+                          <div className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 font-normal mt-0.5 whitespace-nowrap">
                             {getTripItems(t).map((it, idx) => (
                               <div key={idx}>{it.productName}: {it.loaded}</div>
                             ))}
                           </div>
                         )}
                       </td>
-                      <td className="muted text-[12px]">{t.departureTime ? formatDateTime(t.departureTime) : "—"}</td>
-                      <td className="muted text-[12px]">{t.returnTime ? formatDateTime(t.returnTime) : "—"}</td>
-                      <td className="text-center font-bold" style={{ color: "#16A34A" }}>
+                      <td className="py-3 px-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs">{t.departureTime ? formatDateTime(t.departureTime) : "—"}</td>
+                      <td className="py-3 px-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs">{t.returnTime ? formatDateTime(t.returnTime) : "—"}</td>
+                      <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
                         <span>{t.cylindersDelivered || "—"}</span>
                         {getTripItems(t).length > 0 && t.cylindersDelivered > 0 && (
-                          <div className="text-[10px] text-slate-400 font-normal mt-0.5 whitespace-nowrap">
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal mt-0.5 whitespace-nowrap">
                             {getTripItems(t).filter(it => it.emptyReturned > 0).map((it, idx) => (
                               <div key={idx}>{it.productName}: {it.emptyReturned}</div>
                             ))}
                           </div>
                         )}
                       </td>
-                      <td className="text-center font-bold" style={{ color: "#D97706" }}>
+                      <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-xs text-amber-600 dark:text-amber-400">
                         <span>{t.cylindersReturned || "—"}</span>
                         {getTripItems(t).length > 0 && t.cylindersReturned > 0 && (
-                          <div className="text-[10px] text-slate-400 font-normal mt-0.5 whitespace-nowrap">
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal mt-0.5 whitespace-nowrap">
                             {getTripItems(t).filter(it => it.unsoldReturned > 0).map((it, idx) => (
                               <div key={idx}>{it.productName}: {it.unsoldReturned}</div>
                             ))}
                           </div>
                         )}
                       </td>
-                      <td className="text-center">
+                      <td className="py-3 px-3 text-center">
                         <span className={`badge ${TRIP_STATUS_COLORS[t.tripStatus] ?? "badge-neutral"}`}>
                           {TRIP_STATUS_LABELS[t.tripStatus] ?? t.tripStatus}
                         </span>
                       </td>
-                      <td className="text-center py-4">
+                      <td className="text-center py-3 px-3">
                         <div className="flex flex-col gap-1 items-center justify-center">
                           {t.departureLat && t.departureLng ? (
                             <a
                               href={`https://www.google.com/maps/search/?api=1&query=${t.departureLat},${t.departureLng}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-[10px] font-bold text-purple-600 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5 hover:bg-purple-100 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+                              className="text-[10px] font-semibold text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/60 rounded px-1.5 py-0.5 hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
                               title="Departure Geolocation"
                             >
                               Dep <Navigation className="w-2.5 h-2.5" />
@@ -1362,22 +1386,23 @@ export function InternalVehiclesClient({
                               href={`https://www.google.com/maps/search/?api=1&query=${t.returnLat},${t.returnLng}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-[10px] font-bold text-pink-600 bg-pink-50 border border-pink-200 rounded px-1.5 py-0.5 hover:bg-pink-100 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+                              className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded px-1.5 py-0.5 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
                               title="Return Geolocation"
                             >
                               Ret <Navigation className="w-2.5 h-2.5" />
                             </a>
                           ) : null}
-                          {!t.departureLat && !t.returnLat && <span className="text-[11px] text-slate-400 italic">—</span>}
+                          {!t.departureLat && !t.returnLat && <span className="text-[11px] text-slate-400 dark:text-slate-500">—</span>}
                         </div>
                       </td>
-                      <td className="text-center py-4">
-                        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                      <td className="text-center py-3 px-3">
+                        <div className="flex items-center justify-center gap-1 flex-wrap">
                           {/* Edit Departure */}
                           <button
+                            type="button"
                             onClick={() => openModifyDeparture(t)}
                             disabled={isPending}
-                            className="btn text-[11px] py-1 px-2 border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                            className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                             title="Modify Departure details"
                           >
                             <Edit2 className="w-3 h-3" /> Edit Dep
@@ -1386,9 +1411,10 @@ export function InternalVehiclesClient({
                           {/* Record Return for incomplete trips */}
                           {(t.tripStatus === "LOADED" || t.tripStatus === "OUT_FOR_DELIVERY") && (
                             <button
+                              type="button"
                               onClick={() => openUpdateTrip(t)}
                               disabled={isPending}
-                              className="btn text-[11px] py-1 px-2 border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                              className="rounded-md text-[11px] py-1 px-2 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                               title="Record Return details"
                             >
                               <CheckCircle2 className="w-3 h-3" /> Return
@@ -1399,17 +1425,19 @@ export function InternalVehiclesClient({
                           {(t.tripStatus === "RETURNED" || t.tripStatus === "PARTIAL_RETURN") && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => openUpdateTrip(t)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2 border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                className="rounded-md text-[11px] py-1 px-2 border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                 title="Modify Return details"
                               >
                                 <RotateCcw className="w-3 h-3" /> Edit Ret
                               </button>
                               <button
+                                type="button"
                                 onClick={() => openNextTripForVehicle(t)}
                                 disabled={isPending}
-                                className="btn text-[11px] py-1 px-2 border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                                className="rounded-md text-[11px] py-1 px-2 border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                                 title="Refill vehicle and start next delivery trip"
                               >
                                 <Plus className="w-3 h-3" /> Next Trip
@@ -1420,9 +1448,10 @@ export function InternalVehiclesClient({
                           {/* Delete Trip Log */}
                           {canDelete && (
                             <button
+                              type="button"
                               onClick={() => handleSoftDeleteTripLog(t)}
                               disabled={isPending}
-                              className="btn text-[11px] py-1 px-2 border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-0.5 shadow-2xs whitespace-nowrap"
+                              className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
                               title="Delete trip log"
                             >
                               <Trash2 className="w-3 h-3" /> Delete
@@ -1442,104 +1471,128 @@ export function InternalVehiclesClient({
       {/* DELETED TRIPS TAB */}
       {activeTab === "deleted_trips" && (
         <>
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between">
             <div>
-              <p className="text-[13px] font-semibold text-rose-800">Deleted Internal Trip Logs</p>
-              <p className="text-[11px] text-slate-500">Soft-deleted vehicle trips. You can restore them to active status or permanently delete them.</p>
+              <h3 className="text-sm font-semibold text-rose-700 dark:text-rose-400">Deleted Internal Trip Logs</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Soft-deleted vehicle trips. You can restore them to active status or permanently delete them.</p>
             </div>
           </div>
-          <div className="rounded-lg overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
-              {tripLogs.length === 0 ? (
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {deletedTripLogs.length === 0 ? (
                 <div className="py-12 px-4 text-center">
-                  <Truck className="w-8 h-8 mx-auto mb-2 text-zinc-300" />
-                  <p className="text-[13px] text-zinc-400">No trips recorded yet today</p>
+                  <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                  <p className="text-xs text-slate-400 dark:text-slate-500">No deleted trip logs</p>
                 </div>
-              ) : tripLogs.map((t) => (
-                <div key={`mob-iv-${t.id}`} className="p-3.5 space-y-2 text-xs">
+              ) : deletedTripLogs.map((t) => (
+                <div key={`mob-del-iv-${t.id}`} className="p-3.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{t.vehicle.vehicleNo}</p>
-                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{t.vehicle.vehicleNo}</p>
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono font-bold">
                           Trip #{t.tripNumber || 1}
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.vehicle.vehicleName} · {t.vehicle.assignedTo?.name ?? "—"}</p>
                     </div>
-                    <span className={`badge ${TRIP_STATUS_COLORS[t.tripStatus] ?? "badge-neutral"} shrink-0`}>
-                      {TRIP_STATUS_LABELS[t.tripStatus] ?? t.tripStatus}
+                    <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
+                      {t.deletedAt ? formatDateTime(t.deletedAt) : "Deleted"}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Loaded</p><p className="font-bold text-blue-600">{t.cylindersLoaded}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Delivered</p><p className="font-bold text-emerald-600">{t.cylindersDelivered || "—"}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Returned</p><p className="font-bold text-amber-600">{t.cylindersReturned || "—"}</p></div>
+                  <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Loaded</p><p className="font-bold text-blue-600 dark:text-blue-400">{t.cylindersLoaded}</p></div>
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Delivered</p><p className="font-bold text-emerald-600 dark:text-emerald-400">{t.cylindersDelivered || "—"}</p></div>
+                    <div><p className="font-sans text-[10px] text-slate-400 dark:text-slate-500">Returned</p><p className="font-bold text-amber-600 dark:text-amber-400">{t.cylindersReturned || "—"}</p></div>
                   </div>
-                  <p className="text-[11px] text-zinc-400">
-                    Dep: {t.departureTime ? formatDateTime(t.departureTime) : "—"} · Ret: {t.returnTime ? formatDateTime(t.returnTime) : "—"}
-                  </p>
+                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreTripLog(t)}
+                      disabled={isPending}
+                      className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Restore
+                    </button>
+                    {canPermanentDelete && (
+                      <button
+                        type="button"
+                        onClick={() => handlePermanentDeleteTripLog(t)}
+                        disabled={isPending}
+                        className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
 
             <div className="hidden md:block overflow-x-auto">
-              <table className="table">
-                <thead><tr>
-                  <th>Vehicle</th><th>Delivery Boy</th><th>Cylinders Loaded</th>
-                  <th>Departure</th><th>Return</th><th>Delivered</th><th>Returned</th>
-                  <th>Deleted On</th>
-                  <th className="text-center">Action</th>
+              <table className="w-full text-left border-collapse">
+                <thead><tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Vehicle</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Delivery Boy</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Cylinders Loaded</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Departure</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Return</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Delivered</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Returned</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deleted On</th>
+                  <th className="py-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">Action</th>
                 </tr></thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {deletedTripLogs.length === 0 ? (
                     <tr><td colSpan={9} className="py-14 text-center">
-                      <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                      <p className="font-semibold text-slate-700 text-[13px]">No deleted trip logs</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Any deleted trip logs will appear here for restoration.</p>
+                      <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                      <p className="font-semibold text-slate-700 dark:text-slate-300 text-xs">No deleted trip logs</p>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Any deleted trip logs will appear here for restoration.</p>
                     </td></tr>
                   ) : deletedTripLogs.map((t) => (
-                    <tr key={t.id}>
-                      <td>
+                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-mono font-semibold text-[13px]" style={{ color: "#18181B" }}>{t.vehicle.vehicleNo}</p>
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <p className="font-mono font-semibold text-xs text-slate-900 dark:text-slate-100">{t.vehicle.vehicleNo}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono font-bold">
                             Trip #{t.tripNumber || 1}
                           </span>
                         </div>
-                        <p className="text-[11px]" style={{ color: "#A1A1AA" }}>{t.vehicle.vehicleName}</p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500">{t.vehicle.vehicleName}</p>
                       </td>
-                      <td className="text-[13px]" style={{ color: "#52525B" }}>{t.vehicle.assignedTo?.name ?? "—"}</td>
-                      <td className="text-center font-bold text-[13px] text-blue-600">
+                      <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300">{t.vehicle.assignedTo?.name ?? "—"}</td>
+                      <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-xs text-blue-600 dark:text-blue-400">
                         {t.cylindersLoaded}
                       </td>
-                      <td className="muted text-[12px]">{t.departureTime ? formatDateTime(t.departureTime) : "—"}</td>
-                      <td className="muted text-[12px]">{t.returnTime ? formatDateTime(t.returnTime) : "—"}</td>
-                      <td className="text-center font-bold text-emerald-600">
+                      <td className="py-3 px-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs">{t.departureTime ? formatDateTime(t.departureTime) : "—"}</td>
+                      <td className="py-3 px-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs">{t.returnTime ? formatDateTime(t.returnTime) : "—"}</td>
+                      <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-xs text-emerald-600 dark:text-emerald-400">
                         {t.cylindersDelivered || "—"}
                       </td>
-                      <td className="text-center font-bold text-amber-600">
+                      <td className="py-3 px-3 text-center font-bold font-mono tabular-nums text-xs text-amber-600 dark:text-amber-400">
                         {t.cylindersReturned || "—"}
                       </td>
-                      <td className="text-[12px] font-medium text-rose-600">
+                      <td className="py-3 px-3 text-xs font-mono tabular-nums font-medium text-rose-600 dark:text-rose-400">
                         {t.deletedAt ? formatDateTime(t.deletedAt) : "Deleted"}
                       </td>
-                      <td className="text-center py-4">
+                      <td className="text-center py-3 px-3">
                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                           <button
+                            type="button"
                             onClick={() => handleRestoreTripLog(t)}
                             disabled={isPending}
-                            className="btn text-[11px] py-1 px-2.5 border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold inline-flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                            className="rounded-md text-[11px] py-1 px-2 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                             title="Restore trip log"
                           >
                             <RotateCcw className="w-3 h-3" /> Restore
                           </button>
                           {canPermanentDelete && (
                             <button
+                              type="button"
                               onClick={() => handlePermanentDeleteTripLog(t)}
                               disabled={isPending}
-                              className="btn text-[11px] py-1 px-2.5 border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold inline-flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                              className="rounded-md text-[11px] py-1 px-2 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                               title="Permanently remove from database"
                             >
                               <Trash2 className="w-3 h-3" /> Delete Permanently
@@ -1559,42 +1612,42 @@ export function InternalVehiclesClient({
       {/* VEHICLE FLEET TAB */}
       {activeTab === "vehicles" && (
         <>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Fleet management</p>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Fleet management</h3>
             {isAdmin && (
-              <button onClick={openAddVehicle} className="btn btn-primary">
+              <button type="button" onClick={openAddVehicle} className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer">
                 <Plus className="w-3.5 h-3.5" /> Add Vehicle
               </button>
             )}
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {vehicles.length === 0 ? (
-              <div className="col-span-3 py-14 text-center rounded-lg" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-                <Truck className="w-8 h-8 mx-auto mb-2" style={{ color: "#D4D4D8" }} />
-                <p className="text-[13px]" style={{ color: "#A1A1AA" }}>No vehicles added yet</p>
+              <div className="sm:col-span-2 lg:col-span-3 py-14 text-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+                <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+                <p className="text-xs text-slate-400 dark:text-slate-500">No vehicles added yet</p>
               </div>
             ) : vehicles.map((v) => (
-              <div key={v.id} className="rounded-lg p-4" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+              <div key={v.id} className="rounded-lg p-4 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
                 <div className="flex items-start justify-between mb-3">
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ background: "#EFF6FF" }}>
-                    <Truck className="w-5 h-5" style={{ color: "#2563EB" }} />
+                  <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-800/60 flex items-center justify-center">
+                    <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   </div>
                   <div className="flex items-center gap-2">
                     <span className={`badge ${STATUS_COLORS[v.status] ?? "badge-neutral"}`}>{v.status}</span>
                     {isAdmin && (
-                      <button onClick={() => openEditVehicle(v)} className="btn btn-secondary" style={{ height: 28, padding: "0 8px" }}>
-                        <Edit2 className="w-3 h-3" />
+                      <button type="button" onClick={() => openEditVehicle(v)} className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                        <Edit2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
                 </div>
-                <p className="font-mono text-[15px] font-bold mb-0.5" style={{ color: "#18181B" }}>{v.vehicleNo}</p>
-                <p className="text-[13px] mb-3" style={{ color: "#52525B" }}>{v.vehicleName} · {v.vehicleType}</p>
-                <div className="flex items-center gap-2 pt-3" style={{ borderTop: "1px solid #F4F4F5" }}>
-                  <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ background: v.assignedTo ? "#2563EB" : "#D4D4D8" }}>
+                <p className="font-mono text-sm font-bold text-slate-900 dark:text-white mb-0.5">{v.vehicleNo}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">{v.vehicleName} · {v.vehicleType}</p>
+                <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white ${v.assignedTo ? "bg-blue-600" : "bg-slate-400 dark:bg-slate-600"}`}>
                     {v.assignedTo ? v.assignedTo.name.charAt(0) : "?"}
                   </div>
-                  <p className="text-[12px]" style={{ color: v.assignedTo ? "#52525B" : "#A1A1AA" }}>
+                  <p className={`text-xs ${v.assignedTo ? "text-slate-700 dark:text-slate-300 font-medium" : "text-slate-400 dark:text-slate-500"}`}>
                      {v.assignedTo ? v.assignedTo.name : "Unassigned"}
                   </p>
                 </div>
@@ -1606,18 +1659,19 @@ export function InternalVehiclesClient({
 
                   if (driverReq.status === "APPROVED") {
                     return (
-                      <div className="mt-3 p-2.5 rounded-lg bg-blue-50 border border-blue-200 space-y-2">
+                      <div className="mt-3 p-2.5 rounded-md bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 space-y-2">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="inline-flex items-center gap-1 font-bold text-blue-700">
+                          <span className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-300">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Ready to Load
                           </span>
-                          <span className="font-bold text-blue-900 bg-white px-2 py-0.5 rounded border border-blue-200">
+                          <span className="font-mono font-bold text-blue-900 dark:text-blue-200 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800/60">
                             {driverReq.totalRequested} cyl
                           </span>
                         </div>
                         <button
+                          type="button"
                           onClick={() => applyRequestToDepartureForm(driverReq)}
-                          className="w-full btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition"
+                          className="w-full text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white py-1.5 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Truck className="w-3.5 h-3.5" /> Fill / Load Vehicle
                         </button>
@@ -1627,19 +1681,19 @@ export function InternalVehiclesClient({
 
                   if (driverReq.status === "FULFILLED") {
                     return (
-                      <div className="mt-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between">
+                      <div className="mt-3 p-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs flex items-center justify-between">
                         <div className="space-y-0.5">
-                          <div className="font-bold text-emerald-800 flex items-center gap-1">
-                            <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                          <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 font-mono tabular-nums">
+                            <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                             <span>Loaded: {driverReq.totalLoaded} cyl</span>
                           </div>
                           {driverReq.fuelLitres != null && (
-                            <p className="text-[11px] text-emerald-600">
+                            <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                               Fuel: {driverReq.fuelLitres}L {driverReq.fuelType || ""} (₹{driverReq.fuelAmount || 0})
                             </p>
                           )}
                         </div>
-                        <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60">
                           Dispatched
                         </span>
                       </div>
@@ -1648,27 +1702,29 @@ export function InternalVehiclesClient({
 
                   if (driverReq.status === "PENDING") {
                     return (
-                      <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs space-y-2">
+                      <div className="mt-3 p-2.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-amber-800 flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 animate-pulse" /> Pending Request
+                          <span className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" /> Pending Request
                           </span>
-                          <span className="font-bold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-200">
+                          <span className="font-mono font-bold text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800/60">
                             {driverReq.totalRequested} cyl
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => handleAcceptDriverRequest(driverReq.id, v.assignedTo?.name)}
                             disabled={isPending}
-                            className="flex-1 btn text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white py-1 px-2 rounded-md flex items-center justify-center gap-1 shadow-xs transition disabled:opacity-50"
+                            className="flex-1 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white py-1 px-2 rounded-md flex items-center justify-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" /> Accept
                           </button>
                           <button
+                            type="button"
                             onClick={() => applyRequestToDepartureForm(driverReq)}
                             disabled={isPending}
-                            className="flex-1 btn text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white py-1 px-2 rounded-md flex items-center justify-center gap-1 shadow-xs transition disabled:opacity-50"
+                            className="flex-1 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white py-1 px-2 rounded-md flex items-center justify-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <Truck className="w-3 h-3" /> Load
                           </button>
@@ -1694,7 +1750,7 @@ export function InternalVehiclesClient({
         footer={
           <>
             <button type="button" onClick={() => setVehicleModal(false)} className="btn btn-secondary">Cancel</button>
-            <button form="vehicle-form" type="submit" disabled={isPending} className="btn btn-primary shadow-sm px-5">
+            <button form="vehicle-form" type="submit" disabled={isPending} className="btn btn-primary px-5">
               {isPending ? "Saving…" : editVehicle ? "Update Vehicle" : "Add Vehicle"}
             </button>
           </>
@@ -1702,35 +1758,35 @@ export function InternalVehiclesClient({
       >
         <form id="vehicle-form" onSubmit={handleVehicleSubmit} className="space-y-4">
           {error && (
-            <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
+            <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="font-medium">{error}</span>
             </div>
           )}
           
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">General Information</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">General Information</p>
             </div>
-            <div className="p-4 grid grid-cols-2 gap-3">
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Vehicle No. *</label>
-                <input value={vForm.vehicleNo} onChange={(e) => setVForm({ ...vForm, vehicleNo: e.target.value.toUpperCase() })} placeholder="MH12AB1234" className="input font-mono text-[13px] font-bold tracking-widest" style={{ textTransform: "uppercase" }} />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Vehicle No. *</label>
+                <input value={vForm.vehicleNo} onChange={(e) => setVForm({ ...vForm, vehicleNo: e.target.value.toUpperCase() })} placeholder="MH12AB1234" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono font-bold tracking-widest focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" style={{ textTransform: "uppercase" }} />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Vehicle Name *</label>
-                <input value={vForm.vehicleName} onChange={(e) => setVForm({ ...vForm, vehicleName: e.target.value })} placeholder="Activa, TVS, Tata Ace..." className="input text-[13px]" />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Vehicle Name *</label>
+                <input value={vForm.vehicleName} onChange={(e) => setVForm({ ...vForm, vehicleName: e.target.value })} placeholder="Activa, TVS, Tata Ace..." className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 overflow-visible">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assignment &amp; Status</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Assignment &amp; Status</p>
             </div>
-            <div className="p-4 grid grid-cols-2 gap-3">
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Vehicle Type</label>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Vehicle Type</label>
                 <CustomSelect
                   value={vForm.vehicleType}
                   onChange={(val) => setVForm({ ...vForm, vehicleType: val })}
@@ -1739,7 +1795,7 @@ export function InternalVehiclesClient({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Assign Delivery Boy</label>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Assign Delivery Boy</label>
                 <CustomSelect
                   value={vForm.assignedToId}
                   onChange={(val) => setVForm({ ...vForm, assignedToId: val })}
@@ -1754,9 +1810,9 @@ export function InternalVehiclesClient({
           </div>
 
           {editVehicle && (
-            <div className="rounded-xl border border-slate-200 overflow-visible">
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Operational Status</p>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+              <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Operational Status</p>
               </div>
               <div className="p-4">
                 <CustomSelect
@@ -1769,12 +1825,12 @@ export function InternalVehiclesClient({
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Remarks / Notes</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Remarks / Notes</p>
             </div>
             <div className="p-4">
-              <textarea value={vForm.notes} onChange={(e) => setVForm({ ...vForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="input text-[13px] resize-none" />
+              <textarea value={vForm.notes} onChange={(e) => setVForm({ ...vForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
           </div>
         </form>
@@ -1823,7 +1879,7 @@ export function InternalVehiclesClient({
                   form="trip-form"
                   type="submit"
                   disabled={isDepartureDisabled}
-                  className="btn btn-primary shadow-sm px-5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn btn-primary px-5 disabled:opacity-50 disabled:cursor-not-allowed"
                   title={departureHasStockError ? "Cannot assign: Stock is 0 or exceeds inventory" : undefined}
                 >
                   {isPending ? "Saving…" : (editTripLogId ? "Update Departure" : "Record Departure")}
@@ -1833,7 +1889,7 @@ export function InternalVehiclesClient({
           >
             <form id="trip-form" onSubmit={handleTripSubmit} className="space-y-4">
               {error && (
-                <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
+                <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span className="font-medium">{error}</span>
                 </div>
@@ -1841,10 +1897,10 @@ export function InternalVehiclesClient({
 
               {/* Quick-Pick Submitted Delivery Boy Loading Requests */}
               {!editTripLogId && activeUnfulfilledRequests.length > 0 && (
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2">
+                <div className="rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
-                      <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       Submitted Vehicle Loading Requests ({activeUnfulfilledRequests.length})
                     </span>
                     {linkedRequest && (
@@ -1853,7 +1909,7 @@ export function InternalVehiclesClient({
                         onClick={() => {
                           setTForm((prev) => ({ ...prev, deliveryRequestId: "" }));
                         }}
-                        className="text-[11px] font-semibold text-indigo-700 hover:underline"
+                        className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
                       >
                         Unlink Request
                       </button>
@@ -1867,20 +1923,20 @@ export function InternalVehiclesClient({
                           key={req.id}
                           type="button"
                           onClick={() => applyRequestToDepartureForm(req)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                             isActive
-                              ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                              : "bg-white text-zinc-700 border-indigo-200 hover:bg-indigo-100/60"
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100/60 dark:hover:bg-indigo-950/60"
                           }`}
                         >
                           <User className="w-3 h-3" />
                           <span>{req.deliveryBoy.name}</span>
-                          <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                          <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
                             isActive
                               ? "bg-white/20 text-white"
                               : req.status === "APPROVED"
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-amber-100 text-amber-700"
+                              ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                              : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
                           }`}>
                             {req.totalRequested} cyl · {req.status}
                           </span>
@@ -1889,7 +1945,7 @@ export function InternalVehiclesClient({
                     })}
                   </div>
                   {linkedRequest && (
-                    <p className="text-[11px] text-indigo-800">
+                    <p className="text-[11px] text-indigo-800 dark:text-indigo-300">
                       Auto-filled from <strong>{linkedRequest.deliveryBoy.name}</strong>&apos;s loading request. Saving will mark this request as <strong>FULFILLED</strong>.
                     </p>
                   )}
@@ -1897,11 +1953,11 @@ export function InternalVehiclesClient({
               )}
 
               {departureHasStockError && (
-                <div className="text-[13px] px-3.5 py-3 rounded-xl border flex items-start gap-2.5 bg-red-50 border-red-300 text-red-800 shadow-2xs">
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+                <div className="text-xs px-3.5 py-3 rounded-md border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
                   <div className="space-y-0.5">
-                    <p className="font-bold text-red-900">Cannot assign cylinders to delivery vehicle</p>
-                    <p className="text-[12px] text-red-700 leading-relaxed">
+                    <p className="font-bold text-rose-900 dark:text-rose-200">Cannot assign cylinders to delivery vehicle</p>
+                    <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
                       {departureHasZeroStockItem
                         ? "One or more selected cylinders have 0 available stock in inventory. You cannot assign cylinders when stock is zero."
                         : "Requested quantity exceeds available inventory stock. Please adjust quantities."}
@@ -1924,22 +1980,22 @@ export function InternalVehiclesClient({
                 label="Departure Location"
               />
               
-              <div className="rounded-xl border border-slate-200 overflow-visible">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Vehicle &amp; Delivery Boy</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Vehicle &amp; Delivery Boy</p>
                   {!editTripLogId && tForm.vehicleId && (
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-mono font-bold">
                       Trip #{nextTripNum}
                     </span>
                   )}
                 </div>
                 {openActiveTripOnVehicle && (
-                  <div className="mx-4 mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="text-amber-900">
+                  <div className="mx-4 mt-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div className="text-amber-900 dark:text-amber-200">
                       <p className="font-bold">
                         Trip #{openActiveTripOnVehicle.tripNumber || 1} ({openActiveTripOnVehicle.cylindersLoaded} cyl) is still active on this vehicle
                       </p>
-                      <p className="text-[11px] text-amber-800">
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
                         If the delivery boy returned to unload &amp; refill, submit Return Entry for Trip #{openActiveTripOnVehicle.tripNumber || 1} first so empty/unsold cylinders restore godown stock.
                       </p>
                     </div>
@@ -1949,15 +2005,15 @@ export function InternalVehiclesClient({
                         setTripModal(false);
                         openUpdateTrip(openActiveTripOnVehicle);
                       }}
-                      className="shrink-0 btn text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white py-1.5 px-3 rounded-lg whitespace-nowrap"
+                      className="shrink-0 text-[11px] font-semibold bg-amber-600 hover:bg-amber-700 text-white py-1.5 px-3 rounded-md whitespace-nowrap cursor-pointer"
                     >
                       Unload Trip #{openActiveTripOnVehicle.tripNumber || 1} First
                     </button>
                   </div>
                 )}
                 {!editTripLogId && !linkedRequest && tForm.deliveryBoyId && (
-                  <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-purple-50 border border-purple-200 text-[11px] text-purple-800 flex items-center gap-1.5">
-                    <ClipboardCheck className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                  <div className="mx-4 mt-3 px-3 py-2 rounded-md bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/60 text-[11px] text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
+                    <ClipboardCheck className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
                     <span>
                       Direct Vehicle Fill: Saving will automatically sync <strong>Trip #{nextTripNum}</strong> into <strong>Daily Count Requests &amp; Approvals</strong>.
                     </span>
@@ -1965,7 +2021,7 @@ export function InternalVehiclesClient({
                 )}
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Select Vehicle</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Select Vehicle</label>
                     <CustomSelect
                       value={tForm.vehicleId}
                       onChange={handleDepartureVehicleChange}
@@ -1977,7 +2033,7 @@ export function InternalVehiclesClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">
                       Delivery Boy
                     </label>
                     <CustomSelect
@@ -2001,7 +2057,7 @@ export function InternalVehiclesClient({
                       placeholder="Select delivery boy…"
                     />
                     {fleetWillChange && (
-                      <p className="text-[11px] text-blue-700 font-medium mt-1.5 flex items-center gap-1">
+                      <p className="text-[11px] text-blue-700 dark:text-blue-400 font-medium mt-1.5 flex items-center gap-1">
                         <Truck className="w-3 h-3 shrink-0" />
                         Vehicle Fleet assignment will update to this delivery boy on save.
                       </p>
@@ -2010,25 +2066,30 @@ export function InternalVehiclesClient({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Schedule</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Schedule</p>
                 </div>
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Date</label>
-                    <input type="date" value={tForm.date} onChange={(e) => setTForm({ ...tForm, date: e.target.value })} className="input text-[13px]" />
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Date</label>
+                    <CalendarPicker
+                      value={tForm.date}
+                      onChange={(d) => setTForm({ ...tForm, date: d })}
+                      clearable={false}
+                      className="w-full"
+                    />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Departure Time</label>
-                    <input type="datetime-local" value={tForm.departureTime} onChange={(e) => setTForm({ ...tForm, departureTime: e.target.value })} className="input text-[13px]" />
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Departure Time</label>
+                    <input type="datetime-local" value={tForm.departureTime} onChange={(e) => setTForm({ ...tForm, departureTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 overflow-visible">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl flex items-center justify-between">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cylinders Loaded</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg flex items-center justify-between flex-wrap gap-2">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cylinders Loaded</p>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -2038,7 +2099,7 @@ export function InternalVehiclesClient({
                           setDepartureItems((prev) => [...prev, newDepartureRow(productsState, prev)]);
                         }
                       }}
-                      className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-blue-50 text-blue-600 border-blue-200 shadow-sm hover:bg-blue-100 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md border bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title={departureItems.length >= productsState.length ? "All available cylinder types are already added" : undefined}
                     >
                       <Plus className="w-3 h-3" /> Add Cylinder Type
@@ -2046,7 +2107,7 @@ export function InternalVehiclesClient({
                     <button
                       type="button"
                       onClick={() => openAddType(() => {})}
-                      className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-emerald-50 text-emerald-600 border-emerald-200 shadow-sm hover:bg-emerald-100 transition-all cursor-pointer"
+                      className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3 h-3" /> Add New Type
                     </button>
@@ -2055,24 +2116,24 @@ export function InternalVehiclesClient({
 
                 {/* Godown Stock Summary Banner */}
                 {productsState.length > 0 && (
-                  <div className="px-4 py-2.5 border-b border-slate-100 bg-blue-50/40">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Current Godown Inventory Stock</p>
+                  <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/20">
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Current Godown Inventory Stock</p>
                     <div className="flex flex-wrap gap-2">
                       {productsState.map((p) => {
                         const avail = stockMap[p.id]?.godownStock ?? 0;
                         return (
                           <span
                             key={p.id}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-semibold border ${
                               avail === 0
-                                ? "bg-red-50 text-red-700 border-red-200"
+                                ? "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
                                 : avail <= 5
-                                ? "bg-orange-50 text-orange-700 border-orange-200"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
+                                : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
                             }`}
                           >
-                            {p.name}: <strong>{avail} {avail === 0 ? "(Zero Stock)" : "units"}</strong>
-                            {avail === 0 && <AlertCircle className="w-3 h-3 ml-0.5 text-red-600" />}
+                            <span className="font-sans">{p.name}:</span> <strong>{avail} {avail === 0 ? "(Zero Stock)" : "units"}</strong>
+                            {avail === 0 && <AlertCircle className="w-3 h-3 ml-0.5 text-rose-600 dark:text-rose-400" />}
                           </span>
                         );
                       })}
@@ -2082,30 +2143,29 @@ export function InternalVehiclesClient({
                 
                 <div className="p-4 space-y-3">
                   {departureItems.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center p-6 border border-dashed rounded-xl text-center bg-slate-50/50" style={{ borderColor: "#E2E8F0" }}>
-                      <AlertCircle className="w-5 h-5 mb-1.5 text-slate-400" />
-                      <p className="text-[12px] font-medium text-slate-500">No cylinder types loaded</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Click "Add Cylinder Type" to add cylinders to this trip.</p>
+                    <div className="flex flex-col items-center justify-center p-6 border border-dashed border-slate-300 dark:border-slate-700 rounded-lg text-center bg-slate-50/60 dark:bg-slate-900/50">
+                      <AlertCircle className="w-5 h-5 mb-1.5 text-slate-400 dark:text-slate-500" />
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No cylinder types loaded</p>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Click &quot;Add Cylinder Type&quot; to add cylinders to this trip.</p>
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded-xl overflow-visible bg-white shadow-xs">
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-visible bg-white dark:bg-[#0F172A]">
                       <div className="overflow-visible">
                         <table className="w-full text-left border-collapse">
                           <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200">
-                              <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Type</th>
-                              <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center w-36">Quantity</th>
-                              <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">In Inventory</th>
-                              <th className="py-2.5 px-3 w-10 text-center"></th>
+                            <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                              <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Type</th>
+                              <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-36">Quantity</th>
+                              <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">In Inventory</th>
+                              <th className="py-2 px-3 w-10 text-center"></th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                             {departureItems.map((row) => {
                               const godownAvailable = stockMap[row.productId]?.godownStock ?? 0;
                               const isOverStock = row.productId && row.loaded > godownAvailable;
                               const isZeroStock = row.productId && godownAvailable === 0;
 
-                              // Filter out products already selected in other rows
                               const otherSelectedIds = new Set(
                                 departureItems
                                   .filter((r) => r.id !== row.id && r.productId)
@@ -2116,7 +2176,7 @@ export function InternalVehiclesClient({
                               );
 
                               return (
-                              <tr key={row.id} className={`hover:bg-slate-50/30 transition-colors ${isZeroStock && row.loaded > 0 ? "bg-red-50/60" : isOverStock ? "bg-red-50/40" : ""}`}>
+                              <tr key={row.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${isZeroStock && row.loaded > 0 ? "bg-rose-50/60 dark:bg-rose-950/20" : isOverStock ? "bg-rose-50/40 dark:bg-rose-950/15" : ""}`}>
                                 <td className="p-2">
                                   <CustomSelect
                                     value={row.productId}
@@ -2154,7 +2214,7 @@ export function InternalVehiclesClient({
                                 <td className="p-2">
                                   <div className="flex flex-col items-center gap-1">
                                     <div className="flex items-center justify-center">
-                                      <div className={`flex items-center border rounded-lg overflow-hidden h-7 bg-white ${isOverStock || (isZeroStock && row.loaded > 0) ? "border-red-400" : "border-slate-200"}`}>
+                                      <div className={`flex items-center border rounded-md overflow-hidden h-7 bg-white dark:bg-slate-900 ${isOverStock || (isZeroStock && row.loaded > 0) ? "border-rose-400 dark:border-rose-600" : "border-slate-200 dark:border-slate-700"}`}>
                                         <button
                                           type="button"
                                           disabled={row.loaded <= 0}
@@ -2163,9 +2223,9 @@ export function InternalVehiclesClient({
                                               prev.map(r => r.id === row.id ? { ...r, loaded: Math.max(0, r.loaded - 1) } : r)
                                             );
                                           }}
-                                          className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                          className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                         >
-                                          <Minus className="w-3 h-3 text-slate-500" />
+                                          <Minus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                         </button>
                                         <input
                                           type="number"
@@ -2178,7 +2238,7 @@ export function InternalVehiclesClient({
                                               prev.map(r => r.id === row.id ? { ...r, loaded: val } : r)
                                             );
                                           }}
-                                          className={`w-10 h-7 text-center font-semibold text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200 ${isOverStock || (isZeroStock && row.loaded > 0) ? "text-red-700 bg-red-50/50" : "text-slate-800"}`}
+                                          className={`w-12 h-7 text-center font-mono tabular-nums font-semibold text-xs focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200 dark:border-slate-700 bg-transparent ${isOverStock || (isZeroStock && row.loaded > 0) ? "text-rose-700 dark:text-rose-300 bg-rose-50/50 dark:bg-rose-950/30" : "text-slate-900 dark:text-slate-100"}`}
                                         />
                                         <button
                                           type="button"
@@ -2189,32 +2249,32 @@ export function InternalVehiclesClient({
                                               prev.map(r => r.id === row.id ? { ...r, loaded: r.loaded + 1 } : r)
                                             );
                                           }}
-                                          className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                          className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                         >
-                                          <Plus className="w-3 h-3 text-slate-500" />
+                                          <Plus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                         </button>
                                       </div>
                                     </div>
                                     {isZeroStock && row.loaded > 0 && (
-                                      <span className="text-[9px] font-bold text-red-600 leading-none">0 in inventory!</span>
+                                      <span className="text-[9px] font-bold text-rose-600 dark:text-rose-400 leading-none">0 in inventory!</span>
                                     )}
                                     {isOverStock && !isZeroStock && (
-                                      <span className="text-[9px] font-bold text-red-600 leading-none">Max: {godownAvailable}</span>
+                                      <span className="text-[9px] font-mono font-bold text-rose-600 dark:text-rose-400 leading-none">Max: {godownAvailable}</span>
                                     )}
                                   </div>
                                 </td>
                                 <td className="p-2 text-center">
                                   {row.productId ? (
                                     <div className="flex flex-col items-center gap-0.5">
-                                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${isZeroStock ? "bg-red-100 text-red-700 border border-red-200" : isOverStock ? "bg-orange-100 text-orange-700 border border-orange-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>
+                                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-semibold ${isZeroStock ? "bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60" : isOverStock ? "bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60" : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60"}`}>
                                         {godownAvailable} avail
                                       </span>
                                       {isZeroStock && (
-                                        <span className="text-[9px] font-semibold text-red-600">Zero Stock</span>
+                                        <span className="text-[9px] font-semibold text-rose-600 dark:text-rose-400">Zero Stock</span>
                                       )}
                                     </div>
                                   ) : (
-                                    <span className="text-[11px] text-slate-400">—</span>
+                                    <span className="text-[11px] text-slate-400 dark:text-slate-500">—</span>
                                   )}
                                 </td>
                                 <td className="p-2 text-center">
@@ -2223,7 +2283,7 @@ export function InternalVehiclesClient({
                                     onClick={() => {
                                       setDepartureItems(prev => prev.filter(r => r.id !== row.id));
                                     }}
-                                    className="text-rose-500 hover:text-rose-700 p-1 hover:bg-rose-50 rounded"
+                                    className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md cursor-pointer"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
@@ -2235,10 +2295,10 @@ export function InternalVehiclesClient({
                         </table>
                       </div>
                       {departureItems.length > 0 && (
-                        <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-t border-slate-200">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase">Total Loaded</span>
-                          <span className="text-[13px] font-extrabold text-slate-800">
-                            {departureItems.reduce((sum, r) => sum + r.loaded, 0)} <span className="text-[10px] font-normal text-slate-500">pcs</span>
+                        <div className="flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800">
+                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Total Loaded</span>
+                          <span className="text-xs font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                            {departureItems.reduce((sum, r) => sum + r.loaded, 0)} <span className="text-[10px] font-sans font-normal text-slate-500 dark:text-slate-400">pcs</span>
                           </span>
                         </div>
                       )}
@@ -2248,18 +2308,18 @@ export function InternalVehiclesClient({
               </div>
 
               {!editTripLogId && (
-                <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-                    <Fuel className="w-3.5 h-3.5 text-slate-500" />
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Fuel Filling (Optional)</p>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+                    <Fuel className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Fuel Filling (Optional)</p>
                   </div>
                   <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Fuel Type</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Fuel Type</label>
                       <select
                         value={tForm.fuelType}
                         onChange={(e) => setTForm({ ...tForm, fuelType: e.target.value })}
-                        className="input text-[13px]"
+                        className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                       >
                         <option value="Petrol">Petrol</option>
                         <option value="Diesel">Diesel</option>
@@ -2267,7 +2327,7 @@ export function InternalVehiclesClient({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Litres</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Litres</label>
                       <input
                         type="number"
                         step="0.1"
@@ -2275,30 +2335,30 @@ export function InternalVehiclesClient({
                         placeholder="e.g. 5"
                         value={tForm.fuelLitres}
                         onChange={(e) => setTForm({ ...tForm, fuelLitres: e.target.value })}
-                        className="input text-[13px]"
+                        className="w-full px-3 py-2 text-xs font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Amount (₹)</label>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Amount (₹)</label>
                       <input
                         type="number"
                         min="0"
                         placeholder="e.g. 500"
                         value={tForm.fuelAmount}
                         onChange={(e) => setTForm({ ...tForm, fuelAmount: e.target.value })}
-                        className="input text-[13px]"
+                        className="w-full px-3 py-2 text-xs font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                       />
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Notes (Optional)</p>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Notes (Optional)</p>
                 </div>
                 <div className="p-4">
-                  <textarea value={tForm.notes} onChange={(e) => setTForm({ ...tForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="input text-[13px] resize-none" />
+                  <textarea value={tForm.notes} onChange={(e) => setTForm({ ...tForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
                 </div>
               </div>
             </form>
@@ -2334,7 +2394,7 @@ export function InternalVehiclesClient({
             >
               Cancel
             </button>
-            <button form="update-trip-form" type="submit" disabled={isPending} className="btn btn-primary shadow-sm px-5">
+            <button form="update-trip-form" type="submit" disabled={isPending} className="btn btn-primary px-5">
               {isPending ? "Saving & Syncing…" : (updateModal?.tripStatus === "RETURNED" || updateModal?.tripStatus === "PARTIAL_RETURN" ? "Update Return & Sync Closing" : "Save Return & Sync Closing")}
             </button>
           </>
@@ -2342,44 +2402,44 @@ export function InternalVehiclesClient({
       >
         <form id="update-trip-form" onSubmit={handleUpdateTrip} className="space-y-4">
           {error && (
-            <div className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2" style={{ background: "#FEF2F2", borderColor: "#FCA5A5", color: "#B91C1C" }}>
+            <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="font-medium">{error}</span>
             </div>
           )}
 
           {returnClosingContext && (
-            <div className="p-3.5 rounded-xl border bg-purple-50/70 border-purple-200 space-y-1.5">
+            <div className="p-3.5 rounded-lg border bg-violet-50/70 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800/60 space-y-1.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-bold uppercase text-purple-800 flex items-center gap-1.5">
-                  <ClipboardCheck className="w-3.5 h-3.5 text-purple-600" />
+                <span className="text-[11px] font-semibold uppercase text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
+                  <ClipboardCheck className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                   Synced from Godown Cylinder Closing — {returnClosingContext.deliveryBoyName}
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">
                   {returnClosingContext.dateKey}
                 </span>
               </div>
-              <p className="text-[11px] text-purple-900">
+              <p className="text-[11px] font-mono tabular-nums text-violet-900 dark:text-violet-200">
                 Loaded: <b>{returnClosingContext.items.reduce((s, i) => s + i.loadedQty, 0)}</b> · Delivered:{" "}
                 <b>{returnClosingContext.items.reduce((s, i) => s + i.deliveredQty, 0)}</b> · Pending:{" "}
                 <b>{returnClosingContext.items.reduce((s, i) => s + i.pendingQty, 0)}</b> · Damaged:{" "}
                 <b>{returnClosingContext.items.reduce((s, i) => s + i.verifiedDamagedQty, 0)}</b>
               </p>
-              <p className="text-[10px] text-purple-700">
+              <p className="text-[10px] text-violet-700 dark:text-violet-400">
                 Submitting this form updates the Vehicle Trip Log and syncs the Cylinder Closing with the database in a single step (zero double records).
               </p>
             </div>
           )}
 
           {updateModal?.id === "__NEW_FROM_CLOSING__" && (
-            <div className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/60">
-              <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1.5">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 bg-slate-50/60 dark:bg-slate-900/60">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
                 Select Vehicle for Return Entry *
               </label>
               <select
                 value={selectedReturnVehicleId}
                 onChange={(e) => setSelectedReturnVehicleId(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md font-semibold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                 required
               >
                 <option value="">Choose vehicle...</option>
@@ -2407,26 +2467,26 @@ export function InternalVehiclesClient({
           />
           
           {updateModal && (
-            <div className="px-4 py-3 rounded-xl border flex items-center justify-between" style={{ background: "#EFF6FF", borderColor: "#BFDBFE" }}>
+            <div className="px-4 py-3 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/30 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
-                  <Truck className="w-4 h-4 text-blue-600" />
+                <div className="w-8 h-8 rounded-md bg-blue-100 dark:bg-blue-950/60 flex items-center justify-center">
+                  <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <p className="text-[13px] font-bold font-mono text-blue-800">{updateModal.vehicle.vehicleNo}</p>
-                  <p className="text-[11px] text-blue-600">{updateModal.vehicle.vehicleName}</p>
+                  <p className="text-xs font-bold font-mono text-blue-800 dark:text-blue-300">{updateModal.vehicle.vehicleNo}</p>
+                  <p className="text-[11px] text-blue-600 dark:text-blue-400">{updateModal.vehicle.vehicleName}</p>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Loaded Cylinders</p>
-                <p className="text-[16px] font-extrabold text-blue-800">{updateModal.cylindersLoaded} <span className="text-[11px] font-normal">pcs</span></p>
+                <p className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Loaded Cylinders</p>
+                <p className="text-base font-bold font-mono tabular-nums text-blue-900 dark:text-blue-200">{updateModal.cylindersLoaded} <span className="text-[11px] font-sans font-normal">pcs</span></p>
               </div>
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 overflow-visible">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl flex items-center justify-between">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Reconciliation</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg flex items-center justify-between flex-wrap gap-2">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Reconciliation</p>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -2436,7 +2496,7 @@ export function InternalVehiclesClient({
                       setReturnItems((prev) => [...prev, newReturnRow(productsState, prev)]);
                     }
                   }}
-                  className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-blue-50 text-blue-600 border-blue-200 shadow-sm hover:bg-blue-100 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md border bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   title={returnItems.length >= productsState.length ? "All available cylinder types are already added" : undefined}
                 >
                   <Plus className="w-3 h-3" /> Add Cylinder Type
@@ -2444,7 +2504,7 @@ export function InternalVehiclesClient({
                 <button
                   type="button"
                   onClick={() => openAddType(() => {})}
-                  className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-emerald-50 text-emerald-600 border-emerald-200 shadow-sm hover:bg-emerald-100 transition-all cursor-pointer"
+                  className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3 h-3" /> Add New Type
                 </button>
@@ -2453,25 +2513,25 @@ export function InternalVehiclesClient({
             
             <div className="p-4 space-y-3">
               {returnItems.length === 0 ? (
-                <div className="flex flex-col items-center justify-center p-6 border border-dashed rounded-xl text-center bg-slate-50/50" style={{ borderColor: "#E2E8F0" }}>
-                  <AlertCircle className="w-5 h-5 mb-1.5 text-slate-400" />
-                  <p className="text-[12px] font-medium text-slate-500">No cylinder types to reconcile</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Click "Add Cylinder Type" to start reconciliation.</p>
+                <div className="flex flex-col items-center justify-center p-6 border border-dashed border-slate-300 dark:border-slate-700 rounded-lg text-center bg-slate-50/50 dark:bg-slate-900/50">
+                  <AlertCircle className="w-5 h-5 mb-1.5 text-slate-400 dark:text-slate-500" />
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No cylinder types to reconcile</p>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Click &quot;Add Cylinder Type&quot; to start reconciliation.</p>
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-xl overflow-visible bg-white shadow-xs">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-visible bg-white dark:bg-[#0F172A]">
                   <div className="overflow-visible">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200">
-                          <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">Type</th>
-                          <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center w-16">Loaded</th>
-                          <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center w-36">Empty Ret.</th>
-                          <th className="py-2.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center w-36">Filled Ret.</th>
-                          <th className="py-2.5 px-3 w-10 text-center"></th>
+                        <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                          <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Type</th>
+                          <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-16">Loaded</th>
+                          <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-36">Empty Ret.</th>
+                          <th className="py-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-36">Filled Ret.</th>
+                          <th className="py-2 px-3 w-10 text-center"></th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {returnItems.map((row) => {
                           const otherSelectedIds = new Set(
                             returnItems
@@ -2483,7 +2543,7 @@ export function InternalVehiclesClient({
                           );
 
                           return (
-                          <tr key={row.id} className="hover:bg-slate-50/30 transition-colors">
+                          <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="p-2">
                               <CustomSelect
                                 value={row.productId}
@@ -2506,10 +2566,10 @@ export function InternalVehiclesClient({
                                 size="sm"
                               />
                             </td>
-                            <td className="p-2 text-center text-[12px] font-semibold text-slate-600">
+                            <td className="p-2 text-center text-xs font-mono tabular-nums font-semibold text-slate-600 dark:text-slate-300">
                               {row.isNewReturnItem ? (
                                 <div className="flex items-center justify-center">
-                                  <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden h-7 bg-white w-14">
+                                  <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden h-7 bg-white dark:bg-slate-900 w-14">
                                     <input
                                       type="number"
                                       min="0"
@@ -2529,7 +2589,7 @@ export function InternalVehiclesClient({
                                           })
                                         );
                                       }}
-                                      className="w-full h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-none"
+                                      className="w-full h-7 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-transparent text-xs focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-none"
                                     />
                                   </div>
                                 </div>
@@ -2539,7 +2599,7 @@ export function InternalVehiclesClient({
                             </td>
                             <td className="p-2">
                               <div className="flex items-center justify-center">
-                                <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden h-7 bg-white">
+                                <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden h-7 bg-white dark:bg-slate-900">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2551,9 +2611,9 @@ export function InternalVehiclesClient({
                                         })
                                       );
                                     }}
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                   >
-                                    <Minus className="w-3 h-3 text-slate-500" />
+                                    <Minus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                   </button>
                                   <input
                                     type="number"
@@ -2565,7 +2625,7 @@ export function InternalVehiclesClient({
                                         prev.map(r => (r.id === row.id ? { ...r, emptyReturned: val } : r))
                                       );
                                     }}
-                                    className="w-10 h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200"
+                                    className="w-12 h-7 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-transparent text-xs focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200 dark:border-slate-700"
                                   />
                                   <button
                                     type="button"
@@ -2577,16 +2637,16 @@ export function InternalVehiclesClient({
                                         })
                                       );
                                     }}
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                   >
-                                    <Plus className="w-3 h-3 text-slate-500" />
+                                    <Plus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                   </button>
                                 </div>
                               </div>
                             </td>
                             <td className="p-2">
                               <div className="flex items-center justify-center">
-                                <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden h-7 bg-white">
+                                <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden h-7 bg-white dark:bg-slate-900">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2598,9 +2658,9 @@ export function InternalVehiclesClient({
                                         })
                                       );
                                     }}
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                   >
-                                    <Minus className="w-3 h-3 text-slate-500" />
+                                    <Minus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                   </button>
                                   <input
                                     type="number"
@@ -2612,7 +2672,7 @@ export function InternalVehiclesClient({
                                         prev.map(r => (r.id === row.id ? { ...r, unsoldReturned: val } : r))
                                       );
                                     }}
-                                    className="w-10 h-7 text-center font-semibold text-slate-800 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200"
+                                    className="w-12 h-7 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-transparent text-xs focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-x border-slate-200 dark:border-slate-700"
                                   />
                                   <button
                                     type="button"
@@ -2624,9 +2684,9 @@ export function InternalVehiclesClient({
                                         })
                                       );
                                     }}
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                                    className="w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                   >
-                                    <Plus className="w-3 h-3 text-slate-500" />
+                                    <Plus className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                                   </button>
                                 </div>
                               </div>
@@ -2637,7 +2697,7 @@ export function InternalVehiclesClient({
                                 onClick={() => {
                                   setReturnItems(prev => prev.filter(r => r.id !== row.id));
                                 }}
-                                className="text-rose-500 hover:text-rose-700 p-1 hover:bg-rose-50 rounded"
+                                className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md cursor-pointer"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -2649,12 +2709,12 @@ export function InternalVehiclesClient({
                     </table>
                   </div>
                   {returnItems.length > 0 && (
-                    <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                    <div className="flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
                       <div>
-                        Delivered (Empty Ret): <span className="text-slate-800 text-[12px] font-extrabold">{returnItems.reduce((sum, r) => sum + r.emptyReturned, 0)} pcs</span>
+                        Delivered (Empty Ret): <span className="text-slate-900 dark:text-white text-xs font-mono tabular-nums font-bold">{returnItems.reduce((sum, r) => sum + r.emptyReturned, 0)} pcs</span>
                       </div>
                       <div>
-                        Returned (Filled Ret): <span className="text-slate-800 text-[12px] font-extrabold">{returnItems.reduce((sum, r) => sum + r.unsoldReturned, 0)} pcs</span>
+                        Returned (Filled Ret): <span className="text-slate-900 dark:text-white text-xs font-mono tabular-nums font-bold">{returnItems.reduce((sum, r) => sum + r.unsoldReturned, 0)} pcs</span>
                       </div>
                     </div>
                   )}
@@ -2663,17 +2723,17 @@ export function InternalVehiclesClient({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 overflow-visible">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 rounded-t-xl">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Return Details</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-visible bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Return Details</p>
             </div>
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Return Date &amp; Time</label>
-                <input type="datetime-local" value={uForm.returnTime} onChange={(e) => setUForm({ ...uForm, returnTime: e.target.value })} className="input text-[13px]" />
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Return Date &amp; Time</label>
+                <input type="datetime-local" value={uForm.returnTime} onChange={(e) => setUForm({ ...uForm, returnTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Trip Status</label>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Trip Status</label>
                 <CustomSelect
                   value={uForm.tripStatus}
                   onChange={(val) => setUForm({ ...uForm, tripStatus: val })}
@@ -2688,12 +2748,12 @@ export function InternalVehiclesClient({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Notes (Optional)</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Notes (Optional)</p>
             </div>
             <div className="p-4">
-              <textarea value={uForm.notes} onChange={(e) => setUForm({ ...uForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="input text-[13px] resize-none" />
+              <textarea value={uForm.notes} onChange={(e) => setUForm({ ...uForm, notes: e.target.value })} rows={2} placeholder="Any remarks…" className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 resize-none focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
           </div>
         </form>
@@ -2707,19 +2767,19 @@ export function InternalVehiclesClient({
           title="Vehicle Loading & Fueling Dispatch"
         >
           <form onSubmit={handleFulfillSubmit} className="space-y-4 text-sm">
-            <div className="bg-blue-50 p-3 rounded-xl border border-blue-200 flex items-center justify-between">
+            <div className="bg-blue-50 dark:bg-blue-950/30 p-3 rounded-lg border border-blue-200 dark:border-blue-800/60 flex items-center justify-between">
               <div>
-                <span className="text-[11px] uppercase font-semibold text-blue-700">Delivery Boy</span>
-                <p className="font-bold text-zinc-900">{loadingModalRequest.deliveryBoy.name}</p>
-                <p className="text-xs text-zinc-600 font-mono mt-0.5">
+                <span className="text-[11px] uppercase font-semibold text-blue-700 dark:text-blue-400">Delivery Boy</span>
+                <p className="font-bold text-slate-900 dark:text-white">{loadingModalRequest.deliveryBoy.name}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400 font-mono mt-0.5">
                   {loadingModalRequest.deliveryBoy.vehicle
                     ? `${loadingModalRequest.deliveryBoy.vehicle.vehicleNo} · ${loadingModalRequest.deliveryBoy.vehicle.vehicleName}`
                     : "No vehicle assigned"}
                 </p>
               </div>
               <div className="text-right">
-                <span className="text-[11px] uppercase font-semibold text-blue-700">Date</span>
-                <p className="font-bold text-zinc-900">
+                <span className="text-[11px] uppercase font-semibold text-blue-700 dark:text-blue-400">Date</span>
+                <p className="font-bold font-mono text-slate-900 dark:text-white">
                   {format(parseISO(loadingModalRequest.date), "dd MMM yyyy")}
                 </p>
               </div>
@@ -2727,13 +2787,13 @@ export function InternalVehiclesClient({
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-zinc-800 uppercase tracking-wide">
+                <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
                   Cylinders Loaded onto Vehicle <span className="text-rose-500">*</span>
                 </label>
                 <button
                   type="button"
                   onClick={handleAddExtraProduct}
-                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold"
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Product
                 </button>
@@ -2755,7 +2815,7 @@ export function InternalVehiclesClient({
                         };
                         setLoadItems(updated);
                       }}
-                      className="flex-1 text-xs px-3 py-2 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      className="flex-1 text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                     >
                       {(products.length > 0 ? products : productsState).map((p) => (
                         <option key={p.id} value={p.id}>
@@ -2771,17 +2831,17 @@ export function InternalVehiclesClient({
                         placeholder="Loaded"
                         value={item.loadedQty}
                         onChange={(e) => handleLoadedQtyChange(idx, Number(e.target.value))}
-                        className="w-full text-xs px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-right pr-6 font-bold text-zinc-900"
+                        className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-right pr-7 font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100"
                         required
                       />
-                      <span className="absolute right-2 top-2 text-xs text-zinc-400">cyl</span>
+                      <span className="absolute right-2 top-2 text-xs text-slate-400 dark:text-slate-500">cyl</span>
                     </div>
 
                     {loadItems.length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveLoadItem(idx)}
-                        className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg transition"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-md transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2790,27 +2850,27 @@ export function InternalVehiclesClient({
                 ))}
               </div>
 
-              <div className="mt-2 text-right text-xs font-semibold text-zinc-600">
+              <div className="mt-2 text-right text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Total Loaded:{" "}
-                <span className="text-emerald-700 text-sm font-bold">
+                <span className="text-emerald-600 dark:text-emerald-400 text-sm font-mono tabular-nums font-bold">
                   {loadItems.reduce((sum, it) => sum + (Number(it.loadedQty) || 0), 0)} cylinders
                 </span>
               </div>
             </div>
 
-            <div className="border border-purple-200 bg-purple-50/50 p-3 rounded-xl space-y-2.5">
-              <div className="flex items-center gap-1.5 text-purple-900 font-bold text-xs">
-                <Fuel className="w-4 h-4 text-purple-600" />
+            <div className="border border-violet-200 dark:border-violet-800/60 bg-violet-50/50 dark:bg-violet-950/30 p-3 rounded-lg space-y-2.5">
+              <div className="flex items-center gap-1.5 text-violet-900 dark:text-violet-300 font-semibold text-xs">
+                <Fuel className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>Vehicle Fuel Filling (Optional)</span>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Fuel Type</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Fuel Type</label>
                   <select
                     value={fuelType}
                     onChange={(e) => setFuelType(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 border border-zinc-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                   >
                     <option value="Petrol">Petrol</option>
                     <option value="Diesel">Diesel</option>
@@ -2819,7 +2879,7 @@ export function InternalVehiclesClient({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Litres</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Litres</label>
                   <input
                     type="number"
                     step="0.01"
@@ -2827,12 +2887,12 @@ export function InternalVehiclesClient({
                     placeholder="e.g. 5"
                     value={fuelLitres}
                     onChange={(e) => setFuelLitres(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    className="w-full text-xs font-mono px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Amount (₹)</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Amount (₹)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -2840,14 +2900,14 @@ export function InternalVehiclesClient({
                     placeholder="e.g. 500"
                     value={fuelAmount}
                     onChange={(e) => setFuelAmount(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    className="w-full text-xs font-mono px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Godown Loading Remarks (Optional)
               </label>
               <textarea
@@ -2855,32 +2915,32 @@ export function InternalVehiclesClient({
                 value={godownNotes}
                 onChange={(e) => setGodownNotes(e.target.value)}
                 placeholder="e.g. Vehicle inspected, full load loaded..."
-                className="w-full text-xs px-3 py-2 border border-zinc-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full text-xs px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
               />
             </div>
 
             {loadModalError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-1.5 font-medium">
+              <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-1.5 font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 {loadModalError}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 disabled={isPending}
                 onClick={() => setLoadingModalRequest(null)}
-                className="px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 rounded-lg transition"
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
-                <Truck className="w-3.5 h-3.5" /> Confirm Vehicle Loaded & Dispatched
+                <Truck className="w-3.5 h-3.5" /> Confirm Vehicle Loaded &amp; Dispatched
               </button>
             </div>
           </form>
@@ -2892,7 +2952,7 @@ export function InternalVehiclesClient({
         onClose={() => setAddTypeOpen(false)}
         onAdded={handleTypeAdded}
       />
-    </>
+    </div>
   );
 }
 
@@ -2942,7 +3002,7 @@ function AddTypeModal({
           <button type="button" onClick={onClose} className="btn btn-secondary">
             Cancel
           </button>
-          <button form="add-type-form" type="submit" disabled={pending} className="btn btn-primary shadow-sm px-5">
+          <button form="add-type-form" type="submit" disabled={pending} className="btn btn-primary px-5">
             {pending ? "Saving..." : "Add Cylinder"}
           </button>
         </>
@@ -2950,26 +3010,23 @@ function AddTypeModal({
     >
       <form id="add-type-form" onSubmit={handleSubmit} className="space-y-4">
         {err && (
-          <div
-            className="text-[13px] px-3.5 py-2.5 rounded-xl border flex items-center gap-2"
-            style={{ background: "#FEF2F2", color: "#B91C1C", borderColor: "#FCA5A5" }}
-          >
+          <div className="text-xs px-3.5 py-2.5 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span className="font-medium">{err}</span>
           </div>
         )}
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cylinder Product Details</p>
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#0F172A]">
+          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Cylinder Product Details</p>
           </div>
           <div className="p-4">
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">Type Name *</label>
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Type Name *</label>
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. 19kg Commercial, 14.2kg Domestic"
-              className="input text-[13px] focus:ring-2 focus:ring-blue-100"
+              className="w-full px-3 py-2 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
         </div>

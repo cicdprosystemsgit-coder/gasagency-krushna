@@ -184,20 +184,26 @@ export function GpsStatusBox({
   titleText = "Acquiring coordinates...",
   optional = false,
 }: GpsStatusBoxProps) {
+  const toneCls = gps.loading
+    ? "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300"
+    : gps.lat
+    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200"
+    : optional
+    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200"
+    : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200";
+  const btnCls = gps.lat
+    ? "border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+    : optional
+    ? "border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300"
+    : "border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300";
+
   return (
-    <div
-      className="mb-4 rounded-xl p-3 border text-xs"
-      style={{
-        background: gps.loading ? "#F8F8F8" : gps.lat ? "#ECFDF5" : optional ? "#FEF9EC" : "#FEF2F2",
-        borderColor: gps.loading ? "#E4E4E7" : gps.lat ? "#A7F3D0" : optional ? "#FDE68A" : "#FCA5A5",
-        color: gps.loading ? "#52525B" : gps.lat ? "#065F46" : optional ? "#92400E" : "#991B1B",
-      }}
-    >
+    <div className={`mb-4 rounded-lg p-3 border text-xs ${toneCls}`}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           {gps.loading ? (
             <>
-              <div className="w-3.5 h-3.5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-3.5 h-3.5 border-2 border-slate-500 border-t-transparent rounded-full animate-spin" />
               <span className="font-semibold">{titleText}</span>
             </>
           ) : gps.lat ? (
@@ -205,7 +211,7 @@ export function GpsStatusBox({
               <span className="text-[14px]">📍</span>
               <div>
                 <span className="font-bold">GPS Location Captured</span>
-                <span className="block text-[10px] opacity-75 font-mono">
+                <span className="block text-[10px] opacity-80 font-mono tabular-nums">
                   Lat: {gps.lat.toFixed(5)}, Lng: {gps.lng!.toFixed(5)} (±{gps.accuracy?.toFixed(0)}m)
                 </span>
               </div>
@@ -219,8 +225,8 @@ export function GpsStatusBox({
                 </span>
                 <span>{gps.error || "Please allow location access to record this action."}</span>
                 {optional && (
-                  <span className="block text-[10px] opacity-70 mt-0.5">
-                    💡 This is optional — you can still submit without location.
+                  <span className="block text-[10px] opacity-75 mt-0.5">
+                    This is optional — you can still submit without location.
                   </span>
                 )}
               </div>
@@ -231,11 +237,7 @@ export function GpsStatusBox({
           <button
             type="button"
             onClick={onRetry}
-            className="px-2 py-1 rounded bg-white border font-bold text-[10px] uppercase shadow-sm transition hover:bg-zinc-50"
-            style={{
-              borderColor: gps.lat ? "#D1FAE5" : optional ? "#FDE68A" : "#FCA5A5",
-              color: gps.lat ? "#047857" : optional ? "#92400E" : "#DC2626",
-            }}
+            className={`px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border font-bold text-[10px] uppercase transition hover:bg-slate-50 dark:hover:bg-slate-800 ${btnCls}`}
           >
             {gps.lat ? "Recapture" : "Retry GPS"}
           </button>

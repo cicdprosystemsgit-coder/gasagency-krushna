@@ -1,32 +1,35 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, cn } from "@/lib/utils";
 import {
-  Download,
   Pencil,
   Trash2,
   Search,
   Filter,
   ArrowUpRight,
   ArrowDownLeft,
-  Calendar,
-  CreditCard,
-  CheckCircle,
-  AlertCircle,
   Printer,
+  Landmark,
+  AlertCircle,
+  CheckCircle2,
+  Wallet,
 } from "lucide-react";
 import { editTransaction, deleteTransaction } from "@/app/actions/personal-transactions";
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
-import { cn } from "@/lib/utils";
 import { generateVoucherPDF } from "@/lib/voucher-pdf";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
+import {
+  ErpMiniStatTile,
+  ErpStatusChip,
+} from "@/components/dashboard/DashboardErpPrimitives";
 
 interface Transaction {
   id: string;
@@ -68,25 +71,31 @@ interface AccountStatementClientProps {
   initialTransactions: Transaction[];
 }
 
-export function AccountStatementClient({ account, initialTransactions }: AccountStatementClientProps) {
+const INPUT_CLASS =
+  "w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition";
+
+const LABEL_CLASS =
+  "block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5";
+
+export function AccountStatementClient({
+  account,
+  initialTransactions,
+}: AccountStatementClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const confirm = useConfirm();
 
-  // Filters State
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | "CREDIT" | "DEBIT">("ALL");
   const [modeFilter, setModeFilter] = useState("ALL");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  // Modals state
   const [editTxnModal, setEditTxnModal] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
 
-  // Edit Form State
   const [editForm, setEditForm] = useState({
     date: "",
     amount: "",
@@ -99,23 +108,36 @@ export function AccountStatementClient({ account, initialTransactions }: Account
     notes: "",
   });
 
-  // 1. Calculate running balances chronologically (ascending order of initialTransactions)
-  let currentBal = account.openingBalance;
-  const transactionsWithBalance = initialTransactions.map((t) => {
-    const isCredit = [
+  const isCreditType = (type: PersonalTxnType) => {
+    return [
       "INCOME",
       "RECEIVED_FROM",
       "UDHAARI_RECEIVED",
       "TRANSFER_IN",
       "AGENCY_DEPOSIT",
-    ].includes(t.type);
-    currentBal = isCredit ? currentBal + t.amount : currentBal - t.amount;
-    return { ...t, runningBalance: currentBal };
-  });
+    ].includes(type);
+  };
 
-  // 2. Filter transactions
+  const transactionsWithBalance = useMemo(() => {
+    return initialTransactions.reduce<Array<Transaction & { runningBalance: number }>>(
+      (acc, t) => {
+        const prevBal = acc.length > 0 ? acc[acc.length - 1].runningBalance : account.openingBalance;
+        const isCredit = [
+          "INCOME",
+          "RECEIVED_FROM",
+          "UDHAARI_RECEIVED",
+          "TRANSFER_IN",
+          "AGENCY_DEPOSIT",
+        ].includes(t.type);
+        const runningBalance = isCredit ? prevBal + t.amount : prevBal - t.amount;
+        acc.push({ ...t, runningBalance });
+        return acc;
+      },
+      []
+    );
+  }, [initialTransactions, account.openingBalance]);
+
   const filteredTransactions = transactionsWithBalance.filter((t) => {
-    // Search filter
     if (search.trim()) {
       const term = search.toLowerCase();
       const descMatch = t.description?.toLowerCase().includes(term);
@@ -124,21 +146,12 @@ export function AccountStatementClient({ account, initialTransactions }: Account
       if (!descMatch && !partyMatch && !refMatch) return false;
     }
 
-    // Type filter
-    const isCredit = [
-      "INCOME",
-      "RECEIVED_FROM",
-      "UDHAARI_RECEIVED",
-      "TRANSFER_IN",
-      "AGENCY_DEPOSIT",
-    ].includes(t.type);
+    const isCredit = isCreditType(t.type);
     if (typeFilter === "CREDIT" && !isCredit) return false;
     if (typeFilter === "DEBIT" && isCredit) return false;
 
-    // Payment Mode filter
     if (modeFilter !== "ALL" && t.paymentMode !== modeFilter) return false;
 
-    // Date filters
     const tDate = new Date(t.date);
     tDate.setHours(0, 0, 0, 0);
     if (dateFrom && tDate < new Date(dateFrom)) return false;
@@ -147,38 +160,25 @@ export function AccountStatementClient({ account, initialTransactions }: Account
     return true;
   });
 
-  // 3. Reverse for display (most recent first)
   const displayTransactions = [...filteredTransactions].reverse();
 
-  // Metrics for filtered list
   const totalCredits = filteredTransactions
-    .filter((t) =>
-      [
-        "INCOME",
-        "RECEIVED_FROM",
-        "UDHAARI_RECEIVED",
-        "TRANSFER_IN",
-        "AGENCY_DEPOSIT",
-      ].includes(t.type)
-    )
+    .filter((t) => isCreditType(t.type))
     .reduce((sum, t) => sum + t.amount, 0);
 
   const totalDebits = filteredTransactions
-    .filter(
-      (t) =>
-        ![
-          "INCOME",
-          "RECEIVED_FROM",
-          "UDHAARI_RECEIVED",
-          "TRANSFER_IN",
-          "AGENCY_DEPOSIT",
-        ].includes(t.type)
-    )
+    .filter((t) => !isCreditType(t.type))
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // Edit / Delete Handlers
   function openEditModal(txn: Transaction) {
-    const isStandardMode = ["UPI", "CASH", "CHEQUE", "NET_BANKING", "DEBIT_CARD", "CREDIT_CARD"].includes(txn.paymentMode || "");
+    const isStandardMode = [
+      "UPI",
+      "CASH",
+      "CHEQUE",
+      "NET_BANKING",
+      "DEBIT_CARD",
+      "CREDIT_CARD",
+    ].includes(txn.paymentMode || "");
     setSelectedTxn(txn);
     setEditForm({
       date: new Date(txn.date).toISOString().split("T")[0],
@@ -186,8 +186,8 @@ export function AccountStatementClient({ account, initialTransactions }: Account
       description: txn.description,
       partyName: txn.partyName || "",
       partyPhone: txn.partyPhone || "",
-      paymentMode: isStandardMode ? (txn.paymentMode || "UPI") : "OTHER",
-      otherPaymentMode: isStandardMode ? "" : (txn.paymentMode || ""),
+      paymentMode: isStandardMode ? txn.paymentMode || "UPI" : "OTHER",
+      otherPaymentMode: isStandardMode ? "" : txn.paymentMode || "",
       referenceNo: txn.referenceNo || "",
       notes: txn.notes || "",
     });
@@ -215,7 +215,8 @@ export function AccountStatementClient({ account, initialTransactions }: Account
     }
 
     startTransition(async () => {
-      const effectivePaymentMode = editForm.paymentMode === "OTHER" ? editForm.otherPaymentMode.trim() : editForm.paymentMode;
+      const effectivePaymentMode =
+        editForm.paymentMode === "OTHER" ? editForm.otherPaymentMode.trim() : editForm.paymentMode;
       const result = await editTransaction(selectedTxn.id, {
         date: editForm.date,
         amount: Number(editForm.amount),
@@ -241,7 +242,8 @@ export function AccountStatementClient({ account, initialTransactions }: Account
   async function handleDelete(id: string) {
     const ok = await confirm({
       title: "Delete Transaction",
-      message: "Are you sure you want to delete this transaction? This will reverse its balance impact.",
+      message:
+        "Are you sure you want to delete this transaction? This will reverse its balance impact.",
       confirmText: "Delete Transaction",
       variant: "danger",
     });
@@ -272,13 +274,14 @@ export function AccountStatementClient({ account, initialTransactions }: Account
       paymentMode: t.paymentMode || "UPI",
       referenceNo: t.referenceNo || "N/A",
       accountName: account.name,
-      agencyName: "Gas Agency Finance Division"
+      agencyName: "Gas Agency Finance Division",
     });
   }
 
   async function handleExportStatementPDF() {
     const agency = await getClientAgencyHeader();
-    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
+    const period =
+      dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
 
     await buildPdfReport({
       agencyName: agency.name,
@@ -297,7 +300,19 @@ export function AccountStatementClient({ account, initialTransactions }: Account
         {
           kind: "table",
           heading: `Transactions Ledger (${filteredTransactions.length} entries)`,
-          head: [["Date", "Description", "Party", "Type", "Mode", "Ref No", "Credit (+)", "Debit (-)", "Running Balance"]],
+          head: [
+            [
+              "Date",
+              "Description",
+              "Party",
+              "Type",
+              "Mode",
+              "Ref No",
+              "Credit (+)",
+              "Debit (-)",
+              "Running Balance",
+            ],
+          ],
           body: filteredTransactions.map((t) => {
             const isCredit = isCreditType(t.type);
             return [
@@ -312,17 +327,19 @@ export function AccountStatementClient({ account, initialTransactions }: Account
               pdfCurrency(t.runningBalance),
             ];
           }),
-          foot: [[
-            "TOTAL",
-            `${pdfInt(filteredTransactions.length)} entries`,
-            "",
-            "",
-            "",
-            "",
-            pdfCurrency(totalCredits),
-            pdfCurrency(totalDebits),
-            pdfCurrency(account.currentBalance),
-          ]],
+          foot: [
+            [
+              "TOTAL",
+              `${pdfInt(filteredTransactions.length)} entries`,
+              "",
+              "",
+              "",
+              "",
+              pdfCurrency(totalCredits),
+              pdfCurrency(totalDebits),
+              pdfCurrency(account.currentBalance),
+            ],
+          ],
           columnStyles: {
             6: { halign: "right" },
             7: { halign: "right" },
@@ -335,109 +352,140 @@ export function AccountStatementClient({ account, initialTransactions }: Account
   }
 
   async function handleExportStatementExcel() {
-    const period = dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
-    await exportSheetsToExcel(`${account.name.replace(/\s+/g, "_")}_Statement_${new Date().toISOString().slice(0, 10)}.xlsx`, [
-      {
-        name: "Account Statement",
-        title: `Account Statement - ${account.name}`,
-        subtitle: `${account.bankName || account.accountType} | ${period}`,
-        orientation: "landscape",
-        kpis: [
-          { label: "Opening Balance", value: account.openingBalance, type: "currency" },
-          { label: "Total Credits", value: totalCredits, type: "currency" },
-          { label: "Total Debits", value: totalDebits, type: "currency" },
-          { label: "Current Balance", value: account.currentBalance, type: "currency" },
-        ],
-        columns: [
-          { header: "Date", key: "date", type: "date" },
-          { header: "Description", key: "description", type: "text", wrap: true, width: 32 },
-          { header: "Party", key: "party", type: "text", width: 22 },
-          { header: "Type", key: "type", type: "text" },
-          { header: "Mode", key: "mode", type: "text" },
-          { header: "Reference No", key: "refNo", type: "text" },
-          { header: "Credit (+)", key: "credit", type: "currency", sumTotal: true },
-          { header: "Debit (-)", key: "debit", type: "currency", sumTotal: true },
-          { header: "Running Balance", key: "balance", type: "currency" },
-        ],
-        rows: filteredTransactions.map((t) => {
-          const isCredit = isCreditType(t.type);
-          return {
-            date: formatDate(t.date),
-            description: t.description,
-            party: t.partyName ?? "",
-            type: isCredit ? "CREDIT" : "DEBIT",
-            mode: t.paymentMode ?? "",
-            refNo: t.referenceNo ?? "",
-            credit: isCredit ? t.amount : 0,
-            debit: !isCredit ? t.amount : 0,
-            balance: t.runningBalance,
-          };
-        }),
-      },
-    ]);
+    const period =
+      dateFrom || dateTo ? `${dateFrom || "Start"} to ${dateTo || "Today"}` : "All Transactions";
+    await exportSheetsToExcel(
+      `${account.name.replace(/\s+/g, "_")}_Statement_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      [
+        {
+          name: "Account Statement",
+          title: `Account Statement - ${account.name}`,
+          subtitle: `${account.bankName || account.accountType} | ${period}`,
+          orientation: "landscape",
+          kpis: [
+            { label: "Opening Balance", value: account.openingBalance, type: "currency" },
+            { label: "Total Credits", value: totalCredits, type: "currency" },
+            { label: "Total Debits", value: totalDebits, type: "currency" },
+            { label: "Current Balance", value: account.currentBalance, type: "currency" },
+          ],
+          columns: [
+            { header: "Date", key: "date", type: "date" },
+            { header: "Description", key: "description", type: "text", wrap: true, width: 32 },
+            { header: "Party", key: "party", type: "text", width: 22 },
+            { header: "Type", key: "type", type: "text" },
+            { header: "Mode", key: "mode", type: "text" },
+            { header: "Reference No", key: "refNo", type: "text" },
+            { header: "Credit (+)", key: "credit", type: "currency", sumTotal: true },
+            { header: "Debit (-)", key: "debit", type: "currency", sumTotal: true },
+            { header: "Running Balance", key: "balance", type: "currency" },
+          ],
+          rows: filteredTransactions.map((t) => {
+            const isCredit = isCreditType(t.type);
+            return {
+              date: formatDate(t.date),
+              description: t.description,
+              party: t.partyName ?? "",
+              type: isCredit ? "CREDIT" : "DEBIT",
+              mode: t.paymentMode ?? "",
+              refNo: t.referenceNo ?? "",
+              credit: isCredit ? t.amount : 0,
+              debit: !isCredit ? t.amount : 0,
+              balance: t.runningBalance,
+            };
+          }),
+        },
+      ]
+    );
   }
 
-  const isCreditType = (type: PersonalTxnType) => {
-    return [
-      "INCOME",
-      "RECEIVED_FROM",
-      "UDHAARI_RECEIVED",
-      "TRANSFER_IN",
-      "AGENCY_DEPOSIT",
-    ].includes(type);
-  };
+  const accentHex = account.color || "#2563EB";
 
   return (
-    <div className="space-y-6">
-      {/* Messages */}
+    <div className="max-w-[1600px] mx-auto space-y-5 pb-8">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">
-          {error}
+        <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 px-4 py-2.5 rounded-lg text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
       {success && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-2xl text-sm">
-          {success}
+        <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-lg text-xs font-medium flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
-      {/* ── Summary statistics row ── */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Current Balance</span>
-          <h3 className="text-2xl font-black text-slate-800 mt-1">
-            {formatCurrency(account.currentBalance)}
-          </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Actual current ledger value</p>
+      {/* ── Account Metadata Bar ── */}
+      <div
+        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        style={{ borderTopWidth: "2px", borderTopColor: accentHex }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+            style={{ backgroundColor: `${accentHex}16`, color: accentHex }}
+          >
+            <Landmark className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                {account.name}
+              </h2>
+              <ErpStatusChip status="VERIFIED_BY_GODOWN" label={account.accountType} />
+              {account.isAgencyAccount && <ErpStatusChip status="PENDING" label="Agency Book" />}
+            </div>
+            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {account.bankName || "Internal Ledger"}
+              {account.accountNo ? ` · •••• ${account.accountNo.slice(-4)}` : ""}
+              {account.ifscCode ? ` · IFSC ${account.ifscCode}` : ""}
+            </p>
+          </div>
         </div>
-        <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Opening Balance</span>
-          <h3 className="text-2xl font-black text-slate-500 mt-1">
-            {formatCurrency(account.openingBalance)}
-          </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Starting point of this account</p>
-        </div>
-        <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Total Credits (In)</span>
-          <h3 className="text-2xl font-black text-emerald-600 mt-1">
-            {formatCurrency(totalCredits)}
-          </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Total deposits/income in range</p>
-        </div>
-        <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-red-600">Total Debits (Out)</span>
-          <h3 className="text-2xl font-black text-red-600 mt-1">
-            {formatCurrency(totalDebits)}
-          </h3>
-          <p className="text-[11px] text-slate-400 mt-1">Total expenses/drawings in range</p>
-        </div>
+
+        <span className="text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">
+          {filteredTransactions.length} entries shown
+        </span>
       </div>
 
-      {/* ── Filters and Search ── */}
-      <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2 font-bold text-slate-800 text-[14px]">
-            <Filter className="w-4 h-4 text-indigo-600" /> Filter Statement
+      {/* ── 4-Tile KPI Strip (ErpMiniStatTile) ── */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <ErpMiniStatTile
+          label="Current Balance"
+          value={formatCurrency(account.currentBalance)}
+          subtext="Live closing ledger balance"
+          icon={<Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Opening Balance"
+          value={formatCurrency(account.openingBalance)}
+          subtext="Initial carried balance"
+          icon={<Landmark className="w-4 h-4 text-slate-500" />}
+          accentColor="#64748B"
+        />
+        <ErpMiniStatTile
+          label="Total Credits (In)"
+          value={`+${formatCurrency(totalCredits)}`}
+          subtext="Deposits & inflows in view"
+          icon={<ArrowDownLeft className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Total Debits (Out)"
+          value={`-${formatCurrency(totalDebits)}`}
+          subtext="Expenses & withdrawals in view"
+          icon={<ArrowUpRight className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          accentColor="#E11D48"
+        />
+      </section>
+
+      {/* ── Filters and Exports Toolbar ── */}
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white text-sm">
+            <Filter className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            Filter Statement
           </div>
           <ExportActions
             onExportPDF={handleExportStatementPDF}
@@ -448,93 +496,134 @@ export function AccountStatementClient({ account, initialTransactions }: Account
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          {/* Search */}
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-2.5">
           <div className="relative md:col-span-2">
-            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search description, party, ref no..."
-              className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={cn(INPUT_CLASS, "pl-8")}
             />
           </div>
 
-          {/* Type */}
           <select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as any)}
-            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            onChange={(e) => setTypeFilter(e.target.value as "ALL" | "CREDIT" | "DEBIT")}
+            className={INPUT_CLASS}
           >
-            <option value="ALL">All Transactions</option>
-            <option value="CREDIT">Credits (Cash In)</option>
-            <option value="DEBIT">Debits (Cash Out)</option>
+            <option value="ALL">All Types</option>
+            <option value="CREDIT">Credits (In)</option>
+            <option value="DEBIT">Debits (Out)</option>
           </select>
 
-          {/* Date range */}
-          <div className="flex items-center gap-2 md:col-span-2">
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            />
-            <span className="text-slate-400 text-xs">to</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          <select
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value)}
+            className={INPUT_CLASS}
+          >
+            <option value="ALL">All Modes</option>
+            <option value="UPI">UPI</option>
+            <option value="CASH">Cash</option>
+            <option value="BANK_TRANSFER">Bank Transfer</option>
+            <option value="NET_BANKING">Net Banking</option>
+            <option value="CHEQUE">Cheque</option>
+          </select>
+
+          <div className="md:col-span-2">
+            <DateRangePicker
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              onChange={(from, to) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              className="w-full"
             />
           </div>
         </div>
       </div>
 
-      {/* ── Transaction Statement Table ── */}
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-        {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+      {/* ── Transaction Statement Ledger Table ── */}
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        {/* Mobile Cards */}
+        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
           {displayTransactions.length === 0 ? (
-            <div className="px-5 py-14 text-center text-slate-400 text-xs">
+            <div className="px-5 py-12 text-center text-slate-400 text-xs">
               No transactions found matching the filters
             </div>
           ) : (
             displayTransactions.map((t) => {
               const isCredit = isCreditType(t.type);
               return (
-                <div key={`mob-stmt-${t.id}`} className="p-3.5 space-y-2 text-xs">
+                <div
+                  key={`mob-stmt-${t.id}`}
+                  className={cn(
+                    "p-3.5 space-y-2 text-xs border-l-2",
+                    isCredit ? "border-l-emerald-500" : "border-l-rose-500"
+                  )}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-800 dark:text-zinc-100 break-words">{t.description}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {formatDate(t.date)}{t.partyName ? ` · ${t.partyName}` : ""}
+                      <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                        {t.description}
                       </p>
-                      {t.referenceNo && <p className="text-[10px] font-mono text-slate-400">Ref: {t.referenceNo}</p>}
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                        {formatDate(t.date)}
+                        {t.partyName ? ` · ${t.partyName}` : ""}
+                      </p>
+                      {t.referenceNo && (
+                        <p className="text-[10px] font-mono text-slate-400">Ref: {t.referenceNo}</p>
+                      )}
                     </div>
                     <div className="text-right shrink-0">
-                      <p className={cn("font-bold text-sm", isCredit ? "text-emerald-600" : "text-rose-600")}>
-                        {isCredit ? "+" : "-"}{formatCurrency(t.amount)}
+                      <p
+                        className={cn(
+                          "font-semibold font-mono tabular-nums text-sm",
+                          isCredit
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        )}
+                      >
+                        {isCredit ? "+" : "-"}
+                        {formatCurrency(t.amount)}
                       </p>
-                      <p className="text-[10px] text-slate-500 font-medium">Bal: {formatCurrency(t.runningBalance)}</p>
+                      <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        Bal: {formatCurrency(t.runningBalance)}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-1.5">
-                      <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full uppercase inline-flex items-center gap-1", isCredit ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")}>
-                        {isCredit ? <><ArrowDownLeft className="w-3 h-3" /> In</> : <><ArrowUpRight className="w-3 h-3" /> Out</>}
-                      </span>
-                      <span className="text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 px-1.5 py-0.5 rounded-md font-bold uppercase">
+                      <ErpStatusChip
+                        status={isCredit ? "CONFIRMED" : "REJECTED"}
+                        label={isCredit ? "In" : "Out"}
+                      />
+                      <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded font-medium uppercase">
                         {t.paymentMode || "UPI"}
                       </span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button onClick={() => handlePrintVoucher(t)} title="Print Voucher" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-indigo-600">
+                      <button
+                        type="button"
+                        onClick={() => handlePrintVoucher(t)}
+                        title="Print Voucher"
+                        className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 cursor-pointer"
+                      >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => openEditModal(t)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(t)}
+                        className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => handleDelete(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(t.id)}
+                        className="p-1.5 rounded text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 cursor-pointer"
+                      >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -545,24 +634,25 @@ export function AccountStatementClient({ account, initialTransactions }: Account
           )}
         </div>
 
+        {/* Desktop Table */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100">
-                <th className="px-5 py-3.5 text-left font-bold text-slate-500 text-xs uppercase tracking-wider">Date</th>
-                <th className="px-5 py-3.5 text-left font-bold text-slate-500 text-xs uppercase tracking-wider">Description</th>
-                <th className="px-5 py-3.5 text-left font-bold text-slate-500 text-xs uppercase tracking-wider">Party / Mode</th>
-                <th className="px-5 py-3.5 text-center font-bold text-slate-500 text-xs uppercase tracking-wider">Type</th>
-                <th className="px-5 py-3.5 text-right font-bold text-slate-500 text-xs uppercase tracking-wider">Out (Debit)</th>
-                <th className="px-5 py-3.5 text-right font-bold text-slate-500 text-xs uppercase tracking-wider">In (Credit)</th>
-                <th className="px-5 py-3.5 text-right font-bold text-slate-500 text-xs uppercase tracking-wider">Balance</th>
-                <th className="px-5 py-3.5 text-center font-bold text-slate-500 text-xs uppercase tracking-wider">Actions</th>
+              <tr className="bg-slate-50/70 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px] uppercase tracking-wider">
+                <th className="px-4 py-3 text-left">Date</th>
+                <th className="px-4 py-3 text-left">Description</th>
+                <th className="px-4 py-3 text-left">Party / Mode</th>
+                <th className="px-4 py-3 text-center">Type</th>
+                <th className="px-4 py-3 text-right">Out (Debit)</th>
+                <th className="px-4 py-3 text-right">In (Credit)</th>
+                <th className="px-4 py-3 text-right">Running Bal</th>
+                <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {displayTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-16 text-center text-slate-400">
+                  <td colSpan={8} className="px-5 py-14 text-center text-slate-400 text-xs">
                     No transactions found matching the filters
                   </td>
                 </tr>
@@ -572,76 +662,69 @@ export function AccountStatementClient({ account, initialTransactions }: Account
                   return (
                     <tr
                       key={t.id}
-                      className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors last:border-0"
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="px-5 py-4 text-slate-500 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {formatDate(t.date)}
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="font-semibold text-slate-800">{t.description}</div>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {t.description}
+                        </div>
                         {t.referenceNo && (
                           <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                             Ref: {t.referenceNo}
                           </div>
                         )}
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {t.partyName ? (
-                          <div className="text-slate-700 font-medium">{t.partyName}</div>
+                          <div className="text-slate-700 dark:text-slate-200 font-medium">
+                            {t.partyName}
+                          </div>
                         ) : (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-slate-400 text-[11px]">—</span>
                         )}
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md inline-block mt-0.5 uppercase font-bold tracking-wider">
+                        <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded inline-block mt-0.5 uppercase font-medium">
                           {t.paymentMode || "UPI"}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-center whitespace-nowrap">
-                        <span
-                          className={cn(
-                            "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider inline-flex items-center gap-1",
-                            isCredit
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
-                          )}
-                        >
-                          {isCredit ? (
-                            <>
-                              <ArrowDownLeft className="w-3 h-3" /> In
-                            </>
-                          ) : (
-                            <>
-                              <ArrowUpRight className="w-3 h-3" /> Out
-                            </>
-                          )}
-                        </span>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <ErpStatusChip
+                          status={isCredit ? "CONFIRMED" : "REJECTED"}
+                          label={isCredit ? "Credit" : "Debit"}
+                        />
                       </td>
-                      <td className="px-5 py-4 text-right font-bold text-rose-600 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap">
                         {!isCredit ? formatCurrency(t.amount) : "—"}
                       </td>
-                      <td className="px-5 py-4 text-right font-bold text-emerald-600 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                         {isCredit ? formatCurrency(t.amount) : "—"}
                       </td>
-                      <td className="px-5 py-4 text-right font-semibold text-slate-800 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                         {formatCurrency(t.runningBalance)}
                       </td>
-                      <td className="px-5 py-4 text-center whitespace-nowrap">
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
+                            type="button"
                             onClick={() => handlePrintVoucher(t)}
                             title="Print Voucher"
-                            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition cursor-pointer"
+                            className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => openEditModal(t)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
+                            className="p-1.5 rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(t.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+                            className="p-1.5 rounded text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -667,22 +750,18 @@ export function AccountStatementClient({ account, initialTransactions }: Account
         size="md"
       >
         <form onSubmit={handleEditSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Date *
-              </label>
-              <input
-                type="date"
+              <label className={LABEL_CLASS}>Date *</label>
+              <CalendarPicker
                 value={editForm.date}
-                onChange={(e) => setEditForm({ ...editForm, date: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                onChange={(d) => setEditForm({ ...editForm, date: d })}
+                clearable={false}
+                className="w-full"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Amount (₹) *
-              </label>
+              <label className={LABEL_CLASS}>Amount (₹) *</label>
               <input
                 type="number"
                 min="0.01"
@@ -690,58 +769,50 @@ export function AccountStatementClient({ account, initialTransactions }: Account
                 value={editForm.amount}
                 onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })}
                 placeholder="0.00"
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={cn(INPUT_CLASS, "font-mono tabular-nums")}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Description *
-            </label>
+            <label className={LABEL_CLASS}>Description *</label>
             <input
               value={editForm.description}
               onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
           {selectedTxn && ["PAID_TO", "RECEIVED_FROM"].includes(selectedTxn.type) && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Party Name
-                </label>
+                <label className={LABEL_CLASS}>Party Name</label>
                 <input
                   value={editForm.partyName}
                   onChange={(e) => setEditForm({ ...editForm, partyName: e.target.value })}
                   placeholder="e.g. Ramesh"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Party Phone
-                </label>
+                <label className={LABEL_CLASS}>Party Phone</label>
                 <input
                   value={editForm.partyPhone}
                   onChange={(e) => setEditForm({ ...editForm, partyPhone: e.target.value })}
                   placeholder="e.g. 9876543210"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Payment Mode
-              </label>
+              <label className={LABEL_CLASS}>Payment Mode</label>
               <select
                 value={editForm.paymentMode}
                 onChange={(e) => setEditForm({ ...editForm, paymentMode: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="UPI">UPI (GPay / PhonePe)</option>
                 <option value="CASH">Cash</option>
@@ -753,59 +824,53 @@ export function AccountStatementClient({ account, initialTransactions }: Account
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Reference / Cheque No
-              </label>
+              <label className={LABEL_CLASS}>Reference / Cheque No</label>
               <input
                 value={editForm.referenceNo}
                 onChange={(e) => setEditForm({ ...editForm, referenceNo: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={cn(INPUT_CLASS, "font-mono")}
               />
             </div>
           </div>
 
           {editForm.paymentMode === "OTHER" && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Specify Payment Mode *
-              </label>
+              <label className={LABEL_CLASS}>Specify Payment Mode *</label>
               <input
                 required
                 value={editForm.otherPaymentMode}
                 onChange={(e) => setEditForm({ ...editForm, otherPaymentMode: e.target.value })}
-                placeholder="e.g. Demand Draft, RTGS, QR Scanner, Crypto"
-                className="w-full px-4 py-2.5 border border-indigo-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none ring-2 ring-indigo-50"
+                placeholder="e.g. Demand Draft, RTGS, QR Scanner"
+                className={INPUT_CLASS}
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Additional Notes
-            </label>
+            <label className={LABEL_CLASS}>Additional Notes</label>
             <textarea
               rows={2}
               value={editForm.notes}
               onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => {
                 setEditTxnModal(false);
                 setSelectedTxn(null);
               }}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50"
             >
               {isPending ? "Saving..." : "Save Changes"}
             </button>

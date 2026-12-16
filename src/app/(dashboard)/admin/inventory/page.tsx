@@ -216,15 +216,17 @@ export default async function InventoryPage() {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      <PageHeader
-        title="Inventory Management"
-        subtitle={isAdmin ? "Add, edit and delete products · View stock received from godown" : "View product catalog and godown stock"}
-        icon={<Boxes className="w-5 h-5" />}
-      />
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5">
+        <PageHeader
+          title="Inventory Management"
+          subtitle={isAdmin ? "Add, edit and delete products · View stock received from godown" : "View product catalog and godown stock"}
+          icon={<Boxes className="w-5 h-5" />}
+        />
+      </div>
 
       {/* ── Unified Inventory Workspace ── */}
-      <div className="rounded-2xl overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-2xs p-3.5 sm:p-5">
+      <div className="rounded-lg overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5">
         <InventoryClient
           initialProducts={products}
           initialDeletedProducts={deletedProducts as any}

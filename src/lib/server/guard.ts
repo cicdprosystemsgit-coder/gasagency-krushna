@@ -33,6 +33,8 @@ import { checkPermission } from "@/lib/rbac";
 import { tabActionKey } from "@/lib/rbac-tabs";
 import { createTenantPrisma } from "@/lib/prisma-tenant";
 import { writeAuditLog } from "@/lib/audit";
+import { computeAgencyAccess, SUBSCRIPTION_LOCKED_ERROR } from "@/lib/subscription-access";
+import { AGENCY_ACCESS_SELECT, SubscriptionLockedError } from "@/lib/server/subscription-lock-extension";
 
 export type CrudAction = "create" | "read" | "update" | "delete";
 
@@ -48,6 +50,14 @@ export interface GuardOptions {
    * require an agency context.
    */
   allowSystemAdmin?: boolean;
+  /**
+   * This call changes data. Refused while the agency's subscription has expired (read-only
+   * mode, docs/SUBSCRIPTION_LOCK_PLAN.md). Implied by a `permission` whose action is not "read"
+   * and, in withRouteAuth, by any HTTP method other than GET / HEAD / OPTIONS.
+   */
+  write?: boolean;
+  /** Let this write through in read-only mode (billing, notifications, push registration). */
+  allowWhenLocked?: boolean;
 }
 
 export interface AuthContext {
@@ -88,7 +98,7 @@ const loadActor = cache(async (userId: string) =>
       customRoleId: true,
       isActive: true,
       agencyId: true,
-      agency: { select: { status: true } },
+      agency: { select: { status: true, ...AGENCY_ACCESS_SELECT } },
     },
   })
 );
@@ -141,6 +151,14 @@ export async function authorizeFromSession(
   } else {
     if (!user.agencyId) return deny(401);
     if (user.agency?.status !== "ACTIVE") return deny(403, "Your agency account is not active");
+
+    // Subscription expired → read-only mode: reads pass, writes are refused (fresh DB state).
+    const isWrite = opts.write ?? (opts.permission ? opts.permission[1] !== "read" : false);
+    // Not logged as PERMISSION_DENIED: an expected business state, not a security event
+    // (it would otherwise trip the superadmin security alerts).
+    if (isWrite && !opts.allowWhenLocked && user.agency && computeAgencyAccess(user.agency).readOnly) {
+      return deny(403, SUBSCRIPTION_LOCKED_ERROR);
+    }
   }
 
   if (opts.roles && !opts.roles.includes(user.role)) {
@@ -326,7 +344,7 @@ export function defineAction<TSchema extends z.ZodTypeAny, TData>(
       const data = await handler(parsed.data, auth.ctx);
       return { ok: true, data };
     } catch (err) {
-      if (err instanceof AuthError) {
+      if (err instanceof AuthError || err instanceof SubscriptionLockedError) {
         return { ok: false, error: err.message };
       }
       console.error("[defineAction] Unhandled error:", err);
@@ -334,6 +352,8 @@ export function defineAction<TSchema extends z.ZodTypeAny, TData>(
     }
   };
 }
+
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export interface RouteAuthOptions extends GuardOptions {
   /** Also accept `Authorization: Bearer <accessToken>` (used by mobile API routes). */
@@ -358,9 +378,12 @@ export function withRouteAuth<TArgs extends unknown[]>(
       }
     }
 
-    const auth = await authorizeFromSession(session, opts);
+    // Any state-changing method is a write unless the route says otherwise (read-only lock).
+    const write = opts.write ?? !READ_METHODS.has(req.method.toUpperCase());
+    const auth = await authorizeFromSession(session, { ...opts, write });
     if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
+      const code = auth.error === SUBSCRIPTION_LOCKED_ERROR ? { code: "SUBSCRIPTION_LOCKED" } : {};
+      return NextResponse.json({ error: auth.error, ...code }, { status: auth.status });
     }
 
     try {
@@ -368,6 +391,9 @@ export function withRouteAuth<TArgs extends unknown[]>(
     } catch (err) {
       if (err instanceof AuthError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      if (err instanceof SubscriptionLockedError) {
+        return NextResponse.json({ error: err.message, code: err.code }, { status: 403 });
       }
       console.error("[withRouteAuth] Unhandled error:", err);
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });

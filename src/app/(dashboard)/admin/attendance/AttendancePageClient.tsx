@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import {
   Clock,
   UserCheck,
@@ -106,12 +107,12 @@ type Props = {
   monthAttendance: any[];
 };
 
-const STATUS_CONFIG: Record<string, { label: string; bg: string; color: string; icon: React.ReactNode }> = {
-  PRESENT:  { label: "Present",  bg: "#DCFCE7", color: "#15803D", icon: <UserCheck className="w-3.5 h-3.5" /> },
-  ABSENT:   { label: "Absent",   bg: "#FEE2E2", color: "#B91C1C", icon: <UserX className="w-3.5 h-3.5" /> },
-  HALF_DAY: { label: "Half Day", bg: "#FEF9C3", color: "#854D0E", icon: <Coffee className="w-3.5 h-3.5" /> },
-  ON_LEAVE: { label: "On Leave", bg: "#F0F9FF", color: "#0284C7", icon: <Calendar className="w-3.5 h-3.5" /> },
-  HOLIDAY:  { label: "Holiday",  bg: "#F5F3FF", color: "#7C3AED", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
+const STATUS_CONFIG: Record<string, { label: string; bg: string; color: string; badgeCls: string; accent: string; icon: React.ReactNode }> = {
+  PRESENT:  { label: "Present",  bg: "#DCFCE7", color: "#15803D", badgeCls: "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60", accent: "#10B981", icon: <UserCheck className="w-3.5 h-3.5" /> },
+  ABSENT:   { label: "Absent",   bg: "#FEE2E2", color: "#B91C1C", badgeCls: "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60", accent: "#E11D48", icon: <UserX className="w-3.5 h-3.5" /> },
+  HALF_DAY: { label: "Half Day", bg: "#FEF9C3", color: "#854D0E", badgeCls: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60", accent: "#D97706", icon: <Coffee className="w-3.5 h-3.5" /> },
+  ON_LEAVE: { label: "On Leave", bg: "#F0F9FF", color: "#0284C7", badgeCls: "bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60", accent: "#0284C7", icon: <Calendar className="w-3.5 h-3.5" /> },
+  HOLIDAY:  { label: "Holiday",  bg: "#F5F3FF", color: "#7C3AED", badgeCls: "bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60", accent: "#7C3AED", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
 };
 
 function formatTime(d: Date | string | null): string {
@@ -557,20 +558,20 @@ export function AttendancePageClient({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Unified Header & Calendar + Tabs Toolbar */}
-      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-3">
+      <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h1 className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
               Attendance Center
             </h1>
-            <p className="text-[13px] mt-0.5 text-slate-500 dark:text-slate-400">
+            <p className="text-xs mt-0.5 text-slate-500 dark:text-slate-400">
               Monitor and manage employee locations, shifts, &amp; hours
             </p>
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
               View Date:
             </span>
             <DateNavigationHeader selectedDate={selectedDate} />
@@ -578,7 +579,7 @@ export function AttendancePageClient({
         </div>
 
         {/* Single-Row Segmented Tabs */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
           {noTabsPermitted ? (
             <NoTabsPermittedBanner pageName="Staff Attendance" />
           ) : (
@@ -634,47 +635,51 @@ export function AttendancePageClient({
 
       {/* Message banners */}
       {msg && (
-        <div className="p-3 text-xs font-semibold rounded-lg bg-red-50 text-red-600 border border-red-200">
+        <div className="p-3 text-xs font-semibold rounded-md bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
           {msg}
         </div>
       )}
       {successMsg && (
-        <div className="p-3 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <div className="p-3 text-xs font-semibold rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
           {successMsg}
         </div>
       )}
 
       {/* Tab: Summary */}
       {!noTabsPermitted && effectiveTab === "summary" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Stats count */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label: "Present", value: present, bg: "#DCFCE7", color: "#15803D", icon: <UserCheck className="w-4 h-4" /> },
-              { label: "Absent", value: absent, bg: "#FEE2E2", color: "#B91C1C", icon: <UserX className="w-4 h-4" /> },
-              { label: "On Leave", value: onLeave, bg: "#F0F9FF", color: "#0284C7", icon: <Calendar className="w-4 h-4" /> },
-              { label: "Half Day", value: halfDay, bg: "#FEF9C3", color: "#854D0E", icon: <Coffee className="w-4 h-4" /> },
+              { label: "Present", value: present, accent: "#10B981", iconBox: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/50", icon: <UserCheck className="w-4 h-4" /> },
+              { label: "Absent", value: absent, accent: "#E11D48", iconBox: "bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/70 dark:border-rose-800/50", icon: <UserX className="w-4 h-4" /> },
+              { label: "On Leave", value: onLeave, accent: "#0284C7", iconBox: "bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border-sky-200/70 dark:border-sky-800/50", icon: <Calendar className="w-4 h-4" /> },
+              { label: "Half Day", value: halfDay, accent: "#D97706", iconBox: "bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200/70 dark:border-amber-800/50", icon: <Coffee className="w-4 h-4" /> },
             ].map((s) => (
-              <div key={s.label} className="card p-4 flex items-center gap-3 bg-white border border-zinc-200 shadow-sm rounded-xl">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: s.bg, color: s.color }}>
+              <div
+                key={s.label}
+                className="p-4 flex items-center gap-3 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg"
+                style={{ borderTopColor: s.accent }}
+              >
+                <div className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${s.iconBox}`}>
                   {s.icon}
                 </div>
                 <div>
-                  <p className="text-[20px] font-bold text-zinc-800 leading-none mb-1">{s.value}</p>
-                  <p className="text-[11px] font-semibold text-zinc-500">{s.label}</p>
+                  <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none mb-1">{s.value}</p>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{s.label}</p>
                 </div>
               </div>
             ))}
           </div>
 
           {/* Bulk actions */}
-          <div className="card p-4 border border-zinc-200 bg-white shadow-sm rounded-xl flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-zinc-600">Bulk mark selected:</span>
+          <div className="p-3.5 sm:p-4 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] rounded-lg flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Bulk mark selected:</span>
               <select
                 value={bulkStatus}
                 onChange={(e) => setBulkStatus(e.target.value)}
-                className="p-1.5 border border-zinc-200 rounded-lg text-xs font-bold bg-zinc-50/50"
+                className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="PRESENT">Present</option>
                 <option value="ABSENT">Absent</option>
@@ -685,22 +690,22 @@ export function AttendancePageClient({
               <button
                 onClick={handleBulkMark}
                 disabled={isPending || selectedEmployees.length === 0}
-                className="py-1.5 px-3 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition"
+                className="py-1.5 px-3 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 transition cursor-pointer"
               >
                 Mark Attendance
               </button>
             </div>
-            <span className="text-xs font-semibold text-zinc-500">
+            <span className="text-xs font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400">
               {selectedEmployees.length} employees selected
             </span>
           </div>
 
           {/* Table */}
-          <div className="card overflow-hidden bg-white border border-zinc-200 rounded-xl shadow-sm">
+          <div className="overflow-hidden bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-lg">
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {records.length === 0 ? (
-                <div className="text-center py-10 text-xs text-zinc-400 italic">No employees active today</div>
+                <div className="text-center py-10 text-xs text-slate-400 dark:text-slate-500 italic">No employees active today</div>
               ) : records.map((r) => {
                 const cfg = STATUS_CONFIG[r.status] ?? STATUS_CONFIG.ABSENT;
                 const duration = r.punchIn && r.punchOut
@@ -719,40 +724,40 @@ export function AttendancePageClient({
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleSelectEmployee(r.id)}
-                          className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                          className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500 shrink-0"
                         />
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white bg-blue-600 shrink-0">
+                        <div className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold text-white bg-blue-600 shrink-0">
                           {r.name.charAt(0)}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-bold text-xs text-zinc-800 dark:text-zinc-100 truncate">{r.name}</p>
-                          <p className="text-[10px] text-zinc-500 uppercase">{r.role.replace(/_/g, " ")}</p>
+                          <p className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">{r.name}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase">{r.role.replace(/_/g, " ")}</p>
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0" style={{ background: cfg.bg, color: cfg.color }}>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold shrink-0 ${cfg.badgeCls}`}>
                         {cfg.icon} {cfg.label}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
                       <div>
-                        <p className="text-[10px] uppercase text-zinc-400">Punch In</p>
-                        <p className="font-semibold text-zinc-700 dark:text-zinc-300">
+                        <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Punch In</p>
+                        <p className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
                           {r.punchIn ? formatTime(r.punchIn) : "—"}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase text-zinc-400">Punch Out</p>
-                        <p className="font-semibold text-zinc-700 dark:text-zinc-300">{formatTime(r.punchOut)}</p>
+                        <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Punch Out</p>
+                        <p className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">{formatTime(r.punchOut)}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase text-zinc-400">Duration</p>
-                        <p className="font-mono font-bold text-zinc-700 dark:text-zinc-300">{duration ?? "—"}</p>
+                        <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Duration</p>
+                        <p className="font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">{duration ?? "—"}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                      <span className="text-[11px] text-zinc-400">Quick Mark:</span>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">Quick Mark:</span>
                       <div className="flex items-center gap-1.5">
                         {(["PRESENT", "ABSENT", "HALF_DAY", "ON_LEAVE"] as const).map((status) => (
                           <button
@@ -760,11 +765,11 @@ export function AttendancePageClient({
                             onClick={() => handleMarkStatus(r.id, status)}
                             disabled={isPending && markingId === r.id}
                             title={STATUS_CONFIG[status].label}
-                            className="w-7 h-7 rounded flex items-center justify-center transition"
-                            style={{
-                              color: r.status === status ? STATUS_CONFIG[status].color : "#A1A1AA",
-                              background: r.status === status ? STATUS_CONFIG[status].bg : "transparent",
-                            }}
+                            className={`w-7 h-7 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                              r.status === status
+                                ? STATUS_CONFIG[status].badgeCls
+                                : "border-transparent text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            }`}
                           >
                             {STATUS_CONFIG[status].icon}
                           </button>
@@ -779,13 +784,13 @@ export function AttendancePageClient({
             <div className="hidden md:block overflow-x-auto">
             <table className="table w-full text-left">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-200 text-xs font-bold text-zinc-500">
+                <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <th className="p-3 w-10 text-center">
                     <input
                       type="checkbox"
                       checked={selectedEmployees.length === records.length && records.length > 0}
                       onChange={toggleSelectAll}
-                      className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500"
                     />
                   </th>
                   <th className="p-3">Employee</th>
@@ -797,10 +802,10 @@ export function AttendancePageClient({
                   <th className="p-3 text-right">Quick Mark</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {records.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-xs text-zinc-400 italic">
+                    <td colSpan={8} className="text-center py-10 text-xs text-slate-400 dark:text-slate-500 italic">
                       No employees active today
                     </td>
                   </tr>
@@ -817,50 +822,49 @@ export function AttendancePageClient({
                     const isChecked = selectedEmployees.includes(r.id);
 
                     return (
-                      <tr key={r.id} className="hover:bg-zinc-50/50 transition">
+                      <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
                         <td className="p-3 text-center">
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => toggleSelectEmployee(r.id)}
-                            className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                            className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500"
                           />
                         </td>
                         <td className="p-3">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white bg-blue-600 flex-shrink-0">
+                            <div className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold text-white bg-blue-600 shrink-0">
                               {r.name.charAt(0)}
                             </div>
                             <div className="flex flex-col">
-                              <span className="font-bold text-xs text-zinc-800">{r.name}</span>
+                              <span className="font-semibold text-xs text-slate-900 dark:text-slate-100">{r.name}</span>
                               <StreakBadge {...getEmployeeStreakInfo(r.id)} />
                             </div>
                           </div>
                         </td>
-                        <td className="p-3 text-xs text-zinc-500 font-semibold uppercase">
+                        <td className="p-3 text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase">
                           {r.role.replace(/_/g, " ")}
                         </td>
                         <td className="p-3 text-center">
                           <span
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
-                            style={{ background: cfg.bg, color: cfg.color }}
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${cfg.badgeCls}`}
                           >
                             {cfg.icon} {cfg.label}
                           </span>
                         </td>
                         <td className="p-3 text-center">
                           <div className="flex flex-col items-center">
-                            <span className="text-xs font-semibold text-zinc-700">
+                            <span className="text-xs font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
                               {r.punchIn ? (
                                 formatTime(r.punchIn)
                               ) : (
-                                <span className="text-[11px] text-zinc-400 font-medium italic">
+                                <span className="text-[11px] text-slate-400 dark:text-slate-500 font-sans font-medium italic">
                                   Not punched in
                                 </span>
                               )}
                             </span>
                             {r.punchInLat && (
-                              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-blue-600 bg-blue-50 px-1 rounded mt-0.5" title={`${r.punchInLat}, ${r.punchInLng}`}>
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-800/50 px-1 rounded mt-0.5" title={`${r.punchInLat}, ${r.punchInLng}`}>
                                 <MapPin className="w-2.5 h-2.5" /> GPS
                               </span>
                             )}
@@ -868,17 +872,17 @@ export function AttendancePageClient({
                         </td>
                         <td className="p-3 text-center">
                           <div className="flex flex-col items-center">
-                            <span className="text-xs font-semibold text-zinc-700">
+                            <span className="text-xs font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
                               {formatTime(r.punchOut)}
                             </span>
                             {r.punchOutLat && (
-                              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded mt-0.5" title={`${r.punchOutLat}, ${r.punchOutLng}`}>
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 px-1 rounded mt-0.5" title={`${r.punchOutLat}, ${r.punchOutLng}`}>
                                 <MapPin className="w-2.5 h-2.5" /> GPS
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="p-3 text-center text-xs font-mono font-bold text-zinc-700">
+                        <td className="p-3 text-center text-xs font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200">
                           {duration ?? "—"}
                         </td>
                         <td className="p-3 text-right">
@@ -889,11 +893,11 @@ export function AttendancePageClient({
                                 onClick={() => handleMarkStatus(r.id, status)}
                                 disabled={isPending && markingId === r.id}
                                 title={STATUS_CONFIG[status].label}
-                                className="w-6 h-6 rounded flex items-center justify-center transition hover:bg-zinc-100"
-                                style={{
-                                  color: r.status === status ? STATUS_CONFIG[status].color : "#D4D4D8",
-                                  background: r.status === status ? STATUS_CONFIG[status].bg : "transparent",
-                                }}
+                                className={`w-7 h-7 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                                  r.status === status
+                                    ? STATUS_CONFIG[status].badgeCls
+                                    : "border-transparent text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                }`}
                               >
                                 {STATUS_CONFIG[status].icon}
                               </button>
@@ -917,16 +921,16 @@ export function AttendancePageClient({
           {/* Layer switcher */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <span className="text-xs font-bold text-zinc-500 whitespace-nowrap">Show Pins:</span>
-              <div className="grid grid-cols-3 sm:inline-flex border border-zinc-200 rounded-xl overflow-hidden text-[11px] sm:text-xs bg-white shadow-sm">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Show Pins:</span>
+              <div className="grid grid-cols-3 sm:inline-flex gap-0.5 p-0.5 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] sm:text-xs bg-white dark:bg-slate-900">
                 {(["both", "punchIn", "punchOut"] as const).map((l) => (
                   <button
                     key={l}
                     onClick={() => setMapLayer(l)}
-                    className={`px-2.5 sm:px-4 py-2 sm:py-1.5 font-bold transition-colors whitespace-nowrap text-center ${
+                    className={`px-2.5 sm:px-3.5 py-1.5 font-semibold rounded transition-colors whitespace-nowrap text-center cursor-pointer ${
                       mapLayer === l
-                        ? "bg-blue-600 text-white"
-                        : "text-zinc-600 hover:bg-zinc-50"
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
                     {l === "both" ? "All Pins" : l === "punchIn" ? "▶ Punch In" : "■ Punch Out"}
@@ -934,7 +938,7 @@ export function AttendancePageClient({
                 ))}
               </div>
             </div>
-            <span className="text-[11px] font-medium text-zinc-500">
+            <span className="text-[11px] font-mono tabular-nums font-medium text-slate-500 dark:text-slate-400">
               {records.filter((r) => r.punchInLat || r.punchOutLat).length} of {records.length} employees have GPS data
             </span>
           </div>
@@ -945,7 +949,7 @@ export function AttendancePageClient({
 
       {/* Tab: Calendar & Heatmap */}
       {!noTabsPermitted && effectiveTab === "heatmap" && (
-        <div className="space-y-8">
+        <div className="space-y-6">
           <TeamHeatmap
             employees={employees}
             records={monthAttendance}
@@ -953,10 +957,10 @@ export function AttendancePageClient({
             year={new Date().getFullYear()}
           />
 
-          <hr className="border-zinc-200" />
+          <hr className="border-slate-200 dark:border-slate-800" />
 
           <div>
-            <h3 className="text-sm font-bold text-zinc-800 mb-3">Individual Audit Calendars</h3>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Individual Audit Calendars</h3>
             <AttendanceCalendarAdmin employees={employees} initialRecords={monthAttendance} />
           </div>
         </div>
@@ -964,54 +968,54 @@ export function AttendancePageClient({
 
       {/* Tab: Shifts & Regularization */}
       {!noTabsPermitted && effectiveTab === "shifts" && (
-        <div className="grid lg:grid-cols-2 gap-6">
+        <div className="grid lg:grid-cols-2 gap-5">
           {/* Regularizations column */}
           <div className="space-y-4">
-            <h3 className="text-sm font-bold text-zinc-800 border-b pb-2 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-zinc-500" /> Attendance Correction Requests
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2.5 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Attendance Correction Requests
             </h3>
 
             {regularizations.length === 0 ? (
-              <div className="p-8 text-center text-xs text-zinc-400 bg-zinc-50 rounded-xl border border-zinc-200 border-dashed">
+              <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200 dark:border-slate-800 border-dashed">
                 No correction requests submitted.
               </div>
             ) : (
-              <div className="space-y-4 overflow-y-auto max-h-[500px]">
+              <div className="space-y-3 overflow-y-auto max-h-[540px] pr-1">
                 {regularizations.map((req) => (
                   <div
                     key={req.id}
-                    className="p-4 rounded-xl border border-zinc-200 bg-white shadow-sm flex flex-col justify-between gap-3"
+                    className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] flex flex-col justify-between gap-3"
                   >
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start gap-2">
                       <div>
-                        <p className="text-xs font-bold text-zinc-800">{req.employee.name}</p>
-                        <p className="text-[10px] text-zinc-400 font-semibold">{new Date(req.date).toLocaleDateString("en-IN")}</p>
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{req.employee.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{new Date(req.date).toLocaleDateString("en-IN")}</p>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
                           req.status === "APPROVED"
-                            ? "bg-emerald-50 text-emerald-700"
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
                             : req.status === "REJECTED"
-                            ? "bg-red-50 text-red-700"
-                            : "bg-amber-50 text-amber-700"
+                            ? "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                            : "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
                         }`}
                       >
                         {req.status}
                       </span>
                     </div>
 
-                    <div className="bg-zinc-50 rounded-lg p-2.5 space-y-1.5 text-xs text-zinc-600">
-                      <p><strong>Reason:</strong> {req.reason}</p>
+                    <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 rounded-md p-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                      <p><strong className="text-slate-800 dark:text-slate-100">Reason:</strong> {req.reason}</p>
                       {req.requestedPunchIn && (
-                        <p><strong>Requested In:</strong> {new Date(req.requestedPunchIn).toLocaleTimeString("en-IN")}</p>
+                        <p className="font-mono tabular-nums"><strong className="font-sans text-slate-800 dark:text-slate-100">Requested In:</strong> {new Date(req.requestedPunchIn).toLocaleTimeString("en-IN")}</p>
                       )}
                       {req.requestedPunchOut && (
-                        <p><strong>Requested Out:</strong> {new Date(req.requestedPunchOut).toLocaleTimeString("en-IN")}</p>
+                        <p className="font-mono tabular-nums"><strong className="font-sans text-slate-800 dark:text-slate-100">Requested Out:</strong> {new Date(req.requestedPunchOut).toLocaleTimeString("en-IN")}</p>
                       )}
                     </div>
 
                     {req.status === "PENDING" ? (
-                      <div className="space-y-2 pt-2 border-t border-zinc-100">
+                      <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <input
                           type="text"
                           placeholder="Review note (optional)..."
@@ -1019,20 +1023,20 @@ export function AttendancePageClient({
                           onChange={(e) =>
                             setReviewNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
                           }
-                          className="w-full p-2 border rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                          className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                         />
                         <div className="flex gap-2">
                           <button
                             onClick={() => handleReviewRegularization(req.id, "REJECTED")}
                             disabled={isPending}
-                            className="flex-1 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 text-xs font-bold transition"
+                            className="flex-1 py-1.5 rounded-md border border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-xs font-semibold transition cursor-pointer"
                           >
                             Reject
                           </button>
                           <button
                             onClick={() => handleReviewRegularization(req.id, "APPROVED")}
                             disabled={isPending}
-                            className="flex-1 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                            className="flex-1 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer"
                           >
                             Approve
                           </button>
@@ -1040,7 +1044,7 @@ export function AttendancePageClient({
                       </div>
                     ) : (
                       req.reviewNote && (
-                        <p className="text-[10px] text-zinc-400 border-t pt-1.5 italic">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-1.5 italic">
                           Reviewer Note: {req.reviewNote} (by {req.reviewedBy?.name})
                         </p>
                       )
@@ -1052,67 +1056,67 @@ export function AttendancePageClient({
           </div>
 
           {/* Shifts column */}
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-zinc-800 border-b pb-2 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-zinc-500" /> Work Shifts Configuration
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2.5 flex items-center gap-2">
+                <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Work Shifts Configuration
               </h3>
 
               {/* Add Shift form */}
-              <div className="p-4 rounded-xl border border-zinc-200 bg-white shadow-sm space-y-3.5">
-                <h4 className="text-xs font-bold text-zinc-700">Add New Shift</h4>
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-3.5">
+                <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Add New Shift</h4>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Shift Name</label>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Shift Name</label>
                     <input
                       type="text"
                       placeholder="e.g. Morning Shift"
                       value={shiftName}
                       onChange={(e) => setShiftName(e.target.value)}
-                      className="w-full p-2 border rounded-lg text-xs bg-zinc-50/50"
+                      className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Start Time</label>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Start Time</label>
                     <input
                       type="time"
                       value={shiftStart}
                       onChange={(e) => setShiftStart(e.target.value)}
-                      className="w-full p-2 border rounded-lg text-xs bg-zinc-50/50 font-mono"
+                      className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">End Time</label>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">End Time</label>
                     <input
                       type="time"
                       value={shiftEnd}
                       onChange={(e) => setShiftEnd(e.target.value)}
-                      className="w-full p-2 border rounded-lg text-xs bg-zinc-50/50 font-mono"
+                      className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Grace Period (Mins)</label>
+                    <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Grace Period (Mins)</label>
                     <input
                       type="number"
                       value={shiftGrace}
                       onChange={(e) => setShiftGrace(Number(e.target.value))}
-                      className="w-full p-2 border rounded-lg text-xs bg-zinc-50/50"
+                      className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 pt-4">
                     <input
                       type="checkbox"
                       id="shiftDefault"
                       checked={shiftDefault}
                       onChange={(e) => setShiftDefault(e.target.checked)}
-                      className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500"
                     />
-                    <label htmlFor="shiftDefault" className="text-xs font-semibold text-zinc-600">
+                    <label htmlFor="shiftDefault" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Set as Default
                     </label>
                   </div>
@@ -1121,7 +1125,7 @@ export function AttendancePageClient({
                 <button
                   onClick={handleCreateShift}
                   disabled={isPending}
-                  className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow"
+                  className="w-full py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Plus className="w-4 h-4" /> Create Shift
                 </button>
@@ -1129,34 +1133,34 @@ export function AttendancePageClient({
             </div>
 
             {/* List of Shifts */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold text-zinc-600">Configured Shifts</h4>
+            <div className="space-y-2.5">
+              <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-300">Configured Shifts</h4>
               {shifts.length === 0 ? (
-                <p className="text-xs text-zinc-400 italic">No shifts configured.</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500 italic">No shifts configured.</p>
               ) : (
                 <div className="grid gap-2">
                   {shifts.map((s) => (
                     <div
                       key={s.id}
-                      className="p-3 border rounded-xl bg-zinc-50/50 flex items-center justify-between text-xs hover:border-zinc-300 transition"
+                      className="p-3 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#0F172A] flex items-center justify-between text-xs hover:border-slate-300 dark:hover:border-slate-700 transition"
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-zinc-800">{s.name}</span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{s.name}</span>
                           {s.isDefault && (
-                            <span className="px-1.5 py-0.2 bg-blue-50 text-blue-600 rounded text-[9px] font-extrabold uppercase">
+                            <span className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/50 rounded text-[9px] font-bold uppercase">
                               Default
                             </span>
                           )}
                         </div>
-                        <p className="text-zinc-500 mt-0.5">
+                        <p className="text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
                           {s.startTime} - {s.endTime} (Grace: {s.gracePeriod}m)
                         </p>
                       </div>
                       <button
                         onClick={() => handleDeleteShift(s.id)}
                         disabled={isPending}
-                        className="p-1 text-zinc-400 hover:text-red-500 transition rounded"
+                        className="p-1.5 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition rounded-md cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1171,40 +1175,41 @@ export function AttendancePageClient({
 
       {/* Tab: Reports */}
       {!noTabsPermitted && effectiveTab === "reports" && (
-        <div className="grid lg:grid-cols-3 gap-6">
+        <div className="grid lg:grid-cols-3 gap-5">
           {/* Left panel: Report selection & Controls */}
-          <div className="space-y-6 lg:col-span-1">
+          <div className="space-y-4 lg:col-span-1">
             {/* 1. Late Arrival & Early Departure */}
-            <div className="p-5 bg-white border border-zinc-200 rounded-2xl shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-600" /> Late / Early Departure
+            <div className="p-4 sm:p-5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg space-y-3.5" style={{ borderTopColor: "#2563EB" }}>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Late / Early Departure
               </h3>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Track employees arriving after shift start or leaving before shift end.
               </p>
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">Start Date</label>
-                  <input
-                    type="date"
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Start Date</label>
+                  <CalendarPicker
                     value={reportStartDate}
-                    onChange={(e) => setReportStartDate(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500"
+                    onChange={setReportStartDate}
+                    clearable={false}
+                    className="w-full"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">End Date</label>
-                  <input
-                    type="date"
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">End Date</label>
+                  <CalendarPicker
                     value={reportEndDate}
-                    onChange={(e) => setReportEndDate(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500"
+                    onChange={setReportEndDate}
+                    minDate={reportStartDate || undefined}
+                    clearable={false}
+                    className="w-full"
                   />
                 </div>
                 <button
                   onClick={handleFetchLateEarly}
                   disabled={isPending}
-                  className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                  className="w-full py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Search className="w-4 h-4" /> Fetch Report
                 </button>
@@ -1212,20 +1217,20 @@ export function AttendancePageClient({
             </div>
 
             {/* 2. Overtime Tracker */}
-            <div className="p-5 bg-white border border-zinc-200 rounded-2xl shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-emerald-600" /> Overtime Tracker
+            <div className="p-4 sm:p-5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg space-y-3.5" style={{ borderTopColor: "#10B981" }}>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Overtime Tracker
               </h3>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Identify hours worked beyond defined shift schedules.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">Month</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Month</label>
                   <select
                     value={overtimeMonth}
                     onChange={(e) => setOvertimeMonth(Number(e.target.value))}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {Array.from({ length: 12 }, (_, i) => (
                       <option key={i + 1} value={i + 1}>
@@ -1235,11 +1240,11 @@ export function AttendancePageClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">Year</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Year</label>
                   <select
                     value={overtimeYear}
                     onChange={(e) => setOvertimeYear(Number(e.target.value))}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {[2025, 2026, 2027].map((yr) => (
                       <option key={yr} value={yr}>
@@ -1252,27 +1257,27 @@ export function AttendancePageClient({
               <button
                 onClick={handleFetchOvertime}
                 disabled={isPending}
-                className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Search className="w-4 h-4" /> Fetch Overtime
               </button>
             </div>
 
             {/* 3. Monthly Compliance PDF */}
-            <div className="p-5 bg-white border border-zinc-200 rounded-2xl shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-purple-600" /> Compliance PDF
+            <div className="p-4 sm:p-5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 border-t-2 rounded-lg space-y-3.5" style={{ borderTopColor: "#7C3AED" }}>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" /> Compliance PDF
               </h3>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Generate a formal monthly compliance and attendance report PDF.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">Month</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Month</label>
                   <select
                     value={complianceMonth}
                     onChange={(e) => setComplianceMonth(Number(e.target.value))}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {Array.from({ length: 12 }, (_, i) => (
                       <option key={i + 1} value={i + 1}>
@@ -1282,11 +1287,11 @@ export function AttendancePageClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-zinc-500 mb-1 uppercase">Year</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Year</label>
                   <select
                     value={complianceYear}
                     onChange={(e) => setComplianceYear(Number(e.target.value))}
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-mono tabular-nums focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                   >
                     {[2025, 2026, 2027].map((yr) => (
                       <option key={yr} value={yr}>
@@ -1299,13 +1304,13 @@ export function AttendancePageClient({
               <div className="space-y-2">
                 <button
                   onClick={handleDownloadCompliance}
-                  className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                  className="w-full py-2 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" /> Download Compliance PDF
                 </button>
                 <button
                   onClick={handleDownloadComplianceExcel}
-                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow transition-colors"
+                  className="w-full py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-4 h-4" /> Download Compliance Excel
                 </button>
@@ -1314,15 +1319,15 @@ export function AttendancePageClient({
           </div>
 
           {/* Right panel: Report View Area */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-5">
             {/* View container */}
-            <div className="p-6 bg-white border border-zinc-200 rounded-2xl shadow-sm min-h-[400px] flex flex-col">
+            <div className="p-4 sm:p-5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-lg min-h-[400px] flex flex-col">
               {/* If no report is loaded */}
               {lateEarlyData.length === 0 && overtimeData.length === 0 && (
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-                  <FileText className="w-10 h-10 text-zinc-300 mb-2" />
-                  <p className="text-sm font-bold text-zinc-700">No Report Data Loaded</p>
-                  <p className="text-xs text-zinc-400 mt-1 max-w-sm">
+                  <FileText className="w-10 h-10 text-slate-300 dark:text-slate-600 mb-2" />
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No Report Data Loaded</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-sm">
                     Select date range or month/year on the left sidebar controls to fetch reports.
                   </p>
                 </div>
@@ -1331,10 +1336,10 @@ export function AttendancePageClient({
               {/* Late / Early Departure Table */}
               {lateEarlyData.length > 0 && (
                 <div className="flex-1 flex flex-col space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <h3 className="text-sm font-bold text-zinc-950">Late Arrival & Early Departure Report</h3>
-                      <p className="text-xs text-zinc-500">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Late Arrival & Early Departure Report</h3>
+                      <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         Date range: {reportStartDate} to {reportEndDate}
                       </p>
                     </div>
@@ -1345,26 +1350,26 @@ export function AttendancePageClient({
                   </div>
 
                   {/* Mobile Vertical Cards (< 768px) */}
-                  <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-100 dark:border-zinc-800 rounded-xl">
+                  <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
                     {lateEarlyData.map((d, i) => (
                       <div key={`mob-le-${i}`} className="p-3.5 space-y-2 text-xs">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-zinc-800 dark:text-zinc-100">{d.employeeName}</span>
-                          <span className="text-zinc-500">{d.date}</span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{d.employeeName}</span>
+                          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">{d.date}</span>
                         </div>
-                        <div className="grid grid-cols-4 gap-2 text-center">
-                          <div><p className="text-[10px] text-zinc-400">In</p><p className="text-zinc-700 dark:text-zinc-300">{d.punchIn}</p></div>
-                          <div><p className="text-[10px] text-zinc-400">Out</p><p className="text-zinc-700 dark:text-zinc-300">{d.punchOut}</p></div>
-                          <div><p className="text-[10px] text-zinc-400">Late</p><p className="font-semibold text-red-600">{d.lateMinutes > 0 ? `${d.lateMinutes}m` : "—"}</p></div>
-                          <div><p className="text-[10px] text-zinc-400">Early</p><p className="font-semibold text-amber-600">{d.earlyMinutes > 0 ? `${d.earlyMinutes}m` : "—"}</p></div>
+                        <div className="grid grid-cols-4 gap-2 text-center font-mono tabular-nums">
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">In</p><p className="text-slate-700 dark:text-slate-300">{d.punchIn}</p></div>
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Out</p><p className="text-slate-700 dark:text-slate-300">{d.punchOut}</p></div>
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Late</p><p className="font-semibold text-rose-600 dark:text-rose-400">{d.lateMinutes > 0 ? `${d.lateMinutes}m` : "—"}</p></div>
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Early</p><p className="font-semibold text-amber-600 dark:text-amber-400">{d.earlyMinutes > 0 ? `${d.earlyMinutes}m` : "—"}</p></div>
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="hidden md:block overflow-x-auto border border-zinc-100 rounded-xl">
-                    <table className="min-w-full divide-y divide-zinc-200 text-xs text-left">
-                      <thead className="bg-zinc-50 text-zinc-500 uppercase font-bold tracking-wider">
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+                    <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-xs text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold tracking-wider">
                         <tr>
                           <th className="px-4 py-3">Employee</th>
                           <th className="px-4 py-3">Date</th>
@@ -1374,17 +1379,17 @@ export function AttendancePageClient({
                           <th className="px-4 py-3 text-right">Early (Min)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 bg-white">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#0F172A]">
                         {lateEarlyData.map((d, i) => (
-                          <tr key={i} className="hover:bg-zinc-50 transition-colors">
-                            <td className="px-4 py-3 font-semibold text-zinc-800">{d.employeeName}</td>
-                            <td className="px-4 py-3 text-zinc-600">{d.date}</td>
-                            <td className="px-4 py-3 text-center text-zinc-600">{d.punchIn}</td>
-                            <td className="px-4 py-3 text-center text-zinc-600">{d.punchOut}</td>
-                            <td className="px-4 py-3 text-right font-semibold text-red-600">
+                          <tr key={i} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{d.employeeName}</td>
+                            <td className="px-4 py-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.date}</td>
+                            <td className="px-4 py-3 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.punchIn}</td>
+                            <td className="px-4 py-3 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.punchOut}</td>
+                            <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400">
                               {d.lateMinutes > 0 ? `${d.lateMinutes}m` : "—"}
                             </td>
-                            <td className="px-4 py-3 text-right font-semibold text-amber-600">
+                            <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400">
                               {d.earlyMinutes > 0 ? `${d.earlyMinutes}m` : "—"}
                             </td>
                           </tr>
@@ -1398,10 +1403,10 @@ export function AttendancePageClient({
               {/* Overtime Table */}
               {overtimeData.length > 0 && (
                 <div className="flex-1 flex flex-col space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <h3 className="text-sm font-bold text-zinc-950">Overtime Details Report</h3>
-                      <p className="text-xs text-zinc-500">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Overtime Details Report</h3>
+                      <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         Period: {new Date(0, overtimeMonth - 1).toLocaleString("en", { month: "long" })} {overtimeYear}
                       </p>
                     </div>
@@ -1412,25 +1417,25 @@ export function AttendancePageClient({
                   </div>
 
                   {/* Mobile Vertical Cards (< 768px) */}
-                  <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-100 dark:border-zinc-800 rounded-xl">
+                  <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
                     {overtimeData.map((d, i) => (
                       <div key={`mob-ot-${i}`} className="p-3.5 space-y-2 text-xs">
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-zinc-800 dark:text-zinc-100">{d.employeeName}</span>
-                          <span className="text-zinc-500">{d.date}</span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{d.employeeName}</span>
+                          <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">{d.date}</span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div><p className="text-[10px] text-zinc-400">Regular</p><p className="text-zinc-700 dark:text-zinc-300">{d.regularHours}h</p></div>
-                          <div><p className="text-[10px] text-zinc-400">Overtime</p><p className="font-bold text-emerald-600">{d.overtimeHours}h ({d.overtimeMinutes}m)</p></div>
-                          <div><p className="text-[10px] text-zinc-400">Total</p><p className="font-semibold text-zinc-800 dark:text-zinc-200">{d.totalHours}h</p></div>
+                        <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Regular</p><p className="text-slate-700 dark:text-slate-300">{d.regularHours}h</p></div>
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Overtime</p><p className="font-bold text-emerald-600 dark:text-emerald-400">{d.overtimeHours}h ({d.overtimeMinutes}m)</p></div>
+                          <div><p className="text-[10px] font-sans text-slate-400 dark:text-slate-500">Total</p><p className="font-semibold text-slate-800 dark:text-slate-200">{d.totalHours}h</p></div>
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="hidden md:block overflow-x-auto border border-zinc-100 rounded-xl">
-                    <table className="min-w-full divide-y divide-zinc-200 text-xs text-left">
-                      <thead className="bg-zinc-50 text-zinc-500 uppercase font-bold tracking-wider">
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+                    <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-xs text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold tracking-wider">
                         <tr>
                           <th className="px-4 py-3">Employee</th>
                           <th className="px-4 py-3">Date</th>
@@ -1440,19 +1445,19 @@ export function AttendancePageClient({
                           <th className="px-4 py-3 text-right">Total Hrs</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 bg-white">
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-[#0F172A]">
                         {overtimeData.map((d, i) => (
-                          <tr key={i} className="hover:bg-zinc-50 transition-colors">
-                            <td className="px-4 py-3 font-semibold text-zinc-800">{d.employeeName}</td>
-                            <td className="px-4 py-3 text-zinc-600">{d.date}</td>
-                            <td className="px-4 py-3 text-right text-zinc-600">{d.regularHours}h</td>
-                            <td className="px-4 py-3 text-right font-semibold text-emerald-600">
+                          <tr key={i} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                            <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">{d.employeeName}</td>
+                            <td className="px-4 py-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.date}</td>
+                            <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">{d.regularHours}h</td>
+                            <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                               {d.overtimeMinutes}m
                             </td>
-                            <td className="px-4 py-3 text-right font-bold text-emerald-600">
+                            <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
                               {d.overtimeHours}h
                             </td>
-                            <td className="px-4 py-3 text-right text-zinc-850 font-medium">{d.totalHours}h</td>
+                            <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 font-semibold">{d.totalHours}h</td>
                           </tr>
                         ))}
                       </tbody>
