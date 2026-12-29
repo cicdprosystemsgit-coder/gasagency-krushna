@@ -140,43 +140,43 @@ function EndpointBlock({ ep }: { ep: Endpoint }) {
   };
 
   return (
-    <div className="card mb-3 overflow-hidden">
-      <button className="w-full flex items-center gap-3 p-4 text-left hover:bg-zinc-50 transition-colors" onClick={() => setOpen(!open)}>
+    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] mb-3 overflow-hidden">
+      <button type="button" className="w-full flex items-center gap-3 p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors" onClick={() => setOpen(!open)}>
         <MethodBadge method={ep.method} />
-        <code className="text-[13px] font-mono font-medium flex-1" style={{ color: "#18181B" }}>{ep.path}</code>
-        <span className="text-[11px] px-2 py-0.5 rounded font-mono" style={{ background: "#F5F3FF", color: "#6D28D9" }}>{ep.scope}</span>
-        {open ? <ChevronDown className="w-4 h-4 text-zinc-400" /> : <ChevronRight className="w-4 h-4 text-zinc-400" />}
+        <code className="text-xs sm:text-[13px] font-mono font-medium flex-1 text-slate-900 dark:text-slate-100 truncate">{ep.path}</code>
+        <span className="text-[11px] px-2 py-0.5 rounded-md font-mono bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 shrink-0">{ep.scope}</span>
+        {open ? <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />}
       </button>
 
       {open && (
-        <div style={{ borderTop: "1px solid #E4E4E7" }}>
+        <div className="border-t border-slate-200 dark:border-slate-800">
           <div className="p-4">
-            <p className="text-[13px] mb-4" style={{ color: "#52525B" }}>{ep.description}</p>
+            <p className="text-xs sm:text-[13px] mb-4 text-slate-600 dark:text-slate-300">{ep.description}</p>
 
             {ep.params && ep.params.length > 0 && (
               <div className="mb-4">
-                <p className="text-[12px] font-semibold mb-2" style={{ color: "#18181B" }}>Query Parameters</p>
-                <div className="rounded-lg overflow-hidden" style={{ border: "1px solid #E4E4E7" }}>
-                  <table className="w-full text-[12px]">
+                <p className="text-xs font-semibold mb-2 text-slate-900 dark:text-white">Query Parameters</p>
+                <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-xs">
                     <thead>
-                      <tr style={{ background: "#F4F4F5" }}>
-                        <th className="text-left px-3 py-2 font-medium" style={{ color: "#52525B" }}>Name</th>
-                        <th className="text-left px-3 py-2 font-medium" style={{ color: "#52525B" }}>Type</th>
-                        <th className="text-left px-3 py-2 font-medium" style={{ color: "#52525B" }}>Required</th>
-                        <th className="text-left px-3 py-2 font-medium" style={{ color: "#52525B" }}>Description</th>
+                      <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+                        <th className="text-left px-3 py-2 font-semibold text-slate-600 dark:text-slate-400">Name</th>
+                        <th className="text-left px-3 py-2 font-semibold text-slate-600 dark:text-slate-400">Type</th>
+                        <th className="text-left px-3 py-2 font-semibold text-slate-600 dark:text-slate-400">Required</th>
+                        <th className="text-left px-3 py-2 font-semibold text-slate-600 dark:text-slate-400">Description</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {ep.params.map((p) => (
-                        <tr key={p.name} style={{ borderTop: "1px solid #F4F4F5" }}>
-                          <td className="px-3 py-2"><code className="font-mono" style={{ color: "#2563EB" }}>{p.name}</code></td>
-                          <td className="px-3 py-2" style={{ color: "#71717A" }}>{p.type}</td>
+                        <tr key={p.name}>
+                          <td className="px-3 py-2"><code className="font-mono text-blue-600 dark:text-blue-400">{p.name}</code></td>
+                          <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{p.type}</td>
                           <td className="px-3 py-2">
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ background: p.required ? "#FEE2E2" : "#F4F4F5", color: p.required ? "#991B1B" : "#71717A" }}>
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${p.required ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"}`}>
                               {p.required ? "required" : "optional"}
                             </span>
                           </td>
-                          <td className="px-3 py-2" style={{ color: "#52525B" }}>{p.desc}</td>
+                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{p.desc}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -186,13 +186,13 @@ function EndpointBlock({ ep }: { ep: Endpoint }) {
             )}
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-[12px] font-semibold" style={{ color: "#18181B" }}>Response (200 OK)</p>
-                <button onClick={() => copy(ep.response)} className="flex items-center gap-1 text-[11px]" style={{ color: "#A1A1AA" }}>
-                  {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} Copy
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">Response (200 OK)</p>
+                <button type="button" onClick={() => copy(ep.response)} className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                  {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />} Copy
                 </button>
               </div>
-              <pre className="rounded-lg p-3 text-[12px] font-mono overflow-x-auto" style={{ background: "#18181B", color: "#D4D4D8" }}>
+              <pre className="rounded-lg p-3 text-xs font-mono overflow-x-auto bg-slate-900 dark:bg-slate-950 text-slate-200 border border-slate-800">
                 {ep.response}
               </pre>
             </div>
@@ -231,22 +231,26 @@ function verifyWebhook(rawBody, signature, secret) {
 }`;
 
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-6">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#EFF6FF" }}>
-          <BookOpen className="w-5 h-5" style={{ color: "#2563EB" }} />
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5 flex items-center gap-3">
+        <div className="w-9 h-9 rounded-md flex items-center justify-center bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 shrink-0">
+          <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
         </div>
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>API Documentation</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>REST API for third-party integrations — base URL: <code className="font-mono text-[12px]">{BASE}/api/v1</code></p>
+          <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">API Documentation</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">REST API for third-party integrations — base URL: <code className="font-mono text-xs text-slate-700 dark:text-slate-300">{BASE}/api/v1</code></p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 mb-6 p-1 rounded-lg w-fit" style={{ background: "#F4F4F5" }}>
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
         {(["endpoints", "auth", "scopes", "webhooks"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-all capitalize"
-            style={{ background: tab === t ? "#FFFFFF" : "transparent", color: tab === t ? "#18181B" : "#71717A", boxShadow: tab === t ? "0 1px 2px rgba(0,0,0,0.05)" : "none" }}>
+          <button
+            type="button"
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors capitalize ${tab === t ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+          >
             {t}
           </button>
         ))}
@@ -262,24 +266,24 @@ function verifyWebhook(rawBody, signature, secret) {
       {/* Authentication */}
       {tab === "auth" && (
         <div className="space-y-4">
-          <div className="card p-5">
+          <div className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
             <div className="flex items-center gap-2 mb-3">
-              <Key className="w-4 h-4" style={{ color: "#2563EB" }} />
-              <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Bearer Token Authentication</p>
+              <Key className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Bearer Token Authentication</p>
             </div>
-            <p className="text-[13px] mb-4" style={{ color: "#52525B" }}>
-              All API requests must include your API key as a Bearer token in the <code className="font-mono text-[12px] px-1 rounded" style={{ background: "#F4F4F5" }}>Authorization</code> header.
+            <p className="text-xs sm:text-[13px] mb-4 text-slate-600 dark:text-slate-300">
+              All API requests must include your API key as a Bearer token in the <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100">Authorization</code> header.
               Generate API keys from <strong>Admin → API Gateway</strong>.
             </p>
-            <div className="flex items-start justify-between gap-2 p-3 rounded-lg" style={{ background: "#18181B" }}>
-              <pre className="text-[12px] font-mono text-zinc-300 flex-1 overflow-x-auto">{curlExample}</pre>
-              <button onClick={() => copy(curlExample, "curl")} className="flex-shrink-0 mt-1">
-                {copied === "curl" ? <CheckCircle2 className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4 text-zinc-500" />}
+            <div className="flex items-start justify-between gap-2 p-3 rounded-lg bg-slate-900 dark:bg-slate-950 border border-slate-800">
+              <pre className="text-xs font-mono text-slate-200 flex-1 overflow-x-auto">{curlExample}</pre>
+              <button type="button" onClick={() => copy(curlExample, "curl")} className="shrink-0 mt-0.5 text-slate-400 hover:text-slate-200">
+                {copied === "curl" ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
               </button>
             </div>
           </div>
-          <div className="card p-5">
-            <p className="text-[14px] font-semibold mb-2" style={{ color: "#18181B" }}>Error Responses</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
+            <p className="text-sm font-semibold mb-3 text-slate-900 dark:text-white">Error Responses</p>
             <div className="space-y-2">
               {[
                 { code: "401 Unauthorized", msg: "Missing or invalid API key" },
@@ -287,9 +291,9 @@ function verifyWebhook(rawBody, signature, secret) {
                 { code: "429 Too Many Requests", msg: "Rate limit exceeded" },
                 { code: "500 Internal Server Error", msg: "Server-side error" },
               ].map(({ code, msg }) => (
-                <div key={code} className="flex items-center gap-3 text-[13px]">
-                  <code className="font-mono text-[11px] px-2 py-0.5 rounded flex-shrink-0" style={{ background: "#FEF2F2", color: "#B91C1C" }}>{code}</code>
-                  <span style={{ color: "#52525B" }}>{msg}</span>
+                <div key={code} className="flex items-center gap-3 text-xs sm:text-[13px]">
+                  <code className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 shrink-0">{code}</code>
+                  <span className="text-slate-600 dark:text-slate-300">{msg}</span>
                 </div>
               ))}
             </div>
@@ -299,24 +303,29 @@ function verifyWebhook(rawBody, signature, secret) {
 
       {/* Scopes */}
       {tab === "scopes" && (
-        <div className="card overflow-hidden">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
           {/* Mobile Vertical Cards (< 768px) */}
-          <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+          <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {SCOPES.map(({ scope, desc }) => (
               <div key={`mob-sc-${scope}`} className="p-3.5 space-y-1 text-xs">
-                <code className="font-mono text-[11px] px-2 py-0.5 rounded inline-block" style={{ background: "#F5F3FF", color: "#6D28D9" }}>{scope}</code>
-                <p className="text-zinc-600 dark:text-zinc-300">{desc}</p>
+                <code className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 inline-block">{scope}</code>
+                <p className="text-slate-600 dark:text-slate-300">{desc}</p>
               </div>
             ))}
           </div>
           <div className="hidden md:block overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Scope</th><th>Description</th></tr></thead>
-            <tbody>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+                <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Scope</th>
+                <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Description</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {SCOPES.map(({ scope, desc }) => (
-                <tr key={scope}>
-                  <td><code className="font-mono text-[12px] px-2 py-0.5 rounded" style={{ background: "#F5F3FF", color: "#6D28D9" }}>{scope}</code></td>
-                  <td className="text-[13px]" style={{ color: "#52525B" }}>{desc}</td>
+                <tr key={scope} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  <td className="px-4 py-3"><code className="font-mono text-xs px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60">{scope}</code></td>
+                  <td className="px-4 py-3 text-xs sm:text-[13px] text-slate-600 dark:text-slate-300">{desc}</td>
                 </tr>
               ))}
             </tbody>
@@ -328,32 +337,32 @@ function verifyWebhook(rawBody, signature, secret) {
       {/* Webhooks */}
       {tab === "webhooks" && (
         <div className="space-y-4">
-          <div className="card p-5">
+          <div className="rounded-lg border-t-2 border-t-violet-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
             <div className="flex items-center gap-2 mb-3">
-              <Globe className="w-4 h-4" style={{ color: "#7C3AED" }} />
-              <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Webhook Events</p>
+              <Globe className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Webhook Events</p>
             </div>
-            <p className="text-[13px] mb-4" style={{ color: "#52525B" }}>
-              GasAgency sends a signed <code className="font-mono text-[12px]">POST</code> request to your endpoint when events occur.
-              Verify the signature using the <code className="font-mono text-[12px]">X-GasAgency-Signature</code> header.
+            <p className="text-xs sm:text-[13px] mb-4 text-slate-600 dark:text-slate-300">
+              GasAgency sends a signed <code className="font-mono text-xs px-1 rounded bg-slate-100 dark:bg-slate-800">POST</code> request to your endpoint when events occur.
+              Verify the signature using the <code className="font-mono text-xs px-1 rounded bg-slate-100 dark:bg-slate-800">X-GasAgency-Signature</code> header.
             </p>
             <div className="space-y-2">
               {WEBHOOK_EVENTS.map(({ event, desc }) => (
-                <div key={event} className="flex items-center gap-3 p-3 rounded-lg" style={{ background: "#F4F4F5" }}>
-                  <code className="font-mono text-[12px] flex-shrink-0" style={{ color: "#7C3AED" }}>{event}</code>
-                  <span className="text-[13px]" style={{ color: "#52525B" }}>{desc}</span>
+                <div key={event} className="flex items-center gap-3 p-3 rounded-md bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                  <code className="font-mono text-xs text-violet-600 dark:text-violet-400 shrink-0">{event}</code>
+                  <span className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300">{desc}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="card p-5">
-            <p className="text-[14px] font-semibold mb-3" style={{ color: "#18181B" }}>Signature Verification</p>
-            <p className="text-[13px] mb-3" style={{ color: "#52525B" }}>Each webhook carries a <code className="font-mono text-[12px]">X-GasAgency-Signature: sha256=...</code> header. Verify it to prevent spoofing:</p>
-            <div className="flex items-start justify-between gap-2 p-3 rounded-lg" style={{ background: "#18181B" }}>
-              <pre className="text-[12px] font-mono text-zinc-300 flex-1 overflow-x-auto">{webhookVerifyExample}</pre>
-              <button onClick={() => copy(webhookVerifyExample, "wh")} className="flex-shrink-0 mt-1">
-                {copied === "wh" ? <CheckCircle2 className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4 text-zinc-500" />}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5">
+            <p className="text-sm font-semibold mb-2 text-slate-900 dark:text-white">Signature Verification</p>
+            <p className="text-xs sm:text-[13px] mb-3 text-slate-600 dark:text-slate-300">Each webhook carries a <code className="font-mono text-xs px-1 rounded bg-slate-100 dark:bg-slate-800">X-GasAgency-Signature: sha256=...</code> header. Verify it to prevent spoofing:</p>
+            <div className="flex items-start justify-between gap-2 p-3 rounded-lg bg-slate-900 dark:bg-slate-950 border border-slate-800">
+              <pre className="text-xs font-mono text-slate-200 flex-1 overflow-x-auto">{webhookVerifyExample}</pre>
+              <button type="button" onClick={() => copy(webhookVerifyExample, "wh")} className="shrink-0 mt-0.5 text-slate-400 hover:text-slate-200">
+                {copied === "wh" ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
               </button>
             </div>
           </div>

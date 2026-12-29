@@ -2,6 +2,7 @@ import { inngest } from "./client";
 import { prisma } from "@/lib/prisma";
 import { executeFullBackup } from "@/lib/backup-orchestrator";
 import { runDailySecurityDigest } from "@/lib/server/security-alerts";
+import { runSubscriptionExpiryReminders } from "@/lib/server/subscription-reminders";
 
 // ── Job 1: Daily Stock Snapshot ───────────────────────────────────────────────
 export const dailyStockSnapshot = inngest.createFunction(
@@ -451,6 +452,17 @@ export const dailySecurityDigest = inngest.createFunction(
   }
 );
 
+// ── Job 10: Subscription expiry reminders (9:00 AM IST) ───────────────────────
+// docs/SUBSCRIPTION_LOCK_PLAN.md §7: in-app + push to ADMIN / MANAGER at 7, 3 and 1 days before
+// expiry, at expiry (grace) and when read-only mode starts. Each stage is sent once per expiry
+// date (Agency.expiryNoticeKey).
+export const subscriptionExpiryCheck = inngest.createFunction(
+  { id: "subscription-expiry-check", triggers: [{ cron: "30 3 * * *" }] },
+  async ({ step }: { step: { run: <T>(id: string, fn: () => Promise<T>) => Promise<T> } }) => {
+    return step.run("send-subscription-reminders", () => runSubscriptionExpiryReminders());
+  }
+);
+
 export const functions = [
   dailyStockSnapshot,
   documentExpiryReminder,
@@ -461,4 +473,5 @@ export const functions = [
   dailyAttendanceAlert,
   deliveryPhotoBackupJob, // Job 8 — S3 photo backup
   dailySecurityDigest,    // Job 9 — Security AuditLog daily digest & backup freshness check
+  subscriptionExpiryCheck, // Job 10 — subscription expiry reminders (read-only lock)
 ];

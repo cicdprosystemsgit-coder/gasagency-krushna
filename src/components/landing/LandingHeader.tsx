@@ -93,6 +93,7 @@ export function LandingHeader() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            suppressHydrationWarning
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             title={isDark ? "Switch to light mode" : "Switch to dark mode"}
@@ -120,6 +121,7 @@ export function LandingHeader() {
 
           <button
             type="button"
+            suppressHydrationWarning
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}

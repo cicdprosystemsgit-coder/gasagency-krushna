@@ -316,7 +316,7 @@ export function CylinderLoader({
   if (fullscreen) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-md transition-all duration-300">
-        <div className="p-8 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-2xl shadow-slate-900/10 flex flex-col items-center justify-center">
+        <div className="p-8 rounded-lg bg-white/95 dark:bg-[#0F172A]/95 border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center">
           {loaderBody}
         </div>
       </div>

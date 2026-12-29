@@ -236,19 +236,19 @@ export function AddExpenseModal({
         </div>
 
         {/* User Details Card */}
-        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 border flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-xs shadow">
+        <div className="bg-slate-50 dark:bg-slate-900/60 rounded-lg p-3 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shrink-0">
             {user.name?.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               {user.name}
             </div>
             {user.email && (
-              <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user.email}</div>
             )}
           </div>
-          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700 uppercase">
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 uppercase shrink-0">
             {user.role}
           </span>
         </div>
@@ -407,18 +407,18 @@ export function AddExpenseModal({
         </div>
 
         {/* Buttons */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t">
+        <div className="flex items-center justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border text-xs font-semibold hover:bg-slate-50"
+            className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSubmitting || isUploading}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold text-xs shadow-md transition disabled:opacity-50 flex items-center gap-1.5"
+            className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors disabled:opacity-50 flex items-center gap-1.5"
           >
             {isSubmitting || isUploading ? (
               <>

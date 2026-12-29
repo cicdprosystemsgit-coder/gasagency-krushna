@@ -8,6 +8,8 @@ import { getLocalDayBounds } from "@/lib/stock-accounting";
 import { formDataToObject, firstError } from "@/lib/validation/common";
 import { DeliveryFormSchema } from "@/lib/validation/deliveries";
 import { parseCoord } from "@/lib/validation/godown";
+import { normalizeUtrNo, resolveDeliveryOnlineAmount } from "@/lib/upi";
+import { pickAuthorizedUpiAccount, resolveDeliveryBoyUpiAccounts } from "@/lib/server/upi-accounts";
 
 async function resolveActiveTripLogIdTx(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
@@ -61,6 +63,9 @@ interface ParsedDeliveryInput {
   customerCardUrl: string | null;
   additionalImageUrl: string | null;
   photosCapturedAt: Date | null;
+  utrNo: string | null;
+  upiRequestId: string | null;
+  upiAccountId: string | null;
 }
 
 function parseDeliveryFormData(formData: FormData, productSaleRate: number): ParsedDeliveryInput {
@@ -129,6 +134,11 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
   const photosCapturedAt = (paymentReceiptUrl || customerCardUrl || additionalImageUrl)
     ? new Date()
     : null;
+  const rawUtr = String(formData.get("utrNo") ?? "").trim();
+  const utrNo = rawUtr ? normalizeUtrNo(rawUtr) : null;
+  const upiRequestId = String(formData.get("upiRequestId") ?? "").trim() || null;
+  const rawUpiAccountId = String(formData.get("upiAccountId") ?? "").trim() || null;
+  const upiAccountId = rawUpiAccountId === "legacy-default" ? null : rawUpiAccountId;
 
   const rawNotes = (formData.get("notes") as string) || "";
   const noteParts: string[] = [];
@@ -165,6 +175,9 @@ function parseDeliveryFormData(formData: FormData, productSaleRate: number): Par
     customerCardUrl,
     additionalImageUrl,
     photosCapturedAt,
+    utrNo,
+    upiRequestId,
+    upiAccountId,
   };
 }
 
@@ -216,7 +229,7 @@ export async function createDeliveryRecord(formData: FormData) {
   const [customer, product] = await Promise.all([
     prisma.customer.findFirst({
       where: { id: customerId, agencyId: session.agencyId },
-      select: { id: true },
+      select: { id: true, type: true },
     }),
     prisma.product.findFirst({
       where: { id: productId, agencyId: session.agencyId },
@@ -228,8 +241,95 @@ export async function createDeliveryRecord(formData: FormData) {
 
   const parsed = parseDeliveryFormData(formData, product.saleRate);
 
-  // ── Transactionally create delivery + optional credit ledger entry ────────
-  const [delivery] = await prisma.$transaction(async (tx) => {
+  let resolvedUpiAccountId: string | null = parsed.upiAccountId;
+  if (resolvedUpiAccountId) {
+    if (session.role === "DELIVERY_BOY") {
+      const resolved = await resolveDeliveryBoyUpiAccounts(prisma, session.agencyId!, session.userId);
+      const allowed = pickAuthorizedUpiAccount(resolved, resolvedUpiAccountId);
+      if (!allowed) {
+        return { error: "Selected UPI / Merchant account is not assigned to you." };
+      }
+    } else {
+      const validAcc = await prisma.agencyUpiAccount.findFirst({
+        where: { id: resolvedUpiAccountId, agencyId: session.agencyId!, isActive: true },
+        select: { id: true },
+      });
+      if (!validAcc) return { error: "Selected UPI / Merchant account not found." };
+    }
+  } else if (parsed.upiRequestId) {
+    const reqRow = await prisma.upiPaymentRequest.findFirst({
+      where: { id: parsed.upiRequestId, agencyId: session.agencyId! },
+      select: { upiAccountId: true },
+    });
+    if (reqRow?.upiAccountId) resolvedUpiAccountId = reqRow.upiAccountId;
+  }
+
+  if (parsed.utrNo) {
+    const [dupDelivery, dupUpi] = await Promise.all([
+      prisma.deliveryRecord.findFirst({
+        where: { agencyId: session.agencyId, utrNo: parsed.utrNo },
+        select: { id: true },
+      }),
+      prisma.upiPaymentRequest.findFirst({
+        where: {
+          agencyId: session.agencyId,
+          utrNo: parsed.utrNo,
+          status: "CONFIRMED",
+          ...(parsed.upiRequestId ? { id: { not: parsed.upiRequestId } } : {}),
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (dupDelivery || dupUpi) {
+      return {
+        error: `UTR / Ref ${parsed.utrNo} has already been used for another payment. Please verify the payment receipt.`,
+      };
+    }
+  }
+
+  if (parsed.upiRequestId) {
+    const upiReq = await prisma.upiPaymentRequest.findFirst({
+      where: {
+        id: parsed.upiRequestId,
+        agencyId: session.agencyId!,
+        deliveryBoyId: session.userId,
+      },
+      select: { id: true, amount: true, status: true, deliveryRecordId: true, upiAccountId: true },
+    });
+    if (!upiReq) {
+      return { error: "Linked UPI QR payment request was not found." };
+    }
+    if (upiReq.status === "CANCELLED") {
+      return { error: "Linked UPI QR payment was cancelled. Please generate a new QR." };
+    }
+    if (upiReq.deliveryRecordId) {
+      return { error: "This UPI QR payment is already linked to another delivery." };
+    }
+
+    const expectedOnlineAmount = resolveDeliveryOnlineAmount({
+      paymentMode: parsed.paymentMode,
+      partialCollectionMode: parsed.partialCollectionMode,
+      effectiveCash: parsed.effectiveCash,
+      effectiveCredit: parsed.effectiveCredit,
+      customerType: customer.type,
+    });
+    if (expectedOnlineAmount <= 0) {
+      return { error: "Cannot link a UPI QR payment to a non-online delivery." };
+    }
+    if (Math.abs(upiReq.amount - expectedOnlineAmount) > 0.01) {
+      return {
+        error: `UPI QR amount (₹${upiReq.amount.toFixed(2)}) does not match the online payment amount (₹${expectedOnlineAmount.toFixed(2)}). Please regenerate the QR for the exact amount.`,
+      };
+    }
+    if (!resolvedUpiAccountId && upiReq.upiAccountId) {
+      resolvedUpiAccountId = upiReq.upiAccountId;
+    }
+  }
+
+  let delivery;
+  try {
+    // ── Transactionally create delivery + optional credit ledger entry ────────
+    [delivery] = await prisma.$transaction(async (tx) => {
     const activeTripLogId = await resolveActiveTripLogIdTx(
       tx,
       session.agencyId!,
@@ -263,10 +363,13 @@ export async function createDeliveryRecord(formData: FormData) {
         customerCardUrl: parsed.customerCardUrl,
         additionalImageUrl: parsed.additionalImageUrl,
         photosCapturedAt: parsed.photosCapturedAt,
+        utrNo: parsed.utrNo,
+        upiAccountId: resolvedUpiAccountId,
       },
       include: {
         customer: { select: { name: true, phone: true, address: true, type: true, customerCode: true } },
         product: { select: { name: true, saleRate: true } },
+        upiAccount: { select: { id: true, label: true, upiId: true } },
       },
     });
 
@@ -294,8 +397,41 @@ export async function createDeliveryRecord(formData: FormData) {
       });
     }
 
+    if (parsed.upiRequestId) {
+      const upiReq = await tx.upiPaymentRequest.findFirst({
+        where: {
+          id: parsed.upiRequestId,
+          agencyId: session.agencyId!,
+          deliveryBoyId: session.userId,
+          deliveryRecordId: null,
+        },
+        select: { id: true, status: true, confirmedAt: true, utrNo: true },
+      });
+      if (upiReq && upiReq.status !== "CANCELLED") {
+        await tx.upiPaymentRequest.update({
+          where: { id: upiReq.id },
+          data: {
+            deliveryRecordId: d.id,
+            customerId,
+            status: "CONFIRMED",
+            utrNo: parsed.utrNo ?? upiReq.utrNo,
+            confirmedAt: upiReq.confirmedAt ?? new Date(),
+          },
+        });
+      }
+    }
+
     return [d];
-  });
+    });
+  } catch (e) {
+    const code = typeof e === "object" && e !== null ? (e as { code?: string }).code : undefined;
+    if (code === "P2002") {
+      return {
+        error: `UTR / Ref ${parsed.utrNo ?? ""} has already been used for another payment. Please verify the payment receipt.`,
+      };
+    }
+    throw e;
+  }
 
   revalidateDeliveryPaths(parsed.paymentMode);
   return { delivery };
@@ -344,7 +480,48 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
 
   const parsed = parseDeliveryFormData(formData, product.saleRate);
 
-  const deliveries = await prisma.$transaction(async (tx) => {
+  let resolvedMultiUpiAccountId: string | null = parsed.upiAccountId;
+  if (resolvedMultiUpiAccountId) {
+    if (session.role === "DELIVERY_BOY") {
+      const resolved = await resolveDeliveryBoyUpiAccounts(prisma, session.agencyId!, session.userId);
+      const allowed = pickAuthorizedUpiAccount(resolved, resolvedMultiUpiAccountId);
+      if (!allowed) {
+        return { error: "Selected UPI / Merchant account is not assigned to you." };
+      }
+    } else {
+      const validAcc = await prisma.agencyUpiAccount.findFirst({
+        where: { id: resolvedMultiUpiAccountId, agencyId: session.agencyId!, isActive: true },
+        select: { id: true },
+      });
+      if (!validAcc) return { error: "Selected UPI / Merchant account not found." };
+    }
+  }
+
+  if (parsed.utrNo) {
+    const [dupDelivery, dupUpi] = await Promise.all([
+      prisma.deliveryRecord.findFirst({
+        where: { agencyId: session.agencyId, utrNo: parsed.utrNo },
+        select: { id: true },
+      }),
+      prisma.upiPaymentRequest.findFirst({
+        where: {
+          agencyId: session.agencyId,
+          utrNo: parsed.utrNo,
+          status: "CONFIRMED",
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (dupDelivery || dupUpi) {
+      return {
+        error: `UTR / Ref ${parsed.utrNo} has already been used for another payment. Please verify the payment receipt.`,
+      };
+    }
+  }
+
+  let deliveries;
+  try {
+    deliveries = await prisma.$transaction(async (tx) => {
     const activeTripLogId = await resolveActiveTripLogIdTx(
       tx,
       session.agencyId!,
@@ -379,10 +556,13 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
           customerCardUrl: parsed.customerCardUrl,
           additionalImageUrl: parsed.additionalImageUrl,
           photosCapturedAt: parsed.photosCapturedAt,
+          utrNo: parsed.utrNo,
+          upiAccountId: resolvedMultiUpiAccountId,
         },
         include: {
           customer: { select: { name: true, phone: true, address: true, type: true, customerCode: true } },
           product: { select: { name: true, saleRate: true } },
+          upiAccount: { select: { id: true, label: true, upiId: true } },
         },
       });
 
@@ -412,7 +592,16 @@ export async function createMultipleDeliveryRecords(formData: FormData) {
       created.push(d);
     }
     return created;
-  });
+    });
+  } catch (e) {
+    const code = typeof e === "object" && e !== null ? (e as { code?: string }).code : undefined;
+    if (code === "P2002") {
+      return {
+        error: `UTR / Ref ${parsed.utrNo ?? ""} has already been used for another payment. Please verify the payment receipt.`,
+      };
+    }
+    throw e;
+  }
 
   revalidateDeliveryPaths(parsed.paymentMode);
   return { deliveries };

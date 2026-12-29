@@ -7,6 +7,8 @@ import { getClientIp } from "@/lib/server/crypto-utils";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import type { Role } from "@/generated/prisma";
+import { getAgencyAccess } from "@/lib/server/subscription-lock";
+import { SUBSCRIPTION_LOCKED_CODE, SUBSCRIPTION_LOCKED_ERROR } from "@/lib/subscription-access";
 
 export type ApiCaller = {
   /** "api_key" = external integration, "user" = mobile app user JWT */
@@ -71,6 +73,20 @@ function auditApiKeyUse(req: NextRequest, keyId: string, agencyId: string) {
 }
 
 /**
+ * Subscription read-only lock (docs/SUBSCRIPTION_LOCK_PLAN.md §4.3): reads keep working,
+ * writes get 403 SUBSCRIPTION_LOCKED. Fresh DB state, not the cache.
+ */
+async function refuseIfLocked(req: NextRequest, agencyId: string): Promise<NextResponse | null> {
+  if (!WRITE_METHODS.has(req.method.toUpperCase())) return null;
+  const access = await getAgencyAccess(agencyId);
+  if (!access?.readOnly) return null;
+  return NextResponse.json(
+    { error: SUBSCRIPTION_LOCKED_ERROR, code: SUBSCRIPTION_LOCKED_CODE },
+    { status: 403 }
+  );
+}
+
+/**
  * Shared API v1 auth middleware
  * Validates either:
  * 1. External developer API key (Bearer gak_...)
@@ -108,6 +124,8 @@ export async function withApiAuth(
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
     auditApiKeyUse(req, result.keyId!, result.agencyId);
+    const locked = await refuseIfLocked(req, result.agencyId);
+    if (locked) return locked;
     return handler(result.agencyId, result.scopes ?? [], undefined, { kind: "api_key" });
   }
 
@@ -122,6 +140,8 @@ export async function withApiAuth(
     if (!user) {
       return NextResponse.json({ error: "Invalid or expired authorization token" }, { status: 401 });
     }
+    const locked = await refuseIfLocked(req, payload.agencyId);
+    if (locked) return locked;
     const scopes = await scopesForUser(user.id);
     return handler(payload.agencyId, scopes, user.id, { kind: "user", userId: user.id, role: user.role });
   }

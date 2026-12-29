@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useTransition } from "react";
 import { useLocale } from "next-intl";
 import { SUPPORTED_LOCALES, LocaleCode } from "@/lib/locale";
-import { setLocaleCookie, setGoogleTranslateCookie } from "@/app/actions/locale";
+import { setLocaleCookie } from "@/app/actions/locale";
 import Script from "next/script";
 
 declare global {
@@ -92,27 +92,86 @@ const GOOGLE_TRANSLATE_LANGUAGES = [
 ];
 
 /**
- * Reads the googtrans cookie to find which Google language is active.
+ * Reads all googtrans cookies to find which Google language is active.
  * The cookie format is: /en/<langCode>
  */
 function readActiveGoogleLang(): string {
   if (typeof document === "undefined") return "";
-  const match = document.cookie.match(/(^|;)\s*googtrans\s*=\s*([^;]+)/);
-  if (!match) return "";
-  const raw = decodeURIComponent(match[2]);
-  const parts = raw.split("/");
-  const lang = parts[parts.length - 1];
-  return lang && lang !== "en" ? lang : "";
+  const cookies = document.cookie.split(";");
+  for (const item of cookies) {
+    const eqIdx = item.indexOf("=");
+    if (eqIdx === -1) continue;
+    const name = item.slice(0, eqIdx).trim();
+    if (name !== "googtrans") continue;
+    const raw = decodeURIComponent(item.slice(eqIdx + 1).trim());
+    const parts = raw.split("/").filter(Boolean);
+    const lang = parts[parts.length - 1];
+    if (lang && lang !== "en") return lang;
+  }
+  return "";
+}
+
+function getCookieDomainCandidates(hostname: string): string[] {
+  const candidates: string[] = [""];
+  if (
+    !hostname ||
+    hostname === "localhost" ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(hostname) ||
+    hostname.includes(":")
+  ) {
+    return candidates;
+  }
+  const parts = hostname.split(".").filter(Boolean);
+  for (let i = 0; i <= parts.length - 2; i++) {
+    const sub = parts.slice(i).join(".");
+    candidates.push(sub, `.${sub}`);
+  }
+  return candidates;
+}
+
+function getCookiePathCandidates(): string[] {
+  const paths = new Set<string>(["/"]);
+  if (typeof window !== "undefined" && window.location.pathname) {
+    const p = window.location.pathname;
+    paths.add(p);
+    const trimmed = p.replace(/\/$/, "");
+    if (trimmed) paths.add(trimmed);
+  }
+  return Array.from(paths);
 }
 
 function clearGoogleTranslateCookies() {
   if (typeof document === "undefined") return;
-  document.cookie = "googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-  document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=${window.location.hostname}`;
+  const domains = getCookieDomainCandidates(window.location.hostname);
+  const paths = getCookiePathCandidates();
+  const isHttps = window.location.protocol === "https:";
+
+  for (const domain of domains) {
+    const domainPart = domain ? `; domain=${domain}` : "";
+    for (const path of paths) {
+      document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=${path}${domainPart}; SameSite=Lax`;
+      if (isHttps) {
+        document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=${path}${domainPart}; SameSite=Lax; Secure`;
+      }
+    }
+  }
+
+  // Fallback: if a public-suffix domain cookie still survives deletion, neutralize it to /en/en
+  if (readActiveGoogleLang()) {
+    for (const domain of domains) {
+      const domainPart = domain ? `; domain=${domain}` : "";
+      document.cookie = `googtrans=/en/en; path=/${domainPart}; max-age=31536000; SameSite=Lax`;
+    }
+  }
+
+  if (window.location.hash && window.location.hash.startsWith("#googtrans")) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
 }
 
 function setClientGoogleTranslateCookies(langCode: string) {
   if (typeof document === "undefined") return;
+  clearGoogleTranslateCookies();
   document.cookie = `googtrans=/en/${langCode}; path=/; max-age=31536000; SameSite=Lax`;
   if (window.location.hostname !== "localhost" && !/^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname)) {
     document.cookie = `googtrans=/en/${langCode}; path=/; domain=${window.location.hostname}; max-age=31536000; SameSite=Lax`;
@@ -145,6 +204,8 @@ export function LanguageSwitcher() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const timers: number[] = [];
+
     const initWidget = () => {
       try {
         const TranslateEl = getGoogleTranslateElement();
@@ -162,9 +223,13 @@ export function LanguageSwitcher() {
       const savedLang = readActiveGoogleLang();
       if (savedLang) {
         setActiveGoogleLang(savedLang);
-        setTimeout(() => {
-          applyGoogleTranslate(savedLang);
-        }, 500);
+        const delays = [300, 800, 1500];
+        delays.forEach((delay) => {
+          const id = window.setTimeout(() => {
+            applyGoogleTranslate(savedLang);
+          }, delay);
+          timers.push(id);
+        });
       }
     };
 
@@ -173,11 +238,15 @@ export function LanguageSwitcher() {
     // Sync cookie state right after hydration & handle already-loaded script across SPA routes
     Promise.resolve().then(() => {
       const saved = readActiveGoogleLang();
-      if (saved) setActiveGoogleLang(saved);
+      setActiveGoogleLang(saved);
       if (getGoogleTranslateElement()) {
         initWidget();
       }
     });
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
   }, []);
 
   // Close dropdown when clicking outside or pressing Escape
@@ -209,8 +278,13 @@ export function LanguageSwitcher() {
       setActiveGoogleLang("");
       startTransition(async () => {
         try {
-          await setLocaleCookie("en");
+          await Promise.race([
+            setLocaleCookie("en"),
+            new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+          ]);
         } finally {
+          clearGoogleTranslateCookies();
+          setClientNextLocaleCookie("en");
           window.location.reload();
         }
       });
@@ -219,8 +293,10 @@ export function LanguageSwitcher() {
       setActiveGoogleLang(code);
       startTransition(async () => {
         try {
-          await setLocaleCookie(code);
-          await setGoogleTranslateCookie(code);
+          await Promise.race([
+            setLocaleCookie(code, code),
+            new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+          ]);
         } finally {
           // Reload so next-intl renders Hindi/Marathi messages from cookies cleanly
           window.location.reload();
@@ -237,8 +313,10 @@ export function LanguageSwitcher() {
 
     startTransition(async () => {
       try {
-        await setLocaleCookie("en");
-        await setGoogleTranslateCookie(code);
+        await Promise.race([
+          setLocaleCookie("en", code),
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
       } finally {
         if (currentLocale !== "en" || !applyGoogleTranslate(code)) {
           window.location.reload();
@@ -270,7 +348,7 @@ export function LanguageSwitcher() {
       activeNativeInfo.nativeLabel;
 
   return (
-    <div className="relative inline-block text-left z-50" ref={containerRef}>
+    <div className="relative inline-block text-left z-50 notranslate" translate="no" ref={containerRef}>
       {/* Hidden Google Translate mount point (kept visually hidden via globals.css, not display:none) */}
       <div id="google_translate_element" aria-hidden="true" />
 
@@ -305,7 +383,7 @@ export function LanguageSwitcher() {
       {isOpen && (
         <div
           role="listbox"
-          className="absolute right-0 top-full mt-2 w-[285px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-2xl shadow-slate-900/15 dark:shadow-black/60 py-2.5 z-[120]"
+          className="absolute right-0 top-full mt-2 w-[285px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] shadow-lg py-2.5 z-[120]"
         >
           {/* Section 1 — Built-in Native Languages (EN/HI/MR) */}
           <div className="px-3 pb-2.5">

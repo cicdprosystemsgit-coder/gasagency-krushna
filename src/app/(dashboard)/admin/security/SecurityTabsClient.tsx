@@ -39,49 +39,49 @@ export function SecurityTabsClient() {
   }, [searchParams]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Security & Access Gateway" />
       ) : (
       <>
       {/* Tab Navigation */}
-      <div className="flex gap-2 p-1.5 bg-zinc-200/70 dark:bg-zinc-800 rounded-2xl max-w-xl shadow-2xs">
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md">
         {isTabAllowed("2fa") && (
           <button
             onClick={() => setActiveTab("2fa")}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold rounded-xl transition-all outline-none cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded transition-all outline-none cursor-pointer ${
               effectiveTab === "2fa"
-                ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm"
-                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <ShieldCheck className="w-4 h-4 text-blue-600" />
+            <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
             Two-Factor Auth
           </button>
         )}
         {isTabAllowed("requests") && (
           <button
             onClick={() => setActiveTab("requests")}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold rounded-xl transition-all outline-none cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded transition-all outline-none cursor-pointer ${
               effectiveTab === "requests"
-                ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm"
-                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <KeyRound className="w-4 h-4 text-amber-600" />
+            <KeyRound className="w-3.5 h-3.5 text-amber-500" />
             Credential Requests
           </button>
         )}
         {isTabAllowed("rbac") && (
           <button
             onClick={() => setActiveTab("rbac")}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold rounded-xl transition-all outline-none cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded transition-all outline-none cursor-pointer ${
               effectiveTab === "rbac"
-                ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm"
-                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <UserCheck className="w-4 h-4 text-indigo-600" />
+            <UserCheck className="w-3.5 h-3.5 text-indigo-500" />
             Access &amp; Roles
           </button>
         )}

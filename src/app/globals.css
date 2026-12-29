@@ -1707,5 +1707,14 @@ html body { top: 0 !important; }
   }
 }
 
+/* ── Subscription read-only mode (docs/SUBSCRIPTION_LOCK_PLAN.md) ──
+   Controls blocked by ReadOnlyEnforcer. Pointer events stay on so the title tooltip shows
+   and the click reaches the enforcer, which explains why it is disabled. */
+[data-readonly-blocked="true"] {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.4);
+}
+
 
 

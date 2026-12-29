@@ -55,6 +55,8 @@ const AGENCY_PARAM_OK = new Set([
   "cylinder-closing.getPendingReturnClosingsForGodown", // rejects if != session agency
   "subscription.checkSubscriptionStatus",               // rejects if != session agency (or SYSTEM_ADMIN)
   "subscription.assignPlan", "subscription.startTrial",  // SYSTEM_ADMIN only
+  "subscription.setAgencyLockMode", "subscription.extendAgencyAccess",          // SYSTEM_ADMIN only
+  "subscription.updateAgencyLockSettings", "subscription.getAgencyAccessHistory", // SYSTEM_ADMIN only
   "system-admin.updateAgencyFeatures", "system-admin.addAgencyUser", "system-admin.toggleAgencyUser",
   "system-admin.impersonateAgency",                      // SYSTEM_ADMIN only
   "system-admin.emergencyRevokeAgencySessions",          // SYSTEM_ADMIN only

@@ -64,41 +64,31 @@ export function ErrorPageShell({
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950"
       style={{
-        background: "#f8fafc",
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
         paddingBottom: "var(--safe-area-bottom, 0px)",
       }}
     >
       {/* ── Navbar ── */}
       <nav
-        className="w-full flex items-center justify-between px-6 md:px-10"
+        className="w-full flex items-center justify-between px-6 md:px-10 bg-white dark:bg-[#0F172A] border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40"
         style={{
           height: "calc(56px + var(--safe-area-top, 0px))",
           paddingTop: "var(--safe-area-top, 0px)",
-          background: "#ffffff",
-          borderBottom: "1px solid #e2e8f0",
-          position: "sticky",
-          top: 0,
-          zIndex: 40,
         }}
       >
         <Link href="/" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center"
-            style={{ background: "#2563eb" }}
-          >
+          <div className="w-7 h-7 rounded-md bg-blue-600 flex items-center justify-center">
             <Flame className="w-4 h-4 text-white" />
           </div>
-          <span className="text-[14px] font-semibold text-zinc-900">GasAgency</span>
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">GasAgency</span>
         </Link>
 
         {navAction ?? (
           <Link
             href="/login"
-            className="flex items-center gap-1.5 text-[13px] font-medium transition-all px-4 py-1.5 rounded-lg"
-            style={{ color: "#2563eb", border: "1px solid #bfdbfe", background: "#eff6ff" }}
+            className="flex items-center gap-1.5 text-xs font-semibold transition-all px-3.5 py-1.5 rounded-md text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/60"
           >
             <LogIn className="w-3.5 h-3.5" />
             Sign in
@@ -111,28 +101,21 @@ export function ErrorPageShell({
         <div className="w-full max-w-lg">
 
           {/* Status icon */}
-          <div className="flex justify-center mb-8">
+          <div className="flex justify-center mb-6">
             <div
-              className="relative w-24 h-24 rounded-2xl flex items-center justify-center"
+              className="relative w-20 h-20 rounded-xl flex items-center justify-center"
               style={{ background: iconBg, border: iconBorder }}
             >
               <span style={{ color: iconColor }}>{icon}</span>
               <div
-                className="absolute inset-0 rounded-2xl animate-ping"
+                className="absolute inset-0 rounded-xl animate-ping"
                 style={{ background: pingColor, animationDuration: "3s" }}
               />
             </div>
           </div>
 
           {/* Card */}
-          <div
-            className="rounded-2xl p-8 mb-6"
-            style={{
-              background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              boxShadow: "0 4px 24px -4px rgba(15,23,42,0.08)",
-            }}
-          >
+          <div className="rounded-lg p-6 sm:p-8 mb-5 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800">
             {/* Badge */}
             <div className="flex justify-center mb-4">
               <span
@@ -144,10 +127,10 @@ export function ErrorPageShell({
               </span>
             </div>
 
-            <h1 className="text-[26px] font-bold text-center text-zinc-900 tracking-tight mb-3">
+            <h1 className="text-2xl font-bold text-center text-slate-900 dark:text-white tracking-tight mb-2.5">
               {heading}
             </h1>
-            <p className="text-[14px] text-center leading-relaxed mb-8" style={{ color: "#64748b" }}>
+            <p className="text-sm text-center text-slate-500 dark:text-slate-400 leading-relaxed mb-7">
               {body}
             </p>
 
@@ -158,8 +141,7 @@ export function ErrorPageShell({
               {/* @ts-expect-error – polymorphic as/href */}
               <PrimaryEl
                 {...(primaryHref ? { href: primaryHref } : { onClick: primaryOnClick, type: "button" })}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-[14px] transition-all hover:brightness-95 active:scale-[0.98]"
-                style={{ background: "#2563eb", color: "#ffffff", boxShadow: "0 4px 14px rgba(37,99,235,0.35)" }}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-md font-semibold text-xs transition-all bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.98] cursor-pointer"
               >
                 {primaryIcon}
                 {primaryLabel}
@@ -168,8 +150,7 @@ export function ErrorPageShell({
               {/* @ts-expect-error – polymorphic as/href */}
               <SecondaryEl
                 {...(secondaryHref ? { href: secondaryHref } : { type: "button" })}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-medium text-[14px] transition-all hover:bg-slate-100 active:scale-[0.98]"
-                style={{ background: "#f1f5f9", color: "#374151", border: "1px solid #e2e8f0" }}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-md font-semibold text-xs transition-all bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-[0.98] cursor-pointer"
               >
                 {secondaryIcon}
                 {secondaryLabel}
@@ -179,17 +160,17 @@ export function ErrorPageShell({
 
           {/* Info footer box */}
           <div
-            className="flex items-start gap-3 rounded-xl px-5 py-4"
+            className="flex items-start gap-3 rounded-lg px-4 py-3.5"
             style={{ background: infoBg, border: infoBorder }}
           >
-            <span className="mt-0.5 flex-shrink-0" style={{ color: infoIconColor }}>{infoIcon}</span>
+            <span className="mt-0.5 shrink-0" style={{ color: infoIconColor }}>{infoIcon}</span>
             <div>
-              <p className="text-[12px] font-semibold mb-0.5" style={{ color: infoIconColor }}>{infoTitle}</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: infoIconColor, opacity: 0.85 }}>{infoBody}</p>
+              <p className="text-xs font-semibold mb-0.5" style={{ color: infoIconColor }}>{infoTitle}</p>
+              <p className="text-xs leading-relaxed" style={{ color: infoIconColor, opacity: 0.85 }}>{infoBody}</p>
             </div>
           </div>
 
-          <div className="text-center mt-6 text-[11px] text-zinc-400 dark:text-zinc-500">
+          <div className="text-center mt-6 text-[11px] text-slate-400 dark:text-slate-500">
             {footerNote && <p className="mb-1">{footerNote}</p>}
             <p>
               © {new Date().getFullYear()} All Copyright and Rights Reserved by{" "}

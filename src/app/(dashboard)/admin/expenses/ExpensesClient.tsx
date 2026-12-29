@@ -16,6 +16,7 @@ import { ExpenseCategoriesClient } from "../expense-categories/ExpenseCategories
 import type { VehicleAgencyAsset } from "@/generated/prisma";
 import { cn } from "@/lib/utils";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
@@ -156,19 +157,22 @@ export function ExpensesClient({
   };
 
   return (
-    <>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Tabs */}
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Expenses & Vehicle Costs" />
       ) : (
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit mb-6">
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
         {visibleTabs.map((tab) => (
           <button
             key={tab}
+            type="button"
             onClick={() => setActiveTab(tab)}
             className={cn(
-              "px-5 py-2 rounded-lg text-sm font-semibold transition",
-              effectiveTab === tab ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              "px-4 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer",
+              effectiveTab === tab
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
             )}
           >
             {tab}
@@ -179,10 +183,10 @@ export function ExpensesClient({
 
       {!noTabsPermitted && activeTab === "Expenses Ledger" && (
         <>
-          <div className="flex justify-between items-center mb-4 flex-wrap gap-4">
-            <div className="flex items-center gap-4 flex-wrap">
-              <span className="text-sm text-slate-500">{filteredExpenses.length} expense records</span>
-              <span className="font-bold text-slate-800">
+          <div className="flex justify-between items-center flex-wrap gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">{filteredExpenses.length} expense records</span>
+              <span className="font-bold font-mono tabular-nums text-sm text-slate-900 dark:text-white">
                 Total: {formatCurrency(filteredExpenses.reduce((a, e) => a + e.amount, 0))}
               </span>
               <DateRangePicker dateFrom={dateFrom} dateTo={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
@@ -251,19 +255,20 @@ export function ExpensesClient({
               />
               {canEdit && (
                 <button
+                  type="button"
                   onClick={() => { setError(""); setExpenseModal(true); }}
-                  className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition"
+                  className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" /> Add Expense
+                  <Plus className="w-3.5 h-3.5" /> Add Expense
                 </button>
               )}
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* MOBILE STACKED CARDS (<768px) */}
-            <div className="block md:hidden divide-y divide-slate-100">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {filteredExpenses.length === 0 ? (
-                <div className="px-4 py-12 text-center text-slate-400 text-xs">
+                <div className="px-4 py-12 text-center text-slate-400 dark:text-slate-500 text-xs">
                   No expense records found for this range
                 </div>
               ) : (
@@ -271,15 +276,15 @@ export function ExpensesClient({
                   <div key={`mob-exp-${e.id}`} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-bold text-slate-800 text-sm">{e.description}</p>
-                        <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full inline-block mt-1">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100 text-xs">{e.description}</p>
+                        <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md inline-block mt-1">
                           {e.category}
                         </span>
                       </div>
-                      <span className="font-extrabold text-red-700 text-sm">{formatCurrency(e.amount)}</span>
+                      <span className="font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 text-xs">{formatCurrency(e.amount)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-                      <span>{formatDate(e.date)}</span>
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
+                      <span className="font-mono tabular-nums">{formatDate(e.date)}</span>
                       <span>By: {e.addedBy.name}</span>
                     </div>
                   </div>
@@ -289,26 +294,26 @@ export function ExpensesClient({
 
             {/* DESKTOP TABLE (>=768px) */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="px-4 py-3 text-left font-semibold text-slate-600">Date</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-600">Description</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-600">Category</th>
-                    <th className="px-4 py-3 text-right font-semibold text-slate-600">Amount</th>
-                    <th className="px-4 py-3 text-left font-semibold text-slate-600">Added By</th>
+                  <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                    <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Date</th>
+                    <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Description</th>
+                    <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Category</th>
+                    <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount</th>
+                    <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Added By</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredExpenses.length === 0 ? (
-                    <tr><td colSpan={5} className="px-4 py-14 text-center text-slate-400">No expense records found for this range</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-14 text-center text-slate-400 dark:text-slate-500">No expense records found for this range</td></tr>
                   ) : filteredExpenses.map((e) => (
-                    <tr key={e.id} className="table-row border-b border-slate-50 last:border-0">
-                      <td className="px-4 py-3 text-slate-500">{formatDate(e.date)}</td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{e.description}</td>
-                      <td className="px-4 py-3"><span className="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded-full">{e.category}</span></td>
-                      <td className="px-4 py-3 text-right font-bold text-red-700">{formatCurrency(e.amount)}</td>
-                      <td className="px-4 py-3 text-slate-500 text-xs">{e.addedBy.name}</td>
+                    <tr key={e.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-500 dark:text-slate-400">{formatDate(e.date)}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{e.description}</td>
+                      <td className="px-4 py-3"><span className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md">{e.category}</span></td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-rose-600 dark:text-rose-400">{formatCurrency(e.amount)}</td>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs">{e.addedBy.name}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -329,56 +334,57 @@ export function ExpensesClient({
 
       {!noTabsPermitted && effectiveTab === "Vehicle & Agency" && (
         <>
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-semibold text-slate-700">Vehicle & Agency Assets — Renewal Tracker</h3>
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Vehicle &amp; Agency Assets — Renewal Tracker</h3>
             {canEdit && (
               <button
+                type="button"
                 onClick={() => { setError(""); setAssetModal(true); }}
-                className="flex items-center gap-2 bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition"
+                className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Add Asset
+                <Plus className="w-3.5 h-3.5" /> Add Asset
               </button>
             )}
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid gap-3">
             {assets.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-100 p-14 text-center text-slate-400">
+              <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-14 text-center text-slate-400 dark:text-slate-500">
                 <Car className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                <p>No assets added yet</p>
+                <p className="text-xs">No assets added yet</p>
               </div>
             ) : (
               assets.map((asset) => {
                 const daysLeft = asset.nextRenewalDate ? getDaysUntilRenewal(asset.nextRenewalDate) : null;
                 const status = daysLeft !== null ? getRenewalStatus(daysLeft) : "ok";
                 return (
-                  <div key={asset.id} className={cn("rounded-2xl border-2 p-5 flex items-start justify-between", daysLeft !== null && daysLeft <= 30 ? renewalStatusColor[status] : "bg-white border-slate-100")}>
-                    <div className="flex items-start gap-4">
-                      <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center text-white", asset.assetType === "VEHICLE" ? "bg-blue-600" : "bg-purple-600")}>
-                        {asset.assetType === "VEHICLE" ? <Car className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
+                  <div key={asset.id} className={cn("rounded-lg border p-4 flex items-start justify-between gap-4 bg-white dark:bg-[#0F172A]", daysLeft !== null && daysLeft <= 30 ? renewalStatusColor[status] : "border-slate-200 dark:border-slate-800")}>
+                    <div className="flex items-start gap-3.5">
+                      <div className={cn("w-10 h-10 rounded-md flex items-center justify-center text-white shrink-0", asset.assetType === "VEHICLE" ? "bg-blue-600" : "bg-violet-600")}>
+                        {asset.assetType === "VEHICLE" ? <Car className="w-5 h-5" /> : <Building2 className="w-5 h-5" />}
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-slate-800">{asset.name}</h4>
-                          <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">{asset.assetType}</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-semibold text-sm text-slate-900 dark:text-white">{asset.name}</h4>
+                          <span className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md font-medium">{asset.assetType}</span>
                           {daysLeft !== null && daysLeft <= 30 && (
-                            <div className="flex items-center gap-1 text-xs font-bold text-red-700">
+                            <div className="flex items-center gap-1 text-xs font-mono font-bold text-rose-600 dark:text-rose-400">
                               <AlertTriangle className="w-3.5 h-3.5" />
                               {daysLeft < 0 ? "EXPIRED" : `${daysLeft}d left`}
                             </div>
                           )}
                         </div>
-                        <div className="mt-2 grid grid-cols-3 gap-4 text-xs text-slate-600">
-                          <div><span className="text-slate-400">Reg. Date:</span> {formatDate(asset.registrationDate)}</div>
-                          {asset.lastRenewalDate && <div><span className="text-slate-400">Last Renewal:</span> {formatDate(asset.lastRenewalDate)}</div>}
-                          {asset.nextRenewalDate && <div><span className="text-slate-400">Next Renewal:</span> <strong>{formatDate(asset.nextRenewalDate)}</strong></div>}
-                          <div><span className="text-slate-400">Value:</span> {formatCurrency(asset.price)}</div>
-                          {asset.comment && <div className="col-span-2"><span className="text-slate-400">Note:</span> {asset.comment}</div>}
+                        <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                          <div><span className="font-sans text-slate-400 dark:text-slate-500">Reg. Date:</span> {formatDate(asset.registrationDate)}</div>
+                          {asset.lastRenewalDate && <div><span className="font-sans text-slate-400 dark:text-slate-500">Last Renewal:</span> {formatDate(asset.lastRenewalDate)}</div>}
+                          {asset.nextRenewalDate && <div><span className="font-sans text-slate-400 dark:text-slate-500">Next Renewal:</span> <strong>{formatDate(asset.nextRenewalDate)}</strong></div>}
+                          <div><span className="font-sans text-slate-400 dark:text-slate-500">Value:</span> {formatCurrency(asset.price)}</div>
+                          {asset.comment && <div className="sm:col-span-2 font-sans"><span className="text-slate-400 dark:text-slate-500">Note:</span> {asset.comment}</div>}
                         </div>
                       </div>
                     </div>
                     {canEdit && (
-                      <button onClick={() => handleDeleteAsset(asset.id)} className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 transition">
+                      <button type="button" onClick={() => handleDeleteAsset(asset.id)} className="p-1.5 rounded-md text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -422,51 +428,51 @@ export function ExpensesClient({
       {/* Asset Modal */}
       <Modal open={assetModal} onClose={() => setAssetModal(false)} title="Add Vehicle / Agency Asset" size="lg">
         <form onSubmit={handleAsset} className="space-y-4">
-          {error && <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{error}</div>}
-          <div className="grid grid-cols-2 gap-3">
+          {error && <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 px-3 py-2 rounded-md text-xs">{error}</div>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Asset Type *</label>
-              <select value={assetForm.assetType} onChange={(e) => setAssetForm({ ...assetForm, assetType: e.target.value })} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Asset Type *</label>
+              <select value={assetForm.assetType} onChange={(e) => setAssetForm({ ...assetForm, assetType: e.target.value })} className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20">
                 <option value="VEHICLE">Vehicle</option>
                 <option value="AGENCY">Agency</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Name / Reg. No. *</label>
-              <input value={assetForm.name} onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })} placeholder="e.g., MH12AB1234 or Agency License" className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Name / Reg. No. *</label>
+              <input value={assetForm.name} onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })} placeholder="e.g., MH12AB1234 or Agency License" className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Registration Date *</label>
-              <input type="date" value={assetForm.registrationDate} onChange={(e) => setAssetForm({ ...assetForm, registrationDate: e.target.value })} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Registration Date *</label>
+              <CalendarPicker value={assetForm.registrationDate} onChange={(d) => setAssetForm({ ...assetForm, registrationDate: d })} clearable={false} className="w-full" />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Last Renewal</label>
-              <input type="date" value={assetForm.lastRenewalDate} onChange={(e) => setAssetForm({ ...assetForm, lastRenewalDate: e.target.value })} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Last Renewal</label>
+              <CalendarPicker value={assetForm.lastRenewalDate} onChange={(d) => setAssetForm({ ...assetForm, lastRenewalDate: d })} className="w-full" />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Next Renewal Date ⚠️</label>
-              <input type="date" value={assetForm.nextRenewalDate} onChange={(e) => setAssetForm({ ...assetForm, nextRenewalDate: e.target.value })} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              <p className="text-xs text-slate-400 mt-1">Alerts shown when &lt;30 days</p>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Next Renewal Date ⚠️</label>
+              <CalendarPicker value={assetForm.nextRenewalDate} onChange={(d) => setAssetForm({ ...assetForm, nextRenewalDate: d })} allowFuture className="w-full" />
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Alerts shown when &lt;30 days</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Asset Value (₹)</label>
-              <input type="number" min="0" value={assetForm.price} onChange={(e) => setAssetForm({ ...assetForm, price: e.target.value })} placeholder="0" className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Asset Value (₹)</label>
+              <input type="number" min="0" value={assetForm.price} onChange={(e) => setAssetForm({ ...assetForm, price: e.target.value })} placeholder="0" className="w-full px-3 py-2 font-mono border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Comment</label>
-              <input value={assetForm.comment} onChange={(e) => setAssetForm({ ...assetForm, comment: e.target.value })} placeholder="Any notes..." className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Comment</label>
+              <input value={assetForm.comment} onChange={(e) => setAssetForm({ ...assetForm, comment: e.target.value })} placeholder="Any notes..." className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
           </div>
-          <div className="flex justify-end gap-3 pt-1">
-            <button type="button" onClick={() => setAssetModal(false)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Cancel</button>
-            <button type="submit" disabled={isPending} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 transition">{isPending ? "Saving..." : "Add Asset"}</button>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" onClick={() => setAssetModal(false)} className="px-4 py-2 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer">Cancel</button>
+            <button type="submit" disabled={isPending} className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 transition-colors cursor-pointer">{isPending ? "Saving..." : "Add Asset"}</button>
           </div>
         </form>
       </Modal>
-    </>
+    </div>
   );
 }

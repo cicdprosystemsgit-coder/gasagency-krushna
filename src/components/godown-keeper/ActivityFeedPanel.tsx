@@ -6,15 +6,9 @@ import {
   Truck,
   RotateCcw,
   ArrowUpRight,
-  ArrowDownLeft,
   ClipboardCheck,
-  CheckCircle2,
-  Clock,
   ChevronRight,
-  Filter,
   MessageSquare,
-  Sparkles,
-  Layers,
   ArrowRight,
 } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
@@ -27,7 +21,7 @@ export interface FeedGodownRecord {
   entryDate: string | Date;
   filledCylindersReceived: number;
   emptyCylindersReturned: number;
-  items?: any;
+  items?: unknown;
   ervNo?: string | null;
   submittedBy?: { name: string } | null;
 }
@@ -41,7 +35,7 @@ export interface FeedTripLog {
   departureTime?: string | Date | null;
   returnTime?: string | Date | null;
   createdAt: string | Date;
-  items?: any;
+  items?: unknown;
   notes?: string | null;
   vehicle: {
     vehicleNo: string;
@@ -225,189 +219,165 @@ export function ActivityFeedPanel({
   }, [feedItems, activeTab]);
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm flex flex-col">
+    <div className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-zinc-100 bg-gradient-to-r from-zinc-50 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-blue-50 text-blue-600 shrink-0">
+          <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-[14px] font-bold text-zinc-800">Godown Operations Activity Feed</h3>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Godown Activity Stream</h3>
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live Stream
+                Live
               </span>
             </div>
-            <p className="text-[12px] text-zinc-400">
-              Real-time chronological events of plant arrivals, vehicle loadings, and cylinder returns
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Chronological log of plant arrivals, vehicle loadings, and returns
             </p>
           </div>
         </div>
 
         <Link
           href="/godown-keeper/godown"
-          className="text-xs font-bold text-blue-600 hover:text-blue-500 flex items-center gap-1 shrink-0 self-start sm:self-auto"
+          className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 shrink-0 self-start sm:self-auto"
         >
-          View Full Log <ArrowRight className="w-3.5 h-3.5" />
+          Full Log <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 px-6 py-2.5 border-b border-zinc-100 bg-zinc-50/60 overflow-x-auto text-xs font-semibold">
+      <div className="flex items-center gap-1.5 px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 overflow-x-auto text-xs font-medium scrollbar-none">
         <button
+          type="button"
           onClick={() => setActiveTab("ALL")}
-          className={`px-3 py-1.5 rounded-lg transition-all ${
+          className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === "ALL"
-              ? "bg-white text-zinc-900 shadow-xs border border-zinc-200 font-bold"
-              : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
-          All Activity ({feedItems.length})
+          All ({feedItems.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("PLANT")}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
             activeTab === "PLANT"
-              ? "bg-white text-emerald-700 shadow-xs border border-zinc-200 font-bold"
-              : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
-          <Truck className="w-3.5 h-3.5" />
-          Plant Supplies
+          <Truck className="w-3 h-3" />
+          Plant
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("LOADING")}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
             activeTab === "LOADING"
-              ? "bg-white text-blue-700 shadow-xs border border-zinc-200 font-bold"
-              : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
-          <ArrowUpRight className="w-3.5 h-3.5" />
-          Vehicle Loads
+          <ArrowUpRight className="w-3 h-3" />
+          Loads
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("RETURN")}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
             activeTab === "RETURN"
-              ? "bg-white text-purple-700 shadow-xs border border-zinc-200 font-bold"
-              : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Returns & Empties
+          <RotateCcw className="w-3 h-3" />
+          Returns
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("REQUEST")}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
             activeTab === "REQUEST"
-              ? "bg-white text-amber-700 shadow-xs border border-zinc-200 font-bold"
-              : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           }`}
         >
-          <ClipboardCheck className="w-3.5 h-3.5" />
-          Load Requests
+          <ClipboardCheck className="w-3 h-3" />
+          Requests
         </button>
       </div>
 
       {/* Chat Timeline Stream */}
-      <div className="p-6 space-y-4 max-h-[580px] overflow-y-auto">
+      <div className="p-4 space-y-3 max-h-[420px] overflow-y-auto">
         {filteredItems.length === 0 ? (
-          <div className="text-center py-12 text-zinc-400 space-y-2">
-            <MessageSquare className="w-8 h-8 mx-auto text-zinc-300" />
-            <p className="text-xs italic">No activity logged under this category today.</p>
+          <div className="text-center py-10 text-slate-400 space-y-2">
+            <MessageSquare className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600" />
+            <p className="text-xs">No activity logged under this category today.</p>
           </div>
         ) : (
           filteredItems.map((item) => {
             const isPlant = item.type === "PLANT";
             const isLoad = item.type === "LOADING";
             const isReturn = item.type === "RETURN";
-            const isRequest = item.type === "REQUEST";
 
             return (
-              <div key={item.id} className="flex items-start gap-3.5 group">
-                {/* Chat Avatar with Event Indicator */}
+              <div key={item.id} className="flex items-start gap-2.5 group">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs text-xs font-bold ${
+                  className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-xs font-bold border ${
                     isPlant
-                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
                       : isLoad
-                      ? "bg-blue-100 text-blue-800 border border-blue-200"
+                      ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30"
                       : isReturn
-                      ? "bg-purple-100 text-purple-800 border border-purple-200"
-                      : "bg-amber-100 text-amber-800 border border-amber-200"
+                      ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30"
+                      : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
                   }`}
                 >
-                  {isPlant && <Truck className="w-4 h-4" />}
-                  {isLoad && <ArrowUpRight className="w-4 h-4" />}
-                  {isReturn && <RotateCcw className="w-4 h-4" />}
-                  {isRequest && <ClipboardCheck className="w-4 h-4" />}
+                  {isPlant && <Truck className="w-3.5 h-3.5" />}
+                  {isLoad && <ArrowUpRight className="w-3.5 h-3.5" />}
+                  {isReturn && <RotateCcw className="w-3.5 h-3.5" />}
+                  {!isPlant && !isLoad && !isReturn && <ClipboardCheck className="w-3.5 h-3.5" />}
                 </div>
 
-                {/* Chat Message Bubble */}
-                <div className="flex-1 bg-zinc-50/70 border border-zinc-100 rounded-2xl p-4 space-y-2.5 transition-all hover:border-zinc-200 hover:bg-white hover:shadow-xs">
-                  {/* Bubble Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold text-zinc-900">{item.actorName}</span>
-                      <span className="text-[11px] text-zinc-400 font-medium">({item.actorRole})</span>
+                <div className="flex-1 min-w-0 bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-lg p-3 space-y-2 transition-colors hover:border-slate-300 dark:hover:border-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{item.actorName}</span>
+                      <span className="text-[10px] text-slate-400 truncate">({item.actorRole})</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                        style={{ backgroundColor: item.statusBadge.bg, color: item.statusBadge.text }}
-                      >
-                        {item.statusBadge.label}
-                      </span>
-                      <span className="text-[11px] text-zinc-400 font-medium">
-                        {formatDateTime(item.timestamp)}
-                      </span>
-                    </div>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {formatDateTime(item.timestamp)}
+                    </span>
                   </div>
 
-                  {/* Bubble Message */}
-                  <p className="text-[12px] text-zinc-700 leading-relaxed font-normal">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {item.message}
                   </p>
 
-                  {/* Stock Impact and Detail Pills */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-800">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {item.pills.map((pill, idx) => (
                         <span
                           key={idx}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                            pill.variant === "blue"
-                              ? "bg-blue-50 text-blue-700 border border-blue-100"
-                              : pill.variant === "emerald"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
-                              : pill.variant === "purple"
-                              ? "bg-purple-50 text-purple-700 border border-purple-100"
-                              : "bg-amber-50 text-amber-700 border border-amber-100"
-                          }`}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
                         >
-                          <span className="text-zinc-500 font-normal">{pill.label}:</span>
+                          <span className="font-sans text-slate-500 dark:text-slate-400">{pill.label}:</span>
                           <strong>{pill.val}</strong>
                         </span>
                       ))}
-
-                      {item.stockImpact && (
-                        <span className="text-[11px] font-medium text-zinc-500 flex items-center gap-1 bg-white border border-zinc-200 px-2 py-0.5 rounded-md">
-                          <Layers className="w-3 h-3 text-zinc-400" />
-                          {item.stockImpact}
-                        </span>
-                      )}
                     </div>
 
                     {item.linkHref && (
                       <Link
                         href={item.linkHref}
-                        className="text-[11px] font-bold text-blue-600 hover:text-blue-500 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform"
+                        className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5"
                       >
-                        {item.linkText || "View Details"} <ChevronRight className="w-3 h-3" />
+                        {item.linkText || "View"} <ChevronRight className="w-3 h-3" />
                       </Link>
                     )}
                   </div>

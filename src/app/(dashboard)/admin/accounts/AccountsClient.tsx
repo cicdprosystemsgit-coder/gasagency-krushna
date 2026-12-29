@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, cn } from "@/lib/utils";
 import {
   Plus,
   ArrowRightLeft,
@@ -15,20 +17,26 @@ import {
   HelpCircle,
   Pencil,
   Trash2,
-  ListCollapse,
   Activity,
-  ArrowUpRight,
-  ArrowDownLeft
+  ChevronRight,
+  Banknote,
+  LayoutDashboard,
+  CheckCircle2,
+  AlertCircle,
+  TrendingDown,
 } from "lucide-react";
 import {
   createPersonalAccount,
   updatePersonalAccount,
-  deletePersonalAccount
+  deletePersonalAccount,
 } from "@/app/actions/personal-accounts";
 import { addTransaction } from "@/app/actions/personal-transactions";
 import { PersonalAccountType, PersonalTxnType } from "@/generated/prisma";
-import { cn } from "@/lib/utils";
-import Link from "next/link";
+import {
+  ErpMiniStatTile,
+  ErpStatusChip,
+  formatCompactINR,
+} from "@/components/dashboard/DashboardErpPrimitives";
 
 interface Account {
   id: string;
@@ -52,31 +60,37 @@ interface AccountsClientProps {
 }
 
 const PRESET_COLORS = [
-  "#4F46E5", // Indigo
+  "#2563EB", // Enterprise Blue
   "#10B981", // Emerald
-  "#3B82F6", // Blue
-  "#F59E0B", // Amber
-  "#EF4444", // Red
-  "#8B5CF6", // Purple
-  "#EC4899", // Pink
-  "#06B6D4", // Cyan
-  "#14B8A6", // Teal
-  "#6B7280", // Gray
+  "#0D9488", // Teal
+  "#D97706", // Amber
+  "#E11D48", // Rose
+  "#7C3AED", // Violet
+  "#4F46E5", // Indigo
+  "#0891B2", // Cyan
+  "#64748B", // Slate
 ];
 
-export function AccountsClient({ initialAccounts, userId }: AccountsClientProps) {
+const INPUT_CLASS =
+  "w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition";
+
+const LABEL_CLASS =
+  "block text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5";
+
+export function AccountsClient({ initialAccounts }: AccountsClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const confirm = useConfirm();
+  const [typeFilter, setTypeFilter] = useState<
+    "ALL" | "BANK" | "CASH_WALLET" | "FD" | "LOAN" | "AGENCY"
+  >("ALL");
 
-  // Modals state
   const [accountModal, setAccountModal] = useState(false);
   const [editAccountModal, setEditAccountModal] = useState(false);
   const [txnModal, setTxnModal] = useState(false);
 
-  // Forms state
   const [accountForm, setAccountForm] = useState({
     name: "",
     accountType: "SAVINGS" as PersonalAccountType,
@@ -109,7 +123,6 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
     notes: "",
   });
 
-  // Derived financial metrics
   const totalAssets = initialAccounts
     .filter((a) => a.accountType !== "LOAN")
     .reduce((sum, a) => sum + a.currentBalance, 0);
@@ -123,7 +136,16 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
   const agencyAccounts = initialAccounts.filter((a) => a.isAgencyAccount);
   const totalAgencyBalance = agencyAccounts.reduce((sum, a) => sum + a.currentBalance, 0);
 
-  // Handlers
+  const filteredAccounts = initialAccounts.filter((acc) => {
+    if (typeFilter === "ALL") return true;
+    if (typeFilter === "BANK") return acc.accountType === "SAVINGS" || acc.accountType === "CURRENT";
+    if (typeFilter === "CASH_WALLET") return acc.accountType === "CASH" || acc.accountType === "WALLET";
+    if (typeFilter === "FD") return acc.accountType === "FD";
+    if (typeFilter === "LOAN") return acc.accountType === "LOAN";
+    if (typeFilter === "AGENCY") return acc.isAgencyAccount;
+    return true;
+  });
+
   async function handleAddAccount(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -142,15 +164,21 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
       const result = await createPersonalAccount({
         name: accountForm.name,
         accountType: accountForm.accountType,
-        bankName: accountForm.accountType === "OTHER" ? accountForm.otherAccountType.trim() : accountForm.bankName,
+        bankName:
+          accountForm.accountType === "OTHER"
+            ? accountForm.otherAccountType.trim()
+            : accountForm.bankName,
         accountNo: accountForm.accountNo,
         ifscCode: accountForm.ifscCode,
         openingBalance: Number(accountForm.openingBalance) || 0,
         isAgencyAccount: accountForm.isAgencyAccount,
         color: accountForm.color,
-        notes: accountForm.accountType === "OTHER"
-          ? (accountForm.notes ? `[Type: ${accountForm.otherAccountType.trim()}] ${accountForm.notes}` : `[Type: ${accountForm.otherAccountType.trim()}]`)
-          : accountForm.notes,
+        notes:
+          accountForm.accountType === "OTHER"
+            ? accountForm.notes
+              ? `[Type: ${accountForm.otherAccountType.trim()}] ${accountForm.notes}`
+              : `[Type: ${accountForm.otherAccountType.trim()}]`
+            : accountForm.notes,
       });
 
       if (result.error) {
@@ -261,11 +289,19 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
 
     startTransition(async () => {
       const isOtherType = txnForm.type === "OTHER";
-      const finalType: PersonalTxnType = isOtherType ? txnForm.otherTypeFlow : (txnForm.type as PersonalTxnType);
+      const finalType: PersonalTxnType = isOtherType
+        ? txnForm.otherTypeFlow
+        : (txnForm.type as PersonalTxnType);
       const customTypeTag = isOtherType ? txnForm.otherType.trim() : null;
-      const effectivePaymentMode = txnForm.paymentMode === "OTHER" ? txnForm.otherPaymentMode.trim() : txnForm.paymentMode;
+      const effectivePaymentMode =
+        txnForm.paymentMode === "OTHER" ? txnForm.otherPaymentMode.trim() : txnForm.paymentMode;
 
-      const tagsList = txnForm.tags ? txnForm.tags.split(",").map((t) => t.trim()).filter(Boolean) : [];
+      const tagsList = txnForm.tags
+        ? txnForm.tags
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
       if (customTypeTag && !tagsList.includes(customTypeTag)) {
         tagsList.push(customTypeTag);
       }
@@ -318,72 +354,77 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
     switch (type) {
       case "SAVINGS":
       case "CURRENT":
-        return <Building className="w-5 h-5" />;
+        return <Building className="w-4 h-4" />;
       case "CASH":
-        return <BanknoteIcon className="w-5 h-5" />;
+        return <Banknote className="w-4 h-4" />;
       case "WALLET":
-        return <WalletIcon className="w-5 h-5" />;
+        return <WalletIcon className="w-4 h-4" />;
       case "FD":
-        return <PiggyBank className="w-5 h-5" />;
+        return <PiggyBank className="w-4 h-4" />;
       case "LOAN":
-        return <ArrowRightLeft className="w-5 h-5" />;
+        return <ArrowRightLeft className="w-4 h-4" />;
       default:
-        return <HelpCircle className="w-5 h-5" />;
+        return <HelpCircle className="w-4 h-4" />;
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Messages */}
+    <div className="max-w-[1600px] mx-auto space-y-5 pb-8">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">
-          {error}
+        <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 px-4 py-2.5 rounded-lg text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
       {success && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-2xl text-sm">
-          {success}
+        <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-lg text-xs font-medium flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{success}</span>
         </div>
       )}
 
-      {/* ── Net Worth Summary Bar ── */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-950 p-6 rounded-3xl shadow-xl text-white">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="space-y-1 border-r border-slate-700/50 pr-4">
-            <span className="text-[12px] uppercase tracking-wider text-slate-400 font-medium">Net Worth</span>
-            <h2 className="text-3xl font-extrabold tracking-tight">{formatCurrency(netWorth)}</h2>
-            <p className="text-[11px] text-slate-400">Total assets minus liabilities</p>
-          </div>
-          <div className="space-y-1 border-r border-slate-700/50 pr-4">
-            <span className="text-[12px] uppercase tracking-wider text-slate-400 font-medium">Total Assets</span>
-            <h3 className="text-xl font-bold text-emerald-400">{formatCurrency(totalAssets)}</h3>
-            <p className="text-[11px] text-slate-400">Bank, Cash, Wallets & FDs</p>
-          </div>
-          <div className="space-y-1 border-r border-slate-700/50 pr-4">
-            <span className="text-[12px] uppercase tracking-wider text-slate-400 font-medium">Total Liabilities</span>
-            <h3 className="text-xl font-bold text-red-400">{formatCurrency(totalLiabilities)}</h3>
-            <p className="text-[11px] text-slate-400">Personal loans outstanding</p>
-          </div>
-          <div className="space-y-1 bg-amber-500/10 p-3 rounded-2xl border border-amber-500/20">
-            <span className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold flex items-center gap-1">
-              <Activity className="w-3.5 h-3.5" /> Agency Accounts
-            </span>
-            <h3 className="text-xl font-bold text-amber-400">
-              {agencyAccounts.length > 0 ? formatCurrency(totalAgencyBalance) : "Not Configured"}
-            </h3>
-            <p className="text-[10px] text-slate-400">
-              {agencyAccounts.length > 0
-                ? `${agencyAccounts.length} linked agency account${agencyAccounts.length > 1 ? "s" : ""}`
-                : "Official linked agency bank accounts"}
-            </p>
-          </div>
-        </div>
-      </div>
+      {/* ── KPI Summary Strip (Admin Dashboard ErpMiniStatTile Pattern) ── */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <ErpMiniStatTile
+          label="Consolidated Net Worth"
+          value={formatCurrency(netWorth)}
+          subtext={`${initialAccounts.length} active ledgers`}
+          icon={<WalletIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Total Assets"
+          value={formatCurrency(totalAssets)}
+          subtext="Bank, Cash, Wallets & FDs"
+          icon={<Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Total Liabilities"
+          value={formatCurrency(totalLiabilities)}
+          subtext="Outstanding personal loans"
+          icon={<TrendingDown className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          accentColor="#E11D48"
+        />
+        <ErpMiniStatTile
+          label={`Agency Accounts (${agencyAccounts.length})`}
+          value={agencyAccounts.length > 0 ? formatCompactINR(totalAgencyBalance) : "Not Set"}
+          subtext={
+            agencyAccounts.length > 0
+              ? `Exact: ${formatCurrency(totalAgencyBalance)}`
+              : "Mark an account as Agency"
+          }
+          icon={<Building className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+          href={agencyAccounts.length > 0 ? "/admin/accounts/agency-account" : undefined}
+          accentColor="#D97706"
+        />
+      </section>
 
-      {/* ── Quick Actions Bar ── */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white border border-slate-100 rounded-2xl shadow-sm">
+      {/* ── Toolbar: Actions & Account Type Switcher ── */}
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => {
               setError("");
               if (initialAccounts.length === 0) {
@@ -392,158 +433,227 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               }
               setTxnModal(true);
             }}
-            className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4" /> Add Transaction
+            <PlusCircle className="w-3.5 h-3.5" /> Add Transaction
           </button>
+
           <Link
             href="/admin/accounts/transfer"
-            className="flex items-center gap-2 bg-slate-100 text-slate-700 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-200 transition"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
-            <ArrowRightLeft className="w-4 h-4" /> Fund Transfer
+            <ArrowRightLeft className="w-3.5 h-3.5 text-slate-500" /> Fund Transfer
           </Link>
+
           {agencyAccounts.length > 0 && (
             <Link
               href="/admin/accounts/agency-account"
-              className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-amber-100 transition"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
-              <Activity className="w-4 h-4" /> Agency Accounts ({agencyAccounts.length})
+              <Activity className="w-3.5 h-3.5 text-amber-600" /> Agency Books ({agencyAccounts.length})
             </Link>
           )}
+
+          <Link
+            href="/admin/accounts/dashboard"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <LayoutDashboard className="w-3.5 h-3.5 text-blue-600" /> Finance Overview
+          </Link>
         </div>
 
-        <button
-          onClick={() => {
-            setError("");
-            setAccountForm({
-              name: "",
-              accountType: "SAVINGS",
-              otherAccountType: "",
-              bankName: "",
-              accountNo: "",
-              ifscCode: "",
-              openingBalance: "0",
-              isAgencyAccount: false,
-              color: PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)],
-              notes: "",
-            });
-            setAccountModal(true);
-          }}
-          className="flex items-center gap-2 border border-indigo-200 text-indigo-700 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-50/50 transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Add Account
-        </button>
+        <div className="flex flex-wrap items-center gap-2 justify-between lg:justify-end">
+          <div className="inline-flex items-center p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex-wrap">
+            {(
+              [
+                { key: "ALL", label: "All" },
+                { key: "BANK", label: "Banks" },
+                { key: "CASH_WALLET", label: "Cash & Wallets" },
+                { key: "FD", label: "FDs" },
+                { key: "LOAN", label: "Loans" },
+                { key: "AGENCY", label: "Agency" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setTypeFilter(tab.key)}
+                className={cn(
+                  "px-2.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer",
+                  typeFilter === tab.key
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setAccountForm({
+                name: "",
+                accountType: "SAVINGS",
+                otherAccountType: "",
+                bankName: "",
+                accountNo: "",
+                ifscCode: "",
+                openingBalance: "0",
+                isAgencyAccount: false,
+                color: PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)],
+                notes: "",
+              });
+              setAccountModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Account
+          </button>
+        </div>
       </div>
 
-      {/* ── Account Cards Grid ── */}
-      <div>
-        <h3 className="font-bold text-slate-800 text-[15px] mb-4 flex items-center gap-2">
-          <span>Active Accounts</span>
-          <span className="text-xs font-normal text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-            {initialAccounts.length} accounts
-          </span>
-        </h3>
+      {/* ── Active Account Cards Grid ── */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <span>Active Accounts & Wallets</span>
+            <span className="font-mono text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded">
+              {filteredAccounts.length} / {initialAccounts.length}
+            </span>
+          </h2>
+        </div>
 
         {initialAccounts.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-slate-100 p-16 text-center shadow-sm">
-            <div className="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-500 mx-auto mb-4">
-              <WalletIcon className="w-8 h-8" />
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-12 text-center">
+            <div className="w-12 h-12 bg-blue-50 dark:bg-blue-500/15 rounded-md flex items-center justify-center text-blue-600 dark:text-blue-400 mx-auto mb-3">
+              <WalletIcon className="w-6 h-6" />
             </div>
-            <h4 className="font-bold text-slate-800 mb-1">No Accounts Added Yet</h4>
-            <p className="text-slate-400 text-sm max-w-md mx-auto mb-6">
-              Track your physical cash, wallets, personal savings or business current accounts in one dashboard.
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
+              No Accounts Added Yet
+            </h3>
+            <p className="text-slate-500 dark:text-slate-400 text-xs max-w-md mx-auto mb-4">
+              Track your physical cash drawers, digital wallets, bank savings/current ledgers, fixed deposits, and loans in one unified vault.
             </p>
             <button
+              type="button"
               onClick={() => setAccountModal(true)}
-              className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-700 transition cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer"
             >
               Add Your First Account
             </button>
           </div>
+        ) : filteredAccounts.length === 0 ? (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+            No accounts match the selected category filter.
+          </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {initialAccounts.map((account) => {
-              const bgStyle = account.color || "#4F46E5";
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredAccounts.map((account) => {
+              const accentHex = account.color || "#2563EB";
               return (
                 <div
                   key={account.id}
-                  className="group relative rounded-3xl overflow-hidden border border-slate-100 bg-white hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
-                  style={{
-                    boxShadow: "0 4px 20px -2px rgba(148, 163, 184, 0.08)",
-                  }}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] hover:border-slate-300 dark:hover:border-slate-700 transition-colors flex flex-col justify-between overflow-hidden"
+                  style={{ borderTopWidth: "2px", borderTopColor: accentHex }}
                 >
-                  {/* Color strip / Glassy card header */}
-                  <div
-                    className="p-5 text-white relative"
-                    style={{
-                      background: `linear-gradient(135deg, ${bgStyle} 0%, ${bgStyle}dd 100%)`,
-                    }}
-                  >
-                    {/* Top row */}
-                    <div className="flex items-start justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-                        {getAccountTypeIcon(account.accountType)}
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: `${accentHex}16`, color: accentHex }}
+                        >
+                          {getAccountTypeIcon(account.accountType)}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {account.name}
+                          </h3>
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            {account.bankName || account.accountType}
+                            {account.accountNo ? ` · •••• ${account.accountNo.slice(-4)}` : ""}
+                            {account.ifscCode ? ` · ${account.ifscCode}` : ""}
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {account.isAgencyAccount && (
-                          <span className="text-[9px] bg-amber-400/90 text-slate-900 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                            Agency
-                          </span>
-                        )}
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {account.isAgencyAccount && <ErpStatusChip status="PENDING" label="Agency" />}
                         <button
+                          type="button"
+                          aria-label={`Edit ${account.name}`}
                           onClick={() => {
                             setSelectedAccountForEdit(account);
                             setEditAccountModal(true);
                           }}
-                          className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
+                          className="w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
                         >
-                          <Pencil className="w-3.5 h-3.5 text-white" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Middle details */}
-                    <div className="mt-6">
-                      <span className="text-[10px] text-white/70 uppercase tracking-widest font-semibold block">
-                        {account.bankName || account.accountType}
-                      </span>
-                      <h4 className="font-extrabold text-[16px] tracking-tight mt-0.5 text-white truncate pr-6">
-                        {account.name}
-                      </h4>
-                      {account.accountNo && (
-                        <p className="text-[11px] text-white/60 tracking-wider font-mono mt-1">
-                          •••• {account.accountNo.slice(-4)}
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-baseline justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                          Available Balance
+                        </span>
+                        <p
+                          className={cn(
+                            "text-2xl font-bold font-mono tabular-nums tracking-tight mt-0.5",
+                            account.accountType === "LOAN"
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-slate-900 dark:text-white"
+                          )}
+                        >
+                          {formatCurrency(account.currentBalance)}
                         </p>
-                      )}
+                      </div>
+                      <ErpStatusChip
+                        status={
+                          account.accountType === "LOAN"
+                            ? "REJECTED"
+                            : account.isAgencyAccount
+                            ? "PENDING"
+                            : account.accountType === "FD"
+                            ? "VERIFIED_BY_GODOWN"
+                            : "CONFIRMED"
+                        }
+                        label={account.accountType}
+                      />
                     </div>
+
+                    {account.notes && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 italic truncate">
+                        {account.notes}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Balance / Footer row */}
-                  <div className="p-5 bg-white flex-1 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] text-slate-400 font-semibold block">Available Balance</span>
-                      <h3
-                        className={cn(
-                          "text-2xl font-black mt-1 tracking-tight",
-                          account.accountType === "LOAN" ? "text-red-600" : "text-slate-800"
-                        )}
+                  <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Added {formatDate(account.createdAt)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError("");
+                          setTxnForm((prev) => ({ ...prev, accountId: account.id }));
+                          setTxnModal(true);
+                        }}
+                        className="px-2 py-1 rounded text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
-                        {formatCurrency(account.currentBalance)}
-                      </h3>
-                      {account.notes && (
-                        <p className="text-slate-400 text-xs mt-2 italic truncate">{account.notes}</p>
-                      )}
-                    </div>
-
-                    <div className="border-t border-slate-50 mt-4 pt-3 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400">
-                        Added {formatDate(account.createdAt)}
-                      </span>
+                        + Entry
+                      </button>
                       <Link
                         href={`/admin/accounts/${account.id}`}
-                        className="flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                        className="inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
                       >
-                        View Statement <ChevronRightIcon className="w-3.5 h-3.5" />
+                        Statement <ChevronRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   </div>
@@ -552,7 +662,7 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* ── Add Account Modal ── */}
       <Modal
@@ -563,22 +673,18 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
       >
         <form onSubmit={handleAddAccount} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Account Name *
-            </label>
+            <label className={LABEL_CLASS}>Account Name *</label>
             <input
               value={accountForm.name}
               onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
               placeholder="e.g. SBI Salary Account, Cash Box"
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Account Type *
-              </label>
+              <label className={LABEL_CLASS}>Account Type *</label>
               <select
                 value={accountForm.accountType}
                 onChange={(e) =>
@@ -587,7 +693,7 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     accountType: e.target.value as PersonalAccountType,
                   })
                 }
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="SAVINGS">Savings Account</option>
                 <option value="CURRENT">Current Account</option>
@@ -598,25 +704,24 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                 <option value="OTHER">Other</option>
               </select>
             </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Opening Balance (₹) *
-              </label>
+              <label className={LABEL_CLASS}>Opening Balance (₹) *</label>
               <input
                 type="number"
                 value={accountForm.openingBalance}
-                onChange={(e) => setAccountForm({ ...accountForm, openingBalance: e.target.value })}
+                onChange={(e) =>
+                  setAccountForm({ ...accountForm, openingBalance: e.target.value })
+                }
                 placeholder="0.00"
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={cn(INPUT_CLASS, "font-mono tabular-nums")}
               />
             </div>
           </div>
 
           {accountForm.accountType === "OTHER" && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Specify Account Type *
-              </label>
+              <label className={LABEL_CLASS}>Specify Account Type *</label>
               <input
                 required
                 value={accountForm.otherAccountType}
@@ -624,43 +729,37 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                   setAccountForm({ ...accountForm, otherAccountType: e.target.value })
                 }
                 placeholder="e.g. Demat Account, Chit Fund, Gold Loan"
-                className="w-full px-4 py-2.5 border border-indigo-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none ring-2 ring-indigo-50"
+                className={INPUT_CLASS}
               />
             </div>
           )}
 
           {["SAVINGS", "CURRENT"].includes(accountForm.accountType) && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Bank Name
-                </label>
+              <div className="sm:col-span-2">
+                <label className={LABEL_CLASS}>Bank Name</label>
                 <input
                   value={accountForm.bankName}
                   onChange={(e) => setAccountForm({ ...accountForm, bankName: e.target.value })}
                   placeholder="e.g. State Bank of India"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Last 4 Digits
-                </label>
+                <label className={LABEL_CLASS}>Last 4 Digits</label>
                 <input
                   maxLength={4}
                   value={accountForm.accountNo}
                   onChange={(e) => setAccountForm({ ...accountForm, accountNo: e.target.value })}
                   placeholder="4521"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={cn(INPUT_CLASS, "font-mono")}
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Card Theme Color
-            </label>
+            <label className={LABEL_CLASS}>Accent Color</label>
             <div className="flex flex-wrap gap-2">
               {PRESET_COLORS.map((color) => (
                 <button
@@ -668,8 +767,10 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                   key={color}
                   onClick={() => setAccountForm({ ...accountForm, color })}
                   className={cn(
-                    "w-7 h-7 rounded-full transition-transform",
-                    accountForm.color === color ? "scale-125 ring-2 ring-indigo-500" : ""
+                    "w-6 h-6 rounded-full transition-transform cursor-pointer",
+                    accountForm.color === color
+                      ? "scale-125 ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900"
+                      : ""
                   )}
                   style={{ backgroundColor: color }}
                 />
@@ -677,7 +778,7 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
             </div>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-md border border-slate-200 dark:border-slate-700">
             <input
               type="checkbox"
               id="isAgency"
@@ -685,38 +786,39 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               onChange={(e) =>
                 setAccountForm({ ...accountForm, isAgencyAccount: e.target.checked })
               }
-              className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
             />
-            <label htmlFor="isAgency" className="text-xs font-semibold text-slate-700 cursor-pointer">
+            <label
+              htmlFor="isAgency"
+              className="text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
               Mark as official Agency Account (Supports multiple agency accounts)
             </label>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Notes
-            </label>
+            <label className={LABEL_CLASS}>Notes</label>
             <textarea
               rows={2}
               value={accountForm.notes}
               onChange={(e) => setAccountForm({ ...accountForm, notes: e.target.value })}
               placeholder="Add bank details or branch name..."
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setAccountModal(false)}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50"
             >
               {isPending ? "Creating..." : "Create Account"}
             </button>
@@ -737,23 +839,19 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
         {selectedAccountForEdit && (
           <form onSubmit={handleEditAccount} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Account Name *
-              </label>
+              <label className={LABEL_CLASS}>Account Name *</label>
               <input
                 value={selectedAccountForEdit.name}
                 onChange={(e) =>
                   setSelectedAccountForEdit({ ...selectedAccountForEdit, name: e.target.value })
                 }
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Opening Balance (₹) *
-                </label>
+                <label className={LABEL_CLASS}>Opening Balance (₹) *</label>
                 <input
                   type="number"
                   value={selectedAccountForEdit.openingBalance}
@@ -763,13 +861,11 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                       openingBalance: Number(e.target.value),
                     })
                   }
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={cn(INPUT_CLASS, "font-mono tabular-nums")}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Bank Name
-                </label>
+                <label className={LABEL_CLASS}>Bank Name</label>
                 <input
                   value={selectedAccountForEdit.bankName || ""}
                   onChange={(e) =>
@@ -779,16 +875,14 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     })
                   }
                   placeholder="e.g. HDFC"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Account No (Last 4 digits)
-                </label>
+                <label className={LABEL_CLASS}>Account No (Last 4 digits)</label>
                 <input
                   value={selectedAccountForEdit.accountNo || ""}
                   onChange={(e) =>
@@ -798,13 +892,11 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     })
                   }
                   placeholder="e.g. 5623"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={cn(INPUT_CLASS, "font-mono")}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  IFSC Code
-                </label>
+                <label className={LABEL_CLASS}>IFSC Code</label>
                 <input
                   value={selectedAccountForEdit.ifscCode || ""}
                   onChange={(e) =>
@@ -814,15 +906,13 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     })
                   }
                   placeholder="IFSC"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={cn(INPUT_CLASS, "font-mono uppercase")}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Card Theme Color
-              </label>
+              <label className={LABEL_CLASS}>Accent Color</label>
               <div className="flex flex-wrap gap-2">
                 {PRESET_COLORS.map((color) => (
                   <button
@@ -832,8 +922,10 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                       setSelectedAccountForEdit({ ...selectedAccountForEdit, color })
                     }
                     className={cn(
-                      "w-7 h-7 rounded-full transition-transform",
-                      selectedAccountForEdit.color === color ? "scale-125 ring-2 ring-indigo-500" : ""
+                      "w-6 h-6 rounded-full transition-transform cursor-pointer",
+                      selectedAccountForEdit.color === color
+                        ? "scale-125 ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900"
+                        : ""
                     )}
                     style={{ backgroundColor: color }}
                   />
@@ -841,7 +933,7 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               </div>
             </div>
 
-            <div className="flex items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+            <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-md border border-slate-200 dark:border-slate-700">
               <input
                 type="checkbox"
                 id="editIsAgency"
@@ -852,32 +944,33 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     isAgencyAccount: e.target.checked,
                   })
                 }
-                className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
               />
-              <label htmlFor="editIsAgency" className="text-xs font-semibold text-slate-700 cursor-pointer">
+              <label
+                htmlFor="editIsAgency"
+                className="text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
                 Mark as official Agency Account (Supports multiple agency accounts)
               </label>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Notes
-              </label>
+              <label className={LABEL_CLASS}>Notes</label>
               <textarea
                 rows={2}
                 value={selectedAccountForEdit.notes || ""}
                 onChange={(e) =>
                   setSelectedAccountForEdit({ ...selectedAccountForEdit, notes: e.target.value })
                 }
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               />
             </div>
 
-            <div className="border-t border-slate-100 pt-4 flex justify-between items-center">
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-between items-center">
               <button
                 type="button"
                 onClick={() => handleDeleteAccount(selectedAccountForEdit.id)}
-                className="flex items-center gap-1.5 text-xs font-bold text-red-600 hover:text-red-800 transition"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline transition-colors cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" /> Archive Account
               </button>
@@ -888,14 +981,14 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                     setEditAccountModal(false);
                     setSelectedAccountForEdit(null);
                   }}
-                  className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+                  className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition"
+                  className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isPending ? "Saving..." : "Save Changes"}
                 </button>
@@ -913,15 +1006,13 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
         size="md"
       >
         <form onSubmit={handleAddTxn} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Select Account *
-              </label>
+              <label className={LABEL_CLASS}>Select Account *</label>
               <select
                 value={txnForm.accountId}
                 onChange={(e) => setTxnForm({ ...txnForm, accountId: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="">-- Choose Account --</option>
                 {initialAccounts.map((a) => (
@@ -932,29 +1023,25 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Transaction Date *
-              </label>
-              <input
-                type="date"
+              <label className={LABEL_CLASS}>Transaction Date *</label>
+              <CalendarPicker
                 value={txnForm.date}
-                onChange={(e) => setTxnForm({ ...txnForm, date: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                onChange={(d) => setTxnForm({ ...txnForm, date: d })}
+                clearable={false}
+                className="w-full"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Type *
-              </label>
+              <label className={LABEL_CLASS}>Type *</label>
               <select
                 value={txnForm.type}
                 onChange={(e) =>
                   setTxnForm({ ...txnForm, type: e.target.value as PersonalTxnType | "OTHER" })
                 }
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="INCOME">Income / Deposit</option>
                 <option value="EXPENSE">Expense / Purchase</option>
@@ -966,9 +1053,7 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Amount (₹) *
-              </label>
+              <label className={LABEL_CLASS}>Amount (₹) *</label>
               <input
                 type="number"
                 min="0.01"
@@ -976,53 +1061,49 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
                 value={txnForm.amount}
                 onChange={(e) => setTxnForm({ ...txnForm, amount: e.target.value })}
                 placeholder="0.00"
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={cn(INPUT_CLASS, "font-mono tabular-nums")}
               />
             </div>
           </div>
 
           {txnForm.type === "OTHER" && (
-            <div className="p-3.5 bg-indigo-50/60 border border-indigo-100 rounded-2xl space-y-3">
+            <div className="p-3.5 bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-md space-y-3">
               <div>
-                <label className="block text-xs font-bold text-indigo-900 uppercase tracking-wider mb-1.5">
-                  Specify Transaction Type *
-                </label>
+                <label className={LABEL_CLASS}>Specify Transaction Type *</label>
                 <input
                   required
                   value={txnForm.otherType}
                   onChange={(e) => setTxnForm({ ...txnForm, otherType: e.target.value })}
                   placeholder="e.g. Consulting Fee, Penalty, Asset Sale, Gift"
-                  className="w-full px-4 py-2.5 border border-indigo-200 bg-white rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-indigo-900 uppercase tracking-wider mb-1.5">
-                  Transaction Flow (Balance Effect) *
-                </label>
+                <label className={LABEL_CLASS}>Transaction Flow (Balance Effect) *</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setTxnForm({ ...txnForm, otherTypeFlow: "EXPENSE" })}
                     className={cn(
-                      "py-2 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 cursor-pointer",
+                      "py-2 px-3 rounded-md text-xs font-semibold border transition flex items-center justify-center gap-1.5 cursor-pointer",
                       txnForm.otherTypeFlow === "EXPENSE"
-                        ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                     )}
                   >
-                    <span>↓</span> Money Out (Debit / Expense)
+                    Money Out (Debit)
                   </button>
                   <button
                     type="button"
                     onClick={() => setTxnForm({ ...txnForm, otherTypeFlow: "INCOME" })}
                     className={cn(
-                      "py-2 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 cursor-pointer",
+                      "py-2 px-3 rounded-md text-xs font-semibold border transition flex items-center justify-center gap-1.5 cursor-pointer",
                       txnForm.otherTypeFlow === "INCOME"
-                        ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                     )}
                   >
-                    <span>↑</span> Money In (Credit / Income)
+                    Money In (Credit)
                   </button>
                 </div>
               </div>
@@ -1030,53 +1111,45 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
           )}
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Description *
-            </label>
+            <label className={LABEL_CLASS}>Description *</label>
             <input
               value={txnForm.description}
               onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })}
               placeholder="e.g. Fuel purchase, Rent payment, Paid Mahesh"
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
           {["PAID_TO", "RECEIVED_FROM"].includes(txnForm.type) && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Party Name
-                </label>
+                <label className={LABEL_CLASS}>Party Name</label>
                 <input
                   value={txnForm.partyName}
                   onChange={(e) => setTxnForm({ ...txnForm, partyName: e.target.value })}
                   placeholder="e.g. Ramesh Patil"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Party Phone
-                </label>
+                <label className={LABEL_CLASS}>Party Phone</label>
                 <input
                   value={txnForm.partyPhone}
                   onChange={(e) => setTxnForm({ ...txnForm, partyPhone: e.target.value })}
                   placeholder="e.g. 9876543210"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Payment Mode
-              </label>
+              <label className={LABEL_CLASS}>Payment Mode</label>
               <select
                 value={txnForm.paymentMode}
                 onChange={(e) => setTxnForm({ ...txnForm, paymentMode: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="UPI">UPI (GPay / PhonePe)</option>
                 <option value="CASH">Cash</option>
@@ -1088,72 +1161,62 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Reference / UTR / Cheque No
-              </label>
+              <label className={LABEL_CLASS}>Reference / UTR / Cheque No</label>
               <input
                 value={txnForm.referenceNo}
                 onChange={(e) => setTxnForm({ ...txnForm, referenceNo: e.target.value })}
                 placeholder="UTR or Cheque Number"
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className={cn(INPUT_CLASS, "font-mono")}
               />
             </div>
           </div>
 
           {txnForm.paymentMode === "OTHER" && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Specify Payment Mode *
-              </label>
+              <label className={LABEL_CLASS}>Specify Payment Mode *</label>
               <input
                 required
                 value={txnForm.otherPaymentMode}
                 onChange={(e) => setTxnForm({ ...txnForm, otherPaymentMode: e.target.value })}
-                placeholder="e.g. Demand Draft, RTGS, QR Scanner, Crypto"
-                className="w-full px-4 py-2.5 border border-indigo-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none ring-2 ring-indigo-50"
+                placeholder="e.g. Demand Draft, RTGS, QR Scanner"
+                className={INPUT_CLASS}
               />
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Tags (comma separated)
-              </label>
-              <input
-                value={txnForm.tags}
-                onChange={(e) => setTxnForm({ ...txnForm, tags: e.target.value })}
-                placeholder="e.g. personal, medical, office-drawings"
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className={LABEL_CLASS}>Tags (comma separated)</label>
+            <input
+              value={txnForm.tags}
+              onChange={(e) => setTxnForm({ ...txnForm, tags: e.target.value })}
+              placeholder="e.g. personal, medical, office-drawings"
+              className={INPUT_CLASS}
+            />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Additional Notes
-            </label>
+            <label className={LABEL_CLASS}>Additional Notes</label>
             <textarea
               rows={2}
               value={txnForm.notes}
               onChange={(e) => setTxnForm({ ...txnForm, notes: e.target.value })}
               placeholder="Any extra context for this transaction..."
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setTxnModal(false)}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="px-4 py-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50"
             >
               {isPending ? "Recording..." : "Save Transaction"}
             </button>
@@ -1161,38 +1224,5 @@ export function AccountsClient({ initialAccounts, userId }: AccountsClientProps)
         </form>
       </Modal>
     </div>
-  );
-}
-
-// Reusable icons
-function BanknoteIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="0 0 24 24"
-      strokeWidth={2}
-      stroke="currentColor"
-      {...props}
-    >
-      <rect width="20" height="12" x="2" y="6" rx="2" />
-      <circle cx="12" cy="12" r="2.5" />
-      <path d="M6 12h.01M18 12h.01" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="0 0 24 24"
-      strokeWidth={2.5}
-      stroke="currentColor"
-      {...props}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-    </svg>
   );
 }

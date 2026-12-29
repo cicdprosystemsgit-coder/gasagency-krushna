@@ -219,6 +219,7 @@ export function ComparisonShowcase() {
             <button
               key={m.id}
               type="button"
+              suppressHydrationWarning
               onClick={() => setViewMode(m.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 viewMode === m.id
@@ -393,6 +394,7 @@ export function SecurityGatePipeline() {
               <motion.button
                 key={stage.step}
                 type="button"
+                suppressHydrationWarning
                 whileHover={{ y: -3 }}
                 onClick={() => setActiveGate(idx)}
                 className={`text-left hinge-3d-gate p-5 rounded-2xl border flex flex-col justify-between gap-4 transition-all cursor-pointer ${
@@ -474,6 +476,7 @@ export function FaqAccordionList() {
           >
             <button
               type="button"
+              suppressHydrationWarning
               aria-expanded={isOpen}
               onClick={() => setOpenIdx(isOpen ? null : idx)}
               className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"

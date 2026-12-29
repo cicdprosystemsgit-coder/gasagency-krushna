@@ -4,6 +4,7 @@ import fs from "fs";
 import { Pool } from "pg";
 import { configureKeyStore, type KeyClass } from "@/lib/server/crypto/keyring";
 import { fieldEncryptionExtension, type BaseClient } from "@/lib/server/crypto/prisma-encryption";
+import { AGENCY_ACCESS_SELECT, subscriptionLockExtension } from "@/lib/server/subscription-lock-extension";
 
 function createBaseClient() {
   // Explicit pg.Pool prevents unlimited DB connections under concurrent load.
@@ -48,7 +49,15 @@ function createPrismaClient() {
       await base.tenantKey.createMany({ data: [row], skipDuplicates: true });
     },
   });
-  return base.$extends(fieldEncryptionExtension(base as unknown as BaseClient));
+  return base
+    .$extends(fieldEncryptionExtension(base as unknown as BaseClient))
+    // Subscription read-only lock backstop (docs/SUBSCRIPTION_LOCK_PLAN.md §4.2). The lookup
+    // uses the base client: a read, never intercepted, and free of the encryption layer.
+    .$extends(
+      subscriptionLockExtension((agencyId) =>
+        base.agency.findUnique({ where: { id: agencyId }, select: AGENCY_ACCESS_SELECT })
+      )
+    );
 }
 
 type AppPrismaClient = ReturnType<typeof createPrismaClient>;

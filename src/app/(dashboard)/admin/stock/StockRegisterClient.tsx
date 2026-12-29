@@ -312,13 +312,13 @@ export function StockRegisterClient({
   });
 
   return (
-    <div className="space-y-4 sm:space-y-6 min-w-0">
+    <div className="max-w-[1600px] mx-auto space-y-5 min-w-0">
       {/* Unified Top Controls Bar: Calendar + Actions + Segmented Tabs */}
-      <div className="bg-white dark:bg-[#0F172A] p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3 min-w-0">
+      <div className="bg-white dark:bg-[#0F172A] p-3.5 sm:p-4 rounded-lg border border-slate-200 dark:border-slate-800 space-y-3 min-w-0">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 w-full min-w-0">
           <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <ClipboardCheck className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
@@ -499,7 +499,7 @@ export function StockRegisterClient({
         <div className="space-y-4 sm:space-y-6">
           {/* Vehicle Short / Customer Pending Cylinder Alert Strip */}
           {(totalVehicleShortToday > 0 || totalCustomerPendingToday > 0) && (
-            <div className="p-3.5 sm:p-4 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-100 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-100 rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-start sm:items-center gap-3">
                 <div className="p-2.5 bg-amber-100 dark:bg-amber-500/20 text-rose-700 dark:text-rose-300 rounded-xl shrink-0">
                   <AlertTriangle className="w-5 h-5" />
@@ -545,7 +545,7 @@ export function StockRegisterClient({
           )}
           {/* Low Stock Warning Banner */}
           {lowStockCategories.length > 0 && (
-            <div className="p-3.5 sm:p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-100 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-3.5 sm:p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-100 rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 rounded-xl shrink-0">
                   <AlertTriangle className="w-5 h-5" />
@@ -574,8 +574,8 @@ export function StockRegisterClient({
             </div>
           )}
 
-          <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs">
-            <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
               <div>
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100">
                   Cylinder Stock Balance &amp; Audit Sheet
@@ -1098,8 +1098,8 @@ export function StockRegisterClient({
 
       {/* TAB 2: STAFF EMPTY & SHORT CYLINDER TALLY LEDGER */}
       {!noTabsPermitted && effectiveTab === "staff" && (
-        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs space-y-4">
-          <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden space-y-4">
+          <div className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
                 Staff Empty &amp; Short Cylinder Tally Ledger
@@ -1299,9 +1299,9 @@ export function StockRegisterClient({
 
       {/* TAB 3: CASH DENOMINATIONS & GODOWN EXPENSES */}
       {!noTabsPermitted && effectiveTab === "cash" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
           {/* Left: Cash Notes Denomination Calculator */}
-          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
@@ -1372,7 +1372,7 @@ export function StockRegisterClient({
           </div>
 
           {/* Right: Daily Godown & Loading Expenses */}
-          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0F172A] p-4 sm:p-5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
@@ -1420,58 +1420,58 @@ export function StockRegisterClient({
 
       {/* TAB 4: DELIVERY BOY CASH & UDHARI RECONCILIATION */}
       {!noTabsPermitted && effectiveTab === "delivery_udhari" && (
-        <div className="space-y-4 sm:space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* KPI Header Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold shrink-0">
-                <TrendingDown className="w-5 h-5" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-rose-500 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold shrink-0">
+                <TrendingDown className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Today&apos;s Cash Shortage</p>
-                <p className="text-lg font-extrabold text-rose-600 dark:text-rose-400">{formatCurrency(totalShortageToday)}</p>
-                <p className="text-[10px] text-zinc-400">Total cash shortage</p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Today&apos;s Cash Shortage</p>
+                <p className="font-mono tabular-nums text-lg font-bold text-rose-600 dark:text-rose-400">{formatCurrency(totalShortageToday)}</p>
+                <p className="text-[10px] text-slate-400">Total cash shortage</p>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold shrink-0">
-                <Receipt className="w-5 h-5" />
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-amber-500 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold shrink-0">
+                <Receipt className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Added to Delivery Udhari</p>
-                <p className="text-lg font-extrabold text-amber-600 dark:text-amber-400">{formatCurrency(totalUdhariBooked)}</p>
-                <p className="text-[10px] text-zinc-400">Booked to udhari ledger</p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Added to Delivery Udhari</p>
+                <p className="font-mono tabular-nums text-lg font-bold text-amber-600 dark:text-amber-400">{formatCurrency(totalUdhariBooked)}</p>
+                <p className="text-[10px] text-slate-400">Booked to udhari ledger</p>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold shrink-0">
-                <User className="w-5 h-5" />
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-violet-500 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold shrink-0">
+                <User className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Total Staff Udhari Balance</p>
-                <p className="text-lg font-extrabold text-purple-700 dark:text-purple-400">{formatCurrency(totalOutstandingUdhariSum)}</p>
-                <p className="text-[10px] text-zinc-400">Total outstanding udhari</p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Staff Udhari Balance</p>
+                <p className="font-mono tabular-nums text-lg font-bold text-purple-700 dark:text-purple-400">{formatCurrency(totalOutstandingUdhariSum)}</p>
+                <p className="text-[10px] text-slate-400">Total outstanding udhari</p>
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-2xl border border-zinc-200/90 dark:border-slate-800 shadow-xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
+            <div className="bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800 border-t-2 border-t-blue-600 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
+                <CheckCircle2 className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Active Closings</p>
-                <p className="text-lg font-extrabold text-blue-700 dark:text-blue-400">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Closings</p>
+                <p className="font-mono tabular-nums text-lg font-bold text-blue-700 dark:text-blue-400">
                   {deliveryBoyUdhariList.filter((d) => d.submissionStatus === "APPROVED").length} / {deliveryBoyUdhariList.length}
                 </p>
-                <p className="text-[10px] text-zinc-400">Approved by Admin</p>
+                <p className="text-[10px] text-slate-400">Approved by Admin</p>
               </div>
             </div>
           </div>
 
           {/* Table */}
-          <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="p-3.5 sm:p-4 bg-zinc-50 dark:bg-slate-900/50 border-b border-zinc-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100">
@@ -1647,7 +1647,7 @@ export function StockRegisterClient({
 
       {/* TAB 5: PER-PRODUCT MOVEMENT HISTORY AUDIT */}
       {!noTabsPermitted && effectiveTab === "product_history" && (
-        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-zinc-200 dark:border-slate-800 overflow-hidden shadow-xs space-y-4 sm:space-y-5 p-3.5 sm:p-5">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden space-y-4 sm:space-y-5 p-3.5 sm:p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-zinc-100 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-sm font-bold text-zinc-900 dark:text-slate-100 flex items-center gap-2">
@@ -1792,7 +1792,7 @@ export function StockRegisterClient({
       {/* Stock Limits Configuration Modal (Agency Owner / Manager) */}
       {isLimitsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0F172A] w-full max-w-2xl rounded-2xl border border-zinc-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white dark:bg-[#0F172A] w-full max-w-2xl rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 bg-zinc-50 dark:bg-slate-900/60 border-b border-zinc-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">

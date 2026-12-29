@@ -2,31 +2,50 @@ import { NextRequest, NextResponse } from "next/server";
 import { withRouteAuth, toSession } from "@/lib/server/guard";
 import { prisma } from "@/lib/prisma";
 import { sanitizeNotificationLink } from "@/lib/notification-link";
+import {
+  getTzDayRange,
+  isValidDateKey,
+  toTzDateKey,
+} from "@/lib/server/dashboard-agency";
 
 export const dynamic = "force-dynamic";
 
 
 /**
  * GET /api/notifications
- * Returns user's in-app notifications
+ * Returns user's in-app notifications for the requested calendar day (defaults to today).
  */
 export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
   const session = toSession(ctx);
+
+  const agency = await prisma.agency.findUnique({
+    where: { id: session.agencyId },
+    select: { timezone: true },
+  });
+  const timeZone = agency?.timezone || "Asia/Kolkata";
+  const requestedDate = req.nextUrl.searchParams.get("date");
+  const todayDateKey = toTzDateKey(new Date(), timeZone);
+  const dateKey = isValidDateKey(requestedDate)
+    ? requestedDate.trim()
+    : todayDateKey;
+  const { start, end } = getTzDayRange(dateKey, timeZone);
 
   const [rawNotifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({
       where: {
         agencyId: session.agencyId,
         userId: session.userId,
+        createdAt: { gte: start, lte: end },
       },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 100,
     }),
     prisma.notification.count({
       where: {
         agencyId: session.agencyId,
         userId: session.userId,
         isRead: false,
+        createdAt: { gte: start, lte: end },
       },
     }),
   ]);
@@ -38,7 +57,12 @@ export const GET = withRouteAuth(async (req: NextRequest, ctx) => {
     }))
   );
 
-  return NextResponse.json({ data: notifications, unreadCount });
+  return NextResponse.json({
+    data: notifications,
+    unreadCount,
+    dateKey,
+    todayDateKey,
+  });
 }, { allowBearer: true });
 
 /**
@@ -69,7 +93,7 @@ export const PATCH = withRouteAuth(async (req: NextRequest, ctx) => {
   }
 
   return NextResponse.json({ error: "Provide id or all=true" }, { status: 400 });
-}, { allowBearer: true });
+}, { allowBearer: true, allowWhenLocked: true }); // marking read works in read-only mode
 
 /**
  * POST /api/notifications
@@ -119,5 +143,5 @@ export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
   }
 
   return NextResponse.json({ success: true, message: "FCM token registered" });
-}, { allowBearer: true });
+}, { allowBearer: true, allowWhenLocked: true }); // push registration works in read-only mode
 

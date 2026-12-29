@@ -21,7 +21,7 @@ const NAV: NavItem[] = [
   { label: "Dashboard",       href: "/system-admin",                   icon: LayoutDashboard },
   { label: "Agencies",        href: "/system-admin/agencies",          icon: Building2 },
   { label: "Demo Requests",   href: "/system-admin/demo-requests",     icon: PhoneCall },
-  { label: "Subscriptions",   href: "/subscriptions",                  icon: CreditCard },
+  { label: "Subscriptions",   href: "/system-admin/subscriptions",     icon: CreditCard },
   { label: "All Users",       href: "/system-admin/users",             icon: Users },
   { label: "Settings",        href: "/system-admin/settings",          icon: Settings },
 ];

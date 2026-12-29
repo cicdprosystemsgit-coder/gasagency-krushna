@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition, useEffect, useCallback } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { Package, ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2, Plus, Boxes, Calendar, TrendingUp, TrendingDown, Navigation, FileText } from "lucide-react";
 import { receiveGodownStock, dispatchToOffice, updateGodownMovement, deleteGodownMovement } from "@/app/actions/godown-inventory";
 import { useGodownGps } from "@/hooks/useGodownGps";
@@ -246,20 +247,23 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[18px] font-bold" style={{ color: "#18181B" }}>Godown Inventory</h1>
-          <p className="text-[12px] mt-0.5" style={{ color: "#71717A" }}>Manage product stock — receive from company, dispatch to office</p>
+          <h1 className="text-base font-semibold text-slate-900 dark:text-white">Godown Inventory</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage product stock — receive from company, dispatch to office</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <ExportActions onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} />
-          <button onClick={openReceive} className="btn btn-primary">
+          <button type="button" onClick={openReceive} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors">
             <ArrowDownToLine className="w-3.5 h-3.5" /> Receive Stock
           </button>
-          <button onClick={openDispatch} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-semibold"
-            style={{ background: "#F0FDF4", border: "1px solid #86EFAC", color: "#15803D" }}>
+          <button
+            type="button"
+            onClick={openDispatch}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors"
+          >
             <ArrowUpFromLine className="w-3.5 h-3.5" /> Dispatch to Office
           </button>
         </div>
@@ -268,25 +272,29 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
       {/* KPI strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
-          { label: "Products Tracked", value: stock.length, icon: <Boxes className="w-4 h-4" />, bg: "#EFF6FF", color: "#2563EB" },
-          { label: "Total Received", value: movements.filter(m => m.moveType === "RECEIVED").reduce((a, m) => a + m.qty, 0), icon: <TrendingDown className="w-4 h-4" />, bg: "#F0FDF4", color: "#16A34A" },
-          { label: "Total Dispatched", value: movements.filter(m => m.moveType === "DISPATCHED").reduce((a, m) => a + m.qty, 0), icon: <TrendingUp className="w-4 h-4" />, bg: "#FAF5FF", color: "#7C3AED" },
+          { label: "Products Tracked", value: stock.length, icon: <Boxes className="w-4 h-4" />, accentCls: "border-t-blue-600", iconCls: "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/60", valCls: "text-blue-600 dark:text-blue-400" },
+          { label: "Total Received", value: movements.filter(m => m.moveType === "RECEIVED").reduce((a, m) => a + m.qty, 0), icon: <TrendingDown className="w-4 h-4" />, accentCls: "border-t-emerald-600", iconCls: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/60", valCls: "text-emerald-600 dark:text-emerald-400" },
+          { label: "Total Dispatched", value: movements.filter(m => m.moveType === "DISPATCHED").reduce((a, m) => a + m.qty, 0), icon: <TrendingUp className="w-4 h-4" />, accentCls: "border-t-violet-600", iconCls: "bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 border-violet-200/70 dark:border-violet-800/60", valCls: "text-violet-600 dark:text-violet-400" },
         ].map(k => (
-          <div key={k.label} className="rounded-xl p-4 flex items-center gap-3" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg, color: k.color }}>{k.icon}</div>
+          <div key={k.label} className={`rounded-lg border-t-2 ${k.accentCls} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 flex items-center gap-3`}>
+            <div className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${k.iconCls}`}>{k.icon}</div>
             <div>
-              <p className="text-[11px] font-medium" style={{ color: "#71717A" }}>{k.label}</p>
-              <p className="text-[22px] font-bold leading-none" style={{ color: k.color }}>{k.value}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{k.label}</p>
+              <p className={`text-xl font-bold font-mono tabular-nums leading-tight mt-0.5 ${k.valCls}`}>{k.value}</p>
             </div>
           </div>
         ))}
       </div>
 
       {/* View toggle */}
-      <div className="flex gap-1 p-1 rounded-lg" style={{ background: "#F4F4F5" }}>
-        {([["stock", "📦 Stock Levels"], ["history", "📋 Movement History"]] as const).map(([v, label]) => (
-          <button key={v} onClick={() => setView(v)} className="flex-1 py-1.5 rounded-md text-[12px] font-semibold transition-all"
-            style={view === v ? { background: "#fff", color: "#18181B", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" } : { background: "transparent", color: "#71717A" }}>
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+        {([["stock", "Stock Levels"], ["history", "Movement History"]] as const).map(([v, label]) => (
+          <button
+            type="button"
+            key={v}
+            onClick={() => setView(v)}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${view === v ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+          >
             {label}
           </button>
         ))}
@@ -295,35 +303,34 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
       {/* Stock levels */}
       {view === "stock" && (
         stock.length === 0 ? (
-          <div className="rounded-xl py-16 text-center" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-            <Boxes className="w-8 h-8 mx-auto mb-2" style={{ color: "#E4E4E7" }} />
-            <p className="text-[13px]" style={{ color: "#71717A" }}>No inventory yet — click "Receive Stock" to begin</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] py-16 text-center">
+            <Boxes className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No inventory yet — click &quot;Receive Stock&quot; to begin</p>
           </div>
         ) : (
-          <div className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-            <div className="px-5 py-3.5" style={{ borderBottom: "1px solid #F4F4F5" }}>
-              <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Current Stock — All Products</p>
-              <p className="text-[11px] mt-0.5" style={{ color: "#A1A1AA" }}>Net available = total received − dispatched to office</p>
+          <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Current Stock — All Products</p>
+              <p className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">Net available = total received − dispatched to office</p>
             </div>
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {stock.map((s) => (
                 <div key={`mob-stk-${s.id}`} className="p-3.5 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0" style={{ background: "#EFF6FF" }}>
-                        <Package className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
+                      <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+                        <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       </div>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{s.name}</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">{s.name}</span>
                     </div>
-                    <span className="inline-flex px-2.5 py-0.5 rounded-full font-bold text-xs shrink-0"
-                      style={{ background: s.available > 0 ? "#F0FDF4" : "#FEF2F2", color: s.available > 0 ? "#15803D" : "#B91C1C" }}>
+                    <span className={`inline-flex px-2 py-0.5 rounded-md border font-bold font-mono tabular-nums text-xs shrink-0 ${s.available > 0 ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"}`}>
                       {s.available} avail
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div><p className="text-[10px] text-zinc-400">Received</p><p className="font-bold text-blue-600">{s.received}</p></div>
-                    <div><p className="text-[10px] text-zinc-400">Dispatched</p><p className="font-bold text-purple-600">{s.dispatched}</p></div>
+                    <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Received</p><p className="font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">{s.received}</p></div>
+                    <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Dispatched</p><p className="font-bold font-mono tabular-nums text-violet-600 dark:text-violet-400">{s.dispatched}</p></div>
                   </div>
                 </div>
               ))}
@@ -332,28 +339,27 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
             <div className="hidden md:block overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr style={{ background: "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                   {["Product", "Total Received", "Dispatched to Office", "Net Available"].map(h => (
-                    <th key={h} className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#71717A" }}>{h}</th>
+                    <th key={h} className="px-5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {stock.map((s, i) => (
-                  <tr key={s.id} style={{ borderBottom: i < stock.length - 1 ? "1px solid #F4F4F5" : "none" }}>
-                    <td className="px-5 py-3.5">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {stock.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="px-5 py-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{ background: "#EFF6FF" }}>
-                          <Package className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
+                        <div className="w-7 h-7 rounded-md flex items-center justify-center bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+                          <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                         </div>
-                        <span className="text-[13px] font-semibold" style={{ color: "#18181B" }}>{s.name}</span>
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">{s.name}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 font-bold text-[16px]" style={{ color: "#2563EB" }}>{s.received}</td>
-                    <td className="px-5 py-3.5 font-bold text-[16px]" style={{ color: "#7C3AED" }}>{s.dispatched}</td>
-                    <td className="px-5 py-3.5">
-                      <span className="inline-flex px-3 py-1 rounded-full font-bold text-[15px]"
-                        style={{ background: s.available > 0 ? "#F0FDF4" : "#FEF2F2", color: s.available > 0 ? "#15803D" : "#B91C1C" }}>
+                    <td className="px-5 py-3 font-bold font-mono tabular-nums text-sm text-blue-600 dark:text-blue-400">{s.received}</td>
+                    <td className="px-5 py-3 font-bold font-mono tabular-nums text-sm text-violet-600 dark:text-violet-400">{s.dispatched}</td>
+                    <td className="px-5 py-3">
+                      <span className={`inline-flex px-2.5 py-0.5 rounded-md border font-bold font-mono tabular-nums text-sm ${s.available > 0 ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60" : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"}`}>
                         {s.available}
                       </span>
                     </td>
@@ -369,36 +375,35 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
       {/* Movement history */}
       {view === "history" && (
         movements.length === 0 ? (
-          <div className="rounded-xl py-16 text-center" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-            <Calendar className="w-8 h-8 mx-auto mb-2" style={{ color: "#E4E4E7" }} />
-            <p className="text-[13px]" style={{ color: "#71717A" }}>No movements recorded yet</p>
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] py-16 text-center">
+            <Calendar className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No movements recorded yet</p>
           </div>
         ) : (
-          <div className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7" }}>
-            <div className="px-5 py-3.5" style={{ borderBottom: "1px solid #F4F4F5" }}>
-              <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>All Movements ({movements.length})</p>
+          <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">All Movements (<span className="font-mono tabular-nums">{movements.length}</span>)</p>
             </div>
             {/* Mobile Vertical Cards (< 768px) */}
-            <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
               {movements.map((m) => (
                 <div key={`mob-mov-${m.id}`} className="p-3.5 space-y-1.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{m.product.name}</p>
-                      <p className="text-[11px] text-zinc-400">{fmtDate(m.date)} · {fmtTime(m.date)}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">{m.product.name}</p>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">{fmtDate(m.date)} · {fmtTime(m.date)}</p>
                     </div>
-                    <span className="font-bold text-sm shrink-0" style={{ color: m.moveType === "RECEIVED" ? "#2563EB" : "#7C3AED" }}>
+                    <span className={`font-bold font-mono tabular-nums text-sm shrink-0 ${m.moveType === "RECEIVED" ? "text-blue-600 dark:text-blue-400" : "text-violet-600 dark:text-violet-400"}`}>
                       {m.moveType === "RECEIVED" ? "+" : "-"}{m.qty}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                      style={m.moveType === "RECEIVED" ? { background: "#EFF6FF", color: "#1D4ED8" } : { background: "#F0FDF4", color: "#15803D" }}>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${m.moveType === "RECEIVED" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"}`}>
                       {m.moveType === "RECEIVED" ? "↓ Received" : "↑ To Office"}
                     </span>
-                    <span>{m.invoiceNo ? `Inv: ${m.invoiceNo}` : m.batchNo ? `Batch: ${m.batchNo}` : ""}</span>
+                    <span className="font-mono">{m.invoiceNo ? `Inv: ${m.invoiceNo}` : m.batchNo ? `Batch: ${m.batchNo}` : ""}</span>
                   </div>
-                  {m.notes && <p className="text-[11px] text-zinc-400 break-words">{m.notes}</p>}
+                  {m.notes && <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{m.notes}</p>}
                 </div>
               ))}
             </div>
@@ -407,83 +412,74 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
               <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr style={{ background: "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                  <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                     {["Date & Time", "Product", "Type", "Qty", "Invoice", "Batch", "Notes", "By", "GPS", "Actions"].map(h => (
-                      <th key={h} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide" style={{ color: "#A1A1AA" }}>{h}</th>
+                      <th key={h} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {movements.map((m, i) => (
-                    <tr key={m.id} style={{ borderBottom: i < movements.length - 1 ? "1px solid #F4F4F5" : "none" }}>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {movements.map((m) => (
+                    <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-4 py-3">
-                        <p className="text-[12px] font-medium" style={{ color: "#18181B" }}>{fmtDate(m.date)}</p>
-                        <p className="text-[10px]" style={{ color: "#A1A1AA" }}>{fmtTime(m.date)}</p>
+                        <p className="text-xs font-medium font-mono tabular-nums text-slate-900 dark:text-slate-100">{fmtDate(m.date)}</p>
+                        <p className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{fmtTime(m.date)}</p>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <Package className="w-3 h-3" style={{ color: "#2563EB" }} />
-                          <span className="text-[12px] font-medium" style={{ color: "#18181B" }}>{m.product.name}</span>
+                          <Package className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <span className="text-xs font-medium text-slate-900 dark:text-slate-100">{m.product.name}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                          style={m.moveType === "RECEIVED" ? { background: "#EFF6FF", color: "#1D4ED8" } : { background: "#F0FDF4", color: "#15803D" }}>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${m.moveType === "RECEIVED" ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60" : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"}`}>
                           {m.moveType === "RECEIVED" ? "↓ Received" : "↑ To Office"}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-bold text-[14px]" style={{ color: m.moveType === "RECEIVED" ? "#2563EB" : "#7C3AED" }}>{m.qty}</td>
+                      <td className={`px-4 py-3 font-bold font-mono tabular-nums text-sm ${m.moveType === "RECEIVED" ? "text-blue-600 dark:text-blue-400" : "text-violet-600 dark:text-violet-400"}`}>{m.qty}</td>
                       <td className="px-4 py-3">
                         {m.invoiceNo ? (
                           <div className="flex flex-col gap-0.5">
-                            <span className="text-[11px] font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">{m.invoiceNo}</span>
-                            {m.invoiceDate && <span className="text-[10px] text-slate-400">{fmtDate(m.invoiceDate)}</span>}
+                            <span className="text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 w-fit">{m.invoiceNo}</span>
+                            {m.invoiceDate && <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{fmtDate(m.invoiceDate)}</span>}
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">—</span>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 italic">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-[11px]" style={{ color: "#71717A" }}>{m.batchNo || "—"}</td>
-                      <td className="px-4 py-3 text-[11px]" style={{ color: "#71717A" }}>{m.notes || "—"}</td>
-                      <td className="px-4 py-3 text-[11px]" style={{ color: "#52525B" }}>{m.recordedBy.name}</td>
+                      <td className="px-4 py-3 text-[11px] font-mono text-slate-500 dark:text-slate-400">{m.batchNo || "—"}</td>
+                      <td className="px-4 py-3 text-[11px] text-slate-500 dark:text-slate-400">{m.notes || "—"}</td>
+                      <td className="px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300">{m.recordedBy.name}</td>
                       <td className="px-4 py-3">
                         {m.recordLat && m.recordLng ? (
                           <a
                             href={`https://www.google.com/maps/search/?api=1&query=${m.recordLat},${m.recordLng}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 hover:bg-emerald-100 transition-all inline-flex items-center gap-0.5 whitespace-nowrap"
+                            className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 rounded px-1.5 py-0.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
                             title="Movement Geolocation"
                           >
                             Map <Navigation className="w-2.5 h-2.5" />
                           </a>
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">—</span>
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 italic">—</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => openEdit(m)}
                             title="Edit"
-                            style={{
-                              display: "inline-flex", alignItems: "center", justifyContent: "center",
-                              width: 30, height: 30, borderRadius: 6,
-                              border: "1px solid #E4E4E7", background: "#fff",
-                              color: "#2563EB", cursor: "pointer",
-                            }}
+                            className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(m.id)}
                             title="Delete"
-                            style={{
-                              display: "inline-flex", alignItems: "center", justifyContent: "center",
-                              width: 30, height: 30, borderRadius: 6,
-                              border: "1px solid #FCA5A5", background: "#FEF2F2",
-                              color: "#DC2626", cursor: "pointer",
-                            }}
+                            className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -506,7 +502,7 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
         title={modalType === "receive" ? "Receive Stock at Godown" : modalType === "dispatch" ? "Dispatch Products to Office" : "Edit Movement"}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <div className="text-[13px] px-3 py-2.5 rounded-md" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#B91C1C" }}>{error}</div>}
+          {error && <div className="text-xs font-medium px-3 py-2.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">{error}</div>}
 
           {(modalType === "receive" || modalType === "dispatch") && (
             <LocationStatusCard
@@ -526,13 +522,12 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
 
           {/* Stock hint for dispatch */}
           {modalType === "dispatch" && stock.length > 0 && (
-            <div className="rounded-lg px-3 py-2.5" style={{ background: "#F0FDF4", border: "1px solid #86EFAC" }}>
-              <p className="text-[11px] font-semibold mb-1.5" style={{ color: "#15803D" }}>Available in godown:</p>
+            <div className="rounded-lg px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <p className="text-[11px] font-semibold mb-1.5 text-emerald-700 dark:text-emerald-300">Available in godown:</p>
               <div className="flex flex-wrap gap-2">
                 {stock.map(s => (
-                  <span key={s.id} className="text-[11px] px-2 py-0.5 rounded-full"
-                    style={{ background: s.available > 0 ? "#DCFCE7" : "#FEE2E2", color: s.available > 0 ? "#166534" : "#991B1B" }}>
-                    {s.name}: <strong>{s.available}</strong>
+                  <span key={s.id} className={`text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md border ${s.available > 0 ? "bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800" : "bg-rose-100/80 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800"}`}>
+                    <span className="font-sans">{s.name}:</span> <strong>{s.available}</strong>
                   </span>
                 ))}
               </div>
@@ -540,10 +535,10 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
           )}
 
           {/* Product + Date row */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {modalType !== "edit" && (
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Product *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Product *</label>
                 <CustomSelect
                   value={form.productId}
                   onChange={(val) => setForm({ ...form, productId: val })}
@@ -558,52 +553,57 @@ export function GodownInventoryClient({ initialMovements, products, userId }: {
             )}
             {modalType === "edit" && (
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Product</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Product</label>
                 <input value={editTarget?.product.name} disabled className="input opacity-60" />
               </div>
             )}
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Date & Time *</label>
-              <input type="datetime-local" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="input" />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Date &amp; Time *</label>
+              <input type="datetime-local" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="input font-mono tabular-nums" />
             </div>
           </div>
 
           {/* Quantity + Batch row */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Quantity *</label>
-              <input type="number" min="1" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })}
-                placeholder="0" className="input text-center text-lg font-bold"
-                style={{ color: modalType === "dispatch" ? "#7C3AED" : "#2563EB" }} />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Quantity *</label>
+              <input
+                type="number"
+                min="1"
+                value={form.qty}
+                onChange={e => setForm({ ...form, qty: e.target.value })}
+                placeholder="0"
+                className={`input text-center text-lg font-bold font-mono tabular-nums ${modalType === "dispatch" ? "text-violet-600 dark:text-violet-400" : "text-blue-600 dark:text-blue-400"}`}
+              />
             </div>
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Batch / Ref No / HSN No.</label>
-              <input value={form.batchNo} onChange={e => setForm({ ...form, batchNo: e.target.value })} placeholder="e.g., LOT-001" className="input" />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Batch / Ref No / HSN No.</label>
+              <input value={form.batchNo} onChange={e => setForm({ ...form, batchNo: e.target.value })} placeholder="e.g., LOT-001" className="input font-mono" />
             </div>
           </div>
 
           {/* Invoice No + Invoice Date row */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium mb-1.5 flex items-center gap-1" style={{ color: "#52525B" }}>
+              <label className="flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 <FileText className="w-3 h-3" /> Invoice No.
               </label>
               <input value={form.invoiceNo} onChange={e => setForm({ ...form, invoiceNo: e.target.value })}
-                placeholder="e.g., INV-2024-001" className="input text-[13px]" />
+                placeholder="e.g., INV-2024-001" className="input text-xs font-mono" />
             </div>
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Invoice Issue Date</label>
-              <input type="date" value={form.invoiceDate} onChange={e => setForm({ ...form, invoiceDate: e.target.value })} className="input text-[13px]" />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Invoice Issue Date</label>
+              <CalendarPicker value={form.invoiceDate} onChange={d => setForm({ ...form, invoiceDate: d })} className="w-full" />
             </div>
           </div>
 
           {/* Notes */}
           <div>
-            <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Notes</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Notes</label>
             <textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows={2} className="input resize-none" placeholder="Optional remarks…" />
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onClick={() => { setModalType(null); setError(""); }} className="btn btn-secondary">Cancel</button>
             <button type="submit" disabled={isPending} className="btn btn-primary">
               {isPending ? "Saving…" : modalType === "edit" ? "Update" : modalType === "receive" ? "Record Receipt" : "Dispatch"}

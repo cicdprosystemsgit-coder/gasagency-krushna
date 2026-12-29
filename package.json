@@ -17,7 +17,8 @@
     "security:check": "node scripts/check-action-auth.mjs",
     "db:integrity": "node scripts/db-integrity-report.mjs",
     "test:validation": "tsx --test tests/validation.test.ts",
-    "test:rbac": "tsx --tsconfig tests/tsconfig.json --test tests/rbac-guard.test.ts",
+    "test:subscription": "tsx --test tests/subscription-access.test.ts",
+    "test:rbac":"tsx --tsconfig tests/tsconfig.json --test tests/rbac-guard.test.ts",
     "test:db": "tsx --test tests/db-constraints.test.ts && tsx --tsconfig tests/tsconfig.json --test tests/security-runtime.test.ts && npm run -s test:crypto",
     "test:crypto": "tsx --tsconfig tests/tsconfig.json --test tests/field-encryption.test.ts"
   },

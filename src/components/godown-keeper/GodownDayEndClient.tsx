@@ -334,20 +334,20 @@ export function GodownDayEndClient({ context, userRole }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* ── Non-Mutation Informational Notice & Live Available Cylinders ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-700">
+            <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
               <Warehouse className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Live Available Cylinder Reference ({formatDate(context.dateKey)})
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Live Available Cylinder Reference (<span className="font-mono tabular-nums">{formatDate(context.dateKey)}</span>)
               </h2>
-              <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                <Info className="w-3 h-3 text-blue-600 shrink-0" />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Info className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
                 Informational stock view only — Day End declarations do NOT alter your live Godown Inventory database ledger.
               </p>
             </div>
@@ -357,7 +357,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
             {existingReport ? (
               <StatusBadge status={existingReport.status} />
             ) : (
-              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="px-2.5 py-1 rounded text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 Not Submitted Today
               </span>
             )}
@@ -365,45 +365,45 @@ export function GodownDayEndClient({ context, userRole }: Props) {
         </div>
 
         <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-100">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 border-t-2 border-t-blue-600">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               System Godown Stock
             </p>
-            <p className="text-lg font-black text-blue-950 mt-0.5">
-              {systemTotals.godownFilled} <span className="text-xs font-semibold text-blue-700">Full</span>
+            <p className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+              {systemTotals.godownFilled} <span className="text-xs font-sans font-semibold text-blue-600 dark:text-blue-400">Full</span>
               {" · "}
-              {systemTotals.godownEmpty} <span className="text-xs font-semibold text-amber-700">Empty</span>
+              {systemTotals.godownEmpty} <span className="text-xs font-sans font-semibold text-amber-600 dark:text-amber-400">Empty</span>
             </p>
           </div>
 
-          <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-100">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 border-t-2 border-t-indigo-600">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               On Delivery Vehicles (Open)
             </p>
-            <p className="text-lg font-black text-indigo-950 mt-0.5">
-              {systemTotals.vehicleFilled} <span className="text-xs font-semibold text-indigo-700">Full</span>
+            <p className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+              {systemTotals.vehicleFilled} <span className="text-xs font-sans font-semibold text-indigo-600 dark:text-indigo-400">Full</span>
               {" · "}
-              {systemTotals.vehicleEmpty} <span className="text-xs font-semibold text-amber-700">Empty</span>
+              {systemTotals.vehicleEmpty} <span className="text-xs font-sans font-semibold text-amber-600 dark:text-amber-400">Empty</span>
             </p>
           </div>
 
-          <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 border-t-2 border-t-emerald-600">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Expected Yard + Fleet Total
             </p>
-            <p className="text-lg font-black text-emerald-950 mt-0.5">
-              {systemTotals.availableFilled} <span className="text-xs font-semibold text-emerald-700">Full</span>
+            <p className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+              {systemTotals.availableFilled} <span className="text-xs font-sans font-semibold text-emerald-600 dark:text-emerald-400">Full</span>
               {" · "}
-              {systemTotals.availableEmpty} <span className="text-xs font-semibold text-amber-700">Empty</span>
+              {systemTotals.availableEmpty} <span className="text-xs font-sans font-semibold text-amber-600 dark:text-amber-400">Empty</span>
             </p>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 border-t-2 border-t-slate-500">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Office Counter (Reference)
             </p>
-            <p className="text-lg font-black text-slate-900 mt-0.5">
-              {systemTotals.officeStock} <span className="text-xs font-semibold text-slate-500">Full</span>
+            <p className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+              {systemTotals.officeStock} <span className="text-xs font-sans font-semibold text-slate-500 dark:text-slate-400">Full</span>
             </p>
           </div>
         </div>
@@ -414,14 +414,14 @@ export function GodownDayEndClient({ context, userRole }: Props) {
             {context.systemSnapshot.map((s) => (
               <div
                 key={s.productId}
-                className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs flex items-center gap-2"
+                className="px-2.5 py-1 rounded-md bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs flex items-center gap-2"
               >
-                <span className="font-bold text-slate-800">{s.productName}:</span>
-                <span className="text-blue-700 font-semibold">
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{s.productName}:</span>
+                <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400 font-semibold">
                   Godown {s.godownFilled}F / {s.godownEmpty}E
                 </span>
                 {(s.vehicleFilled > 0 || s.vehicleEmpty > 0) && (
-                  <span className="text-indigo-700 font-semibold">
+                  <span className="font-mono tabular-nums text-indigo-600 dark:text-indigo-400 font-semibold">
                     + Vehicles {s.vehicleFilled}F / {s.vehicleEmpty}E
                   </span>
                 )}
@@ -435,12 +435,12 @@ export function GodownDayEndClient({ context, userRole }: Props) {
       {(context.readiness.openTripsCount > 0 ||
         context.readiness.unverifiedClosingsCount > 0 ||
         context.readiness.pendingSupplyApprovalsCount > 0) && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-1.5 text-xs text-amber-900">
-          <div className="flex items-center gap-2 font-bold text-amber-800">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+        <div className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-1.5 text-xs text-amber-900 dark:text-amber-100">
+          <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>Pre-Close Godown Readiness Checks</span>
           </div>
-          <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-800">
+          <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-800 dark:text-amber-200">
             {context.readiness.openTripsCount > 0 && (
               <li>
                 <strong>{context.readiness.openTripsCount} vehicle(s)</strong> still have unreturned trips today ({context.readiness.openTripVehicles.join(", ")}). Remember to select those vehicles in the dropdown below if cylinders are parked overnight inside them.
@@ -462,11 +462,11 @@ export function GodownDayEndClient({ context, userRole }: Props) {
 
       {/* ── Status Feedback Banner if Correction Needed or Approved ── */}
       {existingReport?.status === "CORRECTION_NEEDED" && (
-        <div className="rounded-2xl border border-orange-300 bg-orange-50 p-4 text-xs text-orange-900 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
+        <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 text-xs text-amber-900 dark:text-amber-100 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Correction Requested</p>
-            <p className="mt-0.5 text-orange-800">
+            <p className="font-semibold">Correction Requested</p>
+            <p className="mt-0.5 text-amber-800 dark:text-amber-200">
               {existingReport.adminNote || existingReport.managerNote || "Please review the physical counts per location and re-submit."}
             </p>
           </div>
@@ -474,12 +474,12 @@ export function GodownDayEndClient({ context, userRole }: Props) {
       )}
 
       {existingReport?.status === "APPROVED" && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/30 p-4 text-xs text-emerald-900 dark:text-emerald-100 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+            <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div>
-              <p className="font-bold">Godown Day End Approved &amp; Verified</p>
-              <p className="text-[11px] text-emerald-700">
+              <p className="font-semibold">Godown Day End Approved &amp; Verified</p>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
                 Submitted by {existingReport.submittedBy.name} · Confirmed{" "}
                 {existingReport.adminConfirmedAt ? formatDateTime(existingReport.adminConfirmedAt) : ""}
               </p>
@@ -497,15 +497,15 @@ export function GodownDayEndClient({ context, userRole }: Props) {
       {/* ── Physical Stock Declaration Form ── */}
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden"
+        className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900/60">
           <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ClipboardCheck className="w-5 h-5 text-blue-600" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               Physical Cylinder Location Breakdown
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Choose Godown, any Delivery Vehicle, or Other location for every batch of cylinders before locking up.
             </p>
           </div>
@@ -515,7 +515,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               <button
                 type="button"
                 onClick={handleAutoFillFromSystem}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 transition cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 Auto-Fill System Stock
@@ -523,7 +523,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               <button
                 type="button"
                 onClick={() => handleAddRow("VEHICLE")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 transition cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
                 + Vehicle Stock
@@ -531,7 +531,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               <button
                 type="button"
                 onClick={() => handleAddRow("OTHER")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 transition cursor-pointer"
               >
                 <MapPin className="w-3.5 h-3.5" />
                 + Other Location
@@ -539,7 +539,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               <button
                 type="button"
                 onClick={() => handleAddRow("GODOWN")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-white hover:bg-slate-900 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Row
@@ -549,14 +549,14 @@ export function GodownDayEndClient({ context, userRole }: Props) {
         </div>
 
         {errorMsg && (
-          <div className="m-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+          <div className="m-4 p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {/* Entry Rows */}
-        <div className="p-5 space-y-3">
+        <div className="p-4 space-y-3">
           {entries.map((row, idx) => {
             const dropdownVal =
               row.locationType === "GODOWN"
@@ -575,18 +575,18 @@ export function GodownDayEndClient({ context, userRole }: Props) {
             return (
               <div
                 key={row.id}
-                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"
+                className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"
               >
                 {/* Location Dropdown + Custom Input */}
                 <div className="lg:col-span-4 space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Cylinder Location #{idx + 1}
                   </label>
                   <select
                     disabled={isLocked || isPending}
                     value={dropdownVal}
                     onChange={(e) => handleSelectDropdownValue(idx, e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                    className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                   >
                     <option value="GODOWN">Main Godown (Warehouse)</option>
                     {context.vehicles.length > 0 && (
@@ -615,12 +615,12 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         updateRowField(idx, { locationLabel: e.target.value })
                       }
                       placeholder="Specify location (e.g. Repair Area, Plant Transit, Yard Shed) *"
-                      className="w-full px-3 py-1.5 rounded-lg border border-purple-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      className="w-full px-3 py-1.5 rounded-md border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-500/20"
                     />
                   )}
 
                   {selectedVeh && (selectedVeh.liveFilledOnVehicle > 0 || selectedVeh.liveEmptyOnVehicle > 0) && (
-                    <p className="text-[10px] font-semibold text-indigo-700">
+                    <p className="font-mono tabular-nums text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
                       System open-trip hint: {selectedVeh.liveFilledOnVehicle} Full / {selectedVeh.liveEmptyOnVehicle} Empty
                     </p>
                   )}
@@ -628,7 +628,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
 
                 {/* Cylinder Product */}
                 <div className="lg:col-span-2">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
                     Cylinder Type
                   </label>
                   <select
@@ -643,7 +643,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         productName: prod?.name || "Cylinder",
                       });
                     }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                    className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                   >
                     {context.cylinderProducts.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -655,7 +655,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
 
                 {/* Full Qty */}
                 <div className="lg:col-span-1">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1.5">
                     Full
                   </label>
                   <input
@@ -668,13 +668,13 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         filledQty: Math.max(0, parseInt(e.target.value, 10) || 0),
                       })
                     }
-                    className="w-full px-2.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/30 text-xs font-black text-emerald-900 text-center focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                    className="w-full px-2 py-2 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/30 font-mono tabular-nums text-xs font-bold text-emerald-900 dark:text-emerald-200 text-center focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                   />
                 </div>
 
                 {/* Empty Qty */}
                 <div className="lg:col-span-1">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1.5">
                     Empty
                   </label>
                   <input
@@ -687,13 +687,13 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         emptyQty: Math.max(0, parseInt(e.target.value, 10) || 0),
                       })
                     }
-                    className="w-full px-2.5 py-2 rounded-xl border border-amber-200 bg-amber-50/30 text-xs font-black text-amber-900 text-center focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100"
+                    className="w-full px-2 py-2 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/30 font-mono tabular-nums text-xs font-bold text-amber-900 dark:text-amber-200 text-center focus:outline-none focus:border-amber-500 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                   />
                 </div>
 
                 {/* Damaged Qty */}
                 <div className="lg:col-span-1">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-700 mb-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 mb-1.5">
                     Damaged
                   </label>
                   <input
@@ -706,14 +706,14 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         damagedQty: Math.max(0, parseInt(e.target.value, 10) || 0),
                       })
                     }
-                    className="w-full px-2.5 py-2 rounded-xl border border-rose-200 bg-rose-50/20 text-xs font-bold text-rose-900 text-center focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:bg-slate-100"
+                    className="w-full px-2 py-2 rounded-md border border-rose-200 dark:border-rose-800 bg-rose-50/30 dark:bg-rose-950/30 font-mono tabular-nums text-xs font-bold text-rose-900 dark:text-rose-200 text-center focus:outline-none focus:border-rose-500 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                   />
                 </div>
 
                 {/* Row Note + Delete */}
                 <div className="lg:col-span-3 flex items-end gap-2">
                   <div className="flex-1">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
                       Row Notes
                     </label>
                     <input
@@ -722,7 +722,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                       value={row.notes || ""}
                       onChange={(e) => updateRowField(idx, { notes: e.target.value })}
                       placeholder="Optional note..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                      className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                     />
                   </div>
                   {!isLocked && entries.length > 1 && (
@@ -732,7 +732,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         setEntries((prev) => prev.filter((_, i) => i !== idx))
                       }
                       title="Remove Row"
-                      className="p-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 transition"
+                      className="p-2 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -744,39 +744,39 @@ export function GodownDayEndClient({ context, userRole }: Props) {
         </div>
 
         {/* ── Live Totals & Variance Comparison ── */}
-        <div className="px-5 py-4 bg-slate-50/70 border-t border-slate-100 space-y-4">
+        <div className="px-4 py-4 bg-slate-50/70 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-white border border-slate-200">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Main Godown Declared</p>
-              <p className="text-sm font-black text-slate-900 mt-1">
+            <div className="p-3 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800">
+              <p className="text-[10px] font-semibold uppercase text-slate-400">Main Godown Declared</p>
+              <p className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-white mt-1">
                 {subtotals.godownFilledTotal} Full · {subtotals.godownEmptyTotal} Empty
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-white border border-slate-200">
-              <p className="text-[10px] font-bold uppercase text-slate-400">In Vehicles Declared</p>
-              <p className="text-sm font-black text-indigo-800 mt-1">
+            <div className="p-3 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800">
+              <p className="text-[10px] font-semibold uppercase text-slate-400">In Vehicles Declared</p>
+              <p className="font-mono tabular-nums text-sm font-bold text-indigo-700 dark:text-indigo-400 mt-1">
                 {subtotals.vehicleFilledTotal} Full · {subtotals.vehicleEmptyTotal} Empty
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-white border border-slate-200">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Other Locations Declared</p>
-              <p className="text-sm font-black text-purple-800 mt-1">
+            <div className="p-3 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800">
+              <p className="text-[10px] font-semibold uppercase text-slate-400">Other Locations Declared</p>
+              <p className="font-mono tabular-nums text-sm font-bold text-purple-700 dark:text-purple-400 mt-1">
                 {subtotals.otherFilledTotal} Full · {subtotals.otherEmptyTotal} Empty
               </p>
             </div>
             <div
-              className={`p-3 rounded-xl border ${
+              className={`p-3 rounded-lg border ${
                 totalFilledVar === 0 && totalEmptyVar === 0
-                  ? "bg-emerald-50 border-emerald-200"
-                  : "bg-amber-50 border-amber-200"
+                  ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
+                  : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800"
               }`}
             >
-              <p className="text-[10px] font-bold uppercase text-slate-500">
+              <p className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                 Variance vs System Available
               </p>
-              <p className="text-sm font-black mt-1">
+              <p className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
                 Full:{" "}
-                <span className={totalFilledVar === 0 ? "text-emerald-700" : "text-rose-700"}>
+                <span className={totalFilledVar === 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
                   {totalFilledVar === 0
                     ? "Matched"
                     : totalFilledVar > 0
@@ -784,7 +784,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                     : totalFilledVar}
                 </span>
                 {" | "}Empty:{" "}
-                <span className={totalEmptyVar === 0 ? "text-emerald-700" : "text-rose-700"}>
+                <span className={totalEmptyVar === 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
                   {totalEmptyVar === 0
                     ? "Matched"
                     : totalEmptyVar > 0
@@ -797,10 +797,10 @@ export function GodownDayEndClient({ context, userRole }: Props) {
 
           {/* Product-wise Reconciliation Table */}
           {variances.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] border-b border-slate-100">
+                  <tr className="bg-slate-50 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
                     <th className="px-3.5 py-2.5">Cylinder Type</th>
                     <th className="px-3 py-2.5 text-right">Godown (F/E)</th>
                     <th className="px-3 py-2.5 text-right">Vehicles (F/E)</th>
@@ -810,32 +810,32 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                     <th className="px-3 py-2.5 text-right">Damaged</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {variances.map((v) => (
-                    <tr key={v.productId} className="hover:bg-slate-50/60">
-                      <td className="px-3.5 py-2 font-bold text-slate-800">{v.productName}</td>
-                      <td className="px-3 py-2 text-right font-mono">
+                    <tr key={v.productId} className="hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                      <td className="px-3.5 py-2 font-semibold text-slate-900 dark:text-white">{v.productName}</td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                         {v.godownDeclaredFilled} / {v.godownDeclaredEmpty}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-indigo-700">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-indigo-700 dark:text-indigo-400">
                         {v.vehicleDeclaredFilled} / {v.vehicleDeclaredEmpty}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-purple-700">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-purple-700 dark:text-purple-400">
                         {v.otherDeclaredFilled} / {v.otherDeclaredEmpty}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-bold text-slate-900">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
                         {v.declaredFilled} / {v.declaredEmpty}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                         <span>{v.systemAvailableFilled} / {v.systemAvailableEmpty}</span>
                         {(v.filledVariance !== 0 || v.emptyVariance !== 0) && (
-                          <span className="ml-1.5 text-[10px] font-bold text-rose-600">
+                          <span className="ml-1.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
                             ({v.filledVariance >= 0 ? `+${v.filledVariance}` : v.filledVariance}F,{" "}
                             {v.emptyVariance >= 0 ? `+${v.emptyVariance}` : v.emptyVariance}E)
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-rose-700 font-semibold">
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
                         {v.declaredDamaged}
                       </td>
                     </tr>
@@ -847,10 +847,10 @@ export function GodownDayEndClient({ context, userRole }: Props) {
         </div>
 
         {/* ── Closing Safety Checklist & Notes ── */}
-        <div className="p-5 border-t border-slate-100 space-y-4">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-slate-600" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               Pre-Close Safety &amp; Lock Checklist
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -861,7 +861,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               ].map((item) => (
                 <label
                   key={item.key}
-                  className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/40 cursor-pointer text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900"
                 >
                   <input
                     type="checkbox"
@@ -873,7 +873,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                         [item.key]: e.target.checked,
                       }))
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
                   />
                   <span>{item.label}</span>
                 </label>
@@ -882,7 +882,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
               Godown Keeper Day-End Remarks / Variance Explanation
             </label>
             <textarea
@@ -891,19 +891,19 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               value={keeperNotes}
               onChange={(e) => setKeeperNotes(e.target.value)}
               placeholder="Explain any vehicle parked overnight with cylinders, damaged cylinders, or stock difference..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+              className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 dark:disabled:bg-slate-800"
             />
           </div>
 
           {/* Submit / Review Action Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <div className="text-xs text-slate-500 flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               {existingReport ? (
                 <>
-                  <Clock className="w-4 h-4 text-blue-600" />
+                  <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <span>
-                    Last submitted by <b>{existingReport.submittedBy.name}</b> at{" "}
-                    {formatDateTime(existingReport.submittedAt)}
+                    Last submitted by <b className="text-slate-800 dark:text-slate-200">{existingReport.submittedBy.name}</b> at{" "}
+                    <span className="font-mono tabular-nums">{formatDateTime(existingReport.submittedAt)}</span>
                   </span>
                 </>
               ) : (
@@ -924,7 +924,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   {isPending
@@ -939,8 +939,8 @@ export function GodownDayEndClient({ context, userRole }: Props) {
 
           {/* Inline Manager/Admin Review Controls when viewing an existing report */}
           {isReviewer && existingReport && existingReport.status !== "APPROVED" && (
-            <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/50 space-y-3">
-              <p className="text-xs font-bold text-blue-900">
+            <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 space-y-3">
+              <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">
                 Manager / Admin Review ({existingReport.status})
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5">
@@ -949,7 +949,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                   value={reviewNote}
                   onChange={(e) => setReviewNote(e.target.value)}
                   placeholder="Optional verification or correction note for Godown Keeper..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="flex-1 px-3 py-2 rounded-md border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:border-blue-600"
                 />
                 <div className="flex flex-wrap gap-2">
                   {userRole === "MANAGER" && existingReport.status === "PENDING" && (
@@ -957,7 +957,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                       type="button"
                       disabled={isPending}
                       onClick={() => handleReview(existingReport.id, "MANAGER_VERIFY")}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Verify (Manager)
@@ -968,7 +968,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                       type="button"
                       disabled={isPending}
                       onClick={() => handleReview(existingReport.id, "ADMIN_APPROVE")}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       Final Approve (Admin)
@@ -978,7 +978,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                     type="button"
                     disabled={isPending}
                     onClick={() => handleReview(existingReport.id, "CORRECTION_NEEDED")}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     Correction Needed
@@ -991,31 +991,31 @@ export function GodownDayEndClient({ context, userRole }: Props) {
       </form>
 
       {/* ── Recent Godown Day End History ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Recent Godown Day End Submissions</h3>
-            <p className="text-[11px] text-slate-500">Audit trail synced across Godown Keeper, Manager &amp; Admin</p>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Recent Godown Day End Submissions</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Audit trail synced across Godown Keeper, Manager &amp; Admin</p>
           </div>
-          <span className="text-xs font-semibold text-slate-500">{recentReports.length} records</span>
+          <span className="font-mono tabular-nums text-xs font-semibold text-slate-500 dark:text-slate-400">{recentReports.length} records</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Submitted By</th>
-                <th className="px-4 py-3 text-right">Godown (F/E)</th>
-                <th className="px-4 py-3 text-right">Vehicles (F/E)</th>
-                <th className="px-4 py-3 text-right">Other (F/E)</th>
-                <th className="px-4 py-3 text-right">Declared Total (F/E)</th>
-                <th className="px-4 py-3 text-right">System Var. (F/E)</th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3 text-center">Action</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
+                <th className="px-4 py-2.5">Date</th>
+                <th className="px-4 py-2.5">Submitted By</th>
+                <th className="px-4 py-2.5 text-right">Godown (F/E)</th>
+                <th className="px-4 py-2.5 text-right">Vehicles (F/E)</th>
+                <th className="px-4 py-2.5 text-right">Other (F/E)</th>
+                <th className="px-4 py-2.5 text-right">Declared Total (F/E)</th>
+                <th className="px-4 py-2.5 text-right">System Var. (F/E)</th>
+                <th className="px-4 py-2.5 text-center">Status</th>
+                <th className="px-4 py-2.5 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {recentReports.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
@@ -1024,39 +1024,39 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                 </tr>
               ) : (
                 recentReports.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-bold text-slate-800">{formatDate(r.dateKey)}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.submittedBy.name}</td>
-                    <td className="px-4 py-3 text-right font-mono">
+                  <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                    <td className="px-4 py-2.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white">{formatDate(r.dateKey)}</td>
+                    <td className="px-4 py-2.5 text-slate-700 dark:text-slate-300">{r.submittedBy.name}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                       {r.godownFilledTotal} / {r.godownEmptyTotal}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-indigo-700">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-indigo-700 dark:text-indigo-400">
                       {r.vehicleFilledTotal} / {r.vehicleEmptyTotal}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-purple-700">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-purple-700 dark:text-purple-400">
                       {r.otherFilledTotal} / {r.otherEmptyTotal}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
                       {r.totalDeclaredFilled} / {r.totalDeclaredEmpty}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold">
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold">
                       {r.filledVariance === 0 && r.emptyVariance === 0 ? (
-                        <span className="text-emerald-700">Matched</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">Matched</span>
                       ) : (
-                        <span className="text-rose-700">
+                        <span className="text-rose-600 dark:text-rose-400">
                           {r.filledVariance >= 0 ? `+${r.filledVariance}` : r.filledVariance}F,{" "}
                           {r.emptyVariance >= 0 ? `+${r.emptyVariance}` : r.emptyVariance}E
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-2.5 text-center">
                       <StatusBadge status={r.status} />
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-2.5 text-center">
                       <button
                         type="button"
                         onClick={() => setDetailModalReport(r)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 font-semibold cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         View
@@ -1079,14 +1079,14 @@ export function GodownDayEndClient({ context, userRole }: Props) {
       >
         {detailModalReport && (
           <div className="space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
               <div>
-                <p className="font-bold text-slate-800">
+                <p className="font-semibold text-slate-900 dark:text-white">
                   Submitted by {detailModalReport.submittedBy.name} ·{" "}
-                  {formatDateTime(detailModalReport.submittedAt)}
+                  <span className="font-mono tabular-nums">{formatDateTime(detailModalReport.submittedAt)}</span>
                 </p>
                 {detailModalReport.keeperNotes && (
-                  <p className="text-slate-600 mt-1">Note: {detailModalReport.keeperNotes}</p>
+                  <p className="text-slate-600 dark:text-slate-300 mt-1">Note: {detailModalReport.keeperNotes}</p>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -1100,10 +1100,10 @@ export function GodownDayEndClient({ context, userRole }: Props) {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase text-[10px]">
+                  <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px]">
                     <th className="px-3.5 py-2.5">Type</th>
                     <th className="px-3.5 py-2.5">Location</th>
                     <th className="px-3.5 py-2.5">Cylinder</th>
@@ -1113,16 +1113,16 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                     <th className="px-3.5 py-2.5">Remarks</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {detailModalReport.entries.map((e) => (
                     <tr key={e.id}>
-                      <td className="px-3.5 py-2 font-bold">{e.locationType}</td>
-                      <td className="px-3.5 py-2 font-semibold text-slate-800">{e.locationLabel}</td>
-                      <td className="px-3.5 py-2">{e.productName}</td>
-                      <td className="px-3.5 py-2 text-right font-mono font-bold text-emerald-700">{e.filledQty}</td>
-                      <td className="px-3.5 py-2 text-right font-mono font-bold text-amber-700">{e.emptyQty}</td>
-                      <td className="px-3.5 py-2 text-right font-mono text-rose-700">{e.damagedQty}</td>
-                      <td className="px-3.5 py-2 text-slate-500">{e.notes || "—"}</td>
+                      <td className="px-3.5 py-2 font-semibold text-slate-800 dark:text-slate-200">{e.locationType}</td>
+                      <td className="px-3.5 py-2 font-medium text-slate-800 dark:text-slate-200">{e.locationLabel}</td>
+                      <td className="px-3.5 py-2 text-slate-700 dark:text-slate-300">{e.productName}</td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">{e.filledQty}</td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums font-bold text-amber-700 dark:text-amber-400">{e.emptyQty}</td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums text-rose-700 dark:text-rose-400">{e.damagedQty}</td>
+                      <td className="px-3.5 py-2 text-slate-500 dark:text-slate-400">{e.notes || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1130,20 +1130,20 @@ export function GodownDayEndClient({ context, userRole }: Props) {
             </div>
 
             {isReviewer && detailModalReport.status !== "APPROVED" && (
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <input
                   type="text"
                   value={reviewNote}
                   onChange={(e) => setReviewNote(e.target.value)}
                   placeholder="Optional verification / correction note..."
-                  className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:border-blue-600"
                 />
                 {userRole === "MANAGER" && detailModalReport.status === "PENDING" && (
                   <button
                     type="button"
                     disabled={isPending}
                     onClick={() => handleReview(detailModalReport.id, "MANAGER_VERIFY")}
-                    className="px-4 py-2 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800"
+                    className="px-3.5 py-2 rounded-md bg-blue-600 text-white font-semibold hover:bg-blue-700 cursor-pointer"
                   >
                     Verify (Manager)
                   </button>
@@ -1153,7 +1153,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                     type="button"
                     disabled={isPending}
                     onClick={() => handleReview(detailModalReport.id, "ADMIN_APPROVE")}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                    className="px-3.5 py-2 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
                   >
                     Final Approve (Admin)
                   </button>
@@ -1162,7 +1162,7 @@ export function GodownDayEndClient({ context, userRole }: Props) {
                   type="button"
                   disabled={isPending}
                   onClick={() => handleReview(detailModalReport.id, "CORRECTION_NEEDED")}
-                  className="px-4 py-2 rounded-xl bg-orange-600 text-white font-bold hover:bg-orange-700"
+                  className="px-3.5 py-2 rounded-md bg-amber-600 text-white font-semibold hover:bg-amber-700 cursor-pointer"
                 >
                   Correction Needed
                 </button>

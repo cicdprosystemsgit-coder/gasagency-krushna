@@ -3,6 +3,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { PLANS } from "@/lib/plans";
 import { revalidatePath } from "next/cache";
+import { computeRenewalPeriod } from "@/lib/subscription-access";
+import { invalidateAgencyAccessCache } from "@/lib/server/subscription-lock";
 
 type PlanKey = keyof typeof PLANS;
 const BILLING_CYCLES = ["monthly", "yearly"] as const;
@@ -50,8 +52,6 @@ export async function activateSubscriptionFromPayment({
   const plan = tx.plan as PlanKey;
   const billingCycle = tx.billingCycle as (typeof BILLING_CYCLES)[number];
   const planDef = PLANS[plan];
-  const endDate = new Date();
-  endDate.setMonth(endDate.getMonth() + (billingCycle === "yearly" ? 12 : 1));
 
   const activated = await prisma.$transaction(async (db) => {
     // Atomic claim — only one caller can flip the row to PAID.
@@ -60,6 +60,13 @@ export async function activateSubscriptionFromPayment({
       data: { status: "PAID", cfPaymentId: cfPaymentId || null, cfPaymentStatus: cfPaymentStatus ?? null },
     });
     if (claim.count !== 1) return false;
+
+    // Renewing early stacks on the days already paid for (docs/SUBSCRIPTION_LOCK_PLAN.md §7).
+    const current = await db.agencySubscription.findUnique({
+      where: { agencyId: tx.agencyId },
+      select: { isActive: true, endDate: true },
+    });
+    const { endDate } = computeRenewalPeriod(current, billingCycle);
 
     await db.agencySubscription.upsert({
       where: { agencyId: tx.agencyId },
@@ -84,6 +91,8 @@ export async function activateSubscriptionFromPayment({
   });
 
   if (activated) {
+    // Lift an automatic read-only lock at once (a manual FORCE_LOCK stays: superadmin decides).
+    invalidateAgencyAccessCache(tx.agencyId);
     revalidatePath("/admin/billing");
     revalidatePath("/system-admin/subscriptions");
   }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useTransition, useMemo, useEffect } from "react";
+import { useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
+import { DateNavigationHeader } from "@/components/ui/DateNavigationHeader";
 import { ExportActions } from "@/components/ui/ExportActions";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { formatDate } from "@/lib/utils";
 import {
-  ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   ClipboardCheck,
   Edit2,
@@ -59,14 +59,17 @@ export function StaffCylinderClosingClient({
   const router = useRouter();
   const [closings, setClosings] = useState<CylinderClosingDTO[]>(initialClosings);
   const [awaiting, setAwaiting] = useState<AwaitingDeliveryBoyDTO[]>(initialAwaiting);
+  const [syncedClosingsProp, setSyncedClosingsProp] = useState(initialClosings);
+  const [syncedAwaitingProp, setSyncedAwaitingProp] = useState(initialAwaiting);
 
-  useEffect(() => {
+  if (syncedClosingsProp !== initialClosings) {
+    setSyncedClosingsProp(initialClosings);
     setClosings(initialClosings);
-  }, [initialClosings]);
-
-  useEffect(() => {
+  }
+  if (syncedAwaitingProp !== initialAwaiting) {
+    setSyncedAwaitingProp(initialAwaiting);
     setAwaiting(initialAwaiting);
-  }, [initialAwaiting]);
+  }
 
   const roleBase =
     role === "ADMIN" ? "/admin" : role === "MANAGER" ? "/manager" : "/godown-keeper";
@@ -84,12 +87,6 @@ export function StaffCylinderClosingClient({
   } | null>(null);
   const [awaitingError, setAwaitingError] = useState("");
   const [isPending, startTransition] = useTransition();
-
-  const changeDateBy = (days: number) => {
-    const cur = new Date(selectedDate);
-    cur.setDate(cur.getDate() + days);
-    window.location.href = `?date=${cur.toISOString().slice(0, 10)}`;
-  };
 
   const filteredClosings = useMemo(() => {
     if (statusFilter === "ALL") return closings;
@@ -208,40 +205,20 @@ export function StaffCylinderClosingClient({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Top Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Date Picker */}
-          <div className="flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 rounded-xl p-1">
-            <button
-              type="button"
-              onClick={() => changeDateBy(-1)}
-              className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200 rounded-lg transition cursor-pointer"
-              title="Previous Day"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                if (e.target.value) window.location.href = `?date=${e.target.value}`;
-              }}
-              className="bg-transparent border-none text-xs font-bold text-zinc-800 px-2 py-0.5 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => changeDateBy(1)}
-              className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200 rounded-lg transition cursor-pointer"
-              title="Next Day"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          <DateNavigationHeader
+            selectedDate={selectedDate}
+            onChange={(nextDate) => {
+              window.location.href = `?date=${nextDate}`;
+            }}
+          />
 
           {/* Status Filter Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
             {[
               { id: "ALL", label: `All (${closings.length})` },
               { id: "SUBMITTED_TO_GODOWN", label: `Pending Godown (${counts.submitted})` },
@@ -252,10 +229,10 @@ export function StaffCylinderClosingClient({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded text-xs font-medium transition cursor-pointer ${
                   statusFilter === tab.id
-                    ? "bg-blue-600 text-white border-blue-600 shadow-xs"
-                    : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -268,11 +245,11 @@ export function StaffCylinderClosingClient({
           <button
             type="button"
             onClick={() => router.refresh()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer"
             title="Sync latest database records"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
-            Refresh Live
+            <RefreshCw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            Sync records
           </button>
           <ExportActions
             onExportPDF={() => exportCylinderClosingsRegisterPDF(filteredClosings)}
@@ -283,57 +260,53 @@ export function StaffCylinderClosingClient({
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-blue-100 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase text-blue-700">Awaiting Godown Verify</span>
-            <PackageCheck className="w-4 h-4 text-blue-600" />
-          </div>
-          <p className="text-2xl font-black text-zinc-900 mt-1">{counts.submitted}</p>
-          <p className="text-[11px] text-zinc-400 mt-0.5">Submitted by delivery boys</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-purple-100 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase text-purple-700">Awaiting Confirm</span>
-            <ClipboardCheck className="w-4 h-4 text-purple-600" />
-          </div>
-          <p className="text-2xl font-black text-zinc-900 mt-1">{counts.verified}</p>
-          <p className="text-[11px] text-zinc-400 mt-0.5">Verified by Godown Keeper</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-emerald-100 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase text-emerald-700">Confirmed Closings</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-black text-zinc-900 mt-1">{counts.confirmed}</p>
-          <p className="text-[11px] text-zinc-400 mt-0.5">Synced to vehicle & stock logs</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-amber-100 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase text-amber-700">Not Yet Submitted ({formatDate(selectedDate)})</span>
-            <Clock className="w-4 h-4 text-amber-600" />
-          </div>
-          <p className="text-2xl font-black text-zinc-900 mt-1">{awaiting.length}</p>
-          <p className="text-[11px] text-zinc-400 mt-0.5">Active loads/deliveries today</p>
-        </div>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <ErpMiniStatTile
+          label="Awaiting Godown Verify"
+          value={counts.submitted}
+          subtext="Submitted by delivery boys"
+          icon={<PackageCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Awaiting Confirm"
+          value={counts.verified}
+          subtext="Verified by godown keeper"
+          icon={<ClipboardCheck className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          accentColor="#7C3AED"
+        />
+        <ErpMiniStatTile
+          label="Confirmed Closings"
+          value={counts.confirmed}
+          subtext="Synced to vehicle & stock logs"
+          icon={<ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label={`Not Submitted (${formatDate(selectedDate)})`}
+          value={awaiting.length}
+          subtext="Active loads & deliveries"
+          icon={<Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+          accentColor="#D97706"
+        />
       </div>
 
       {/* Awaiting Submission Delivery Boys */}
       {awaiting.length > 0 && (
-        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-3">
+        <div
+          className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-3"
+          style={{ borderTopColor: "#D97706", borderTopWidth: "2px" }}
+        >
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-amber-700" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                Delivery Boys Not Yet Submitted for {formatDate(selectedDate)} ({awaiting.length})
+              <Truck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+              <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
+                Delivery personnel awaiting return submission ({awaiting.length})
               </h3>
             </div>
-            <span className="text-[11px] text-amber-800">
-              Delivery boys normally submit before returning, or staff can log verification directly.
+            <span className="text-xs text-amber-800 dark:text-amber-300/90">
+              {formatDate(selectedDate)} · Staff can log godown return verification directly
             </span>
           </div>
 
@@ -341,26 +314,30 @@ export function StaffCylinderClosingClient({
             {awaiting.map((boy) => (
               <div
                 key={`${boy.deliveryBoyId}-${boy.tripNumber || 1}`}
-                className="bg-white p-3.5 rounded-xl border border-amber-200/80 flex items-center justify-between gap-3 shadow-2xs"
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-3.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <p className="text-xs font-bold text-zinc-900 truncate">{boy.deliveryBoyName}</p>
-                    <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {boy.deliveryBoyName}
+                    </p>
+                    <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-mono font-semibold tabular-nums">
                       Trip #{boy.tripNumber || 1}
                     </span>
                   </div>
-                  <p className="text-[10px] text-zinc-500 font-mono truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
                     {boy.vehicleLabel || "No vehicle assigned"}
                   </p>
-                  <p className="text-[11px] text-zinc-600 mt-1">
-                    Loaded: <b>{boy.totalLoaded}</b> · Delivered: <b className="text-blue-700">{boy.totalDelivered}</b> · Pending: <b className="text-amber-700">{boy.totalPending}</b>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 font-mono tabular-nums">
+                    Loaded: <b>{boy.totalLoaded}</b> · Delivered:{" "}
+                    <b className="text-blue-600 dark:text-blue-400">{boy.totalDelivered}</b> · Pending:{" "}
+                    <b className="text-amber-600 dark:text-amber-400">{boy.totalPending}</b>
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleOpenAwaitingModal(boy)}
-                  className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   Log Return
                 </button>
@@ -371,23 +348,27 @@ export function StaffCylinderClosingClient({
       )}
 
       {/* Main Closings Table / Cards */}
-      <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-zinc-100 flex items-center justify-between gap-2">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-zinc-900">Cylinder Closing Records</h3>
-            <p className="text-xs text-zinc-400">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Cylinder Closing Records
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {role === "GODOWN_KEEPER"
-                ? "Verify returned filled, empty & damaged cylinders product-by-product before forwarding to Admin/Manager."
-                : "Review Godown Keeper verifications, edit discrepancies if needed, and confirm final cylinder closings."}
+                ? "Verify returned filled, empty & damaged cylinders product-by-product before forwarding."
+                : "Review Godown Keeper verifications, resolve discrepancies, and confirm final closings."}
             </p>
           </div>
-          <span className="text-xs font-semibold text-zinc-500">{filteredClosings.length} records</span>
+          <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+            {filteredClosings.length} records
+          </span>
         </div>
 
         {/* Mobile Cards */}
-        <div className="block md:hidden divide-y divide-zinc-100">
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredClosings.length === 0 ? (
-            <div className="p-8 text-center text-xs text-zinc-400">
+            <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
               No cylinder closing records match this filter.
             </div>
           ) : (
@@ -395,8 +376,10 @@ export function StaffCylinderClosingClient({
               <div key={`mob-cc-row-${c.id}`} className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-bold text-zinc-900">{c.deliveryBoy.name}</p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      {c.deliveryBoy.name}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                       {formatDate(c.date)}
                       {c.vehicle ? ` · ${c.vehicle.vehicleNo}` : ""}
                     </p>
@@ -404,30 +387,36 @@ export function StaffCylinderClosingClient({
                   <CylinderClosingStatusBadge status={c.status} />
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 bg-zinc-50 p-2.5 rounded-xl border border-zinc-100 text-[11px]">
+                <div className="grid grid-cols-3 gap-2 bg-slate-50 dark:bg-slate-900/70 p-2.5 rounded-md border border-slate-200 dark:border-slate-800 text-[11px] font-mono tabular-nums">
                   <div>
-                    <span className="text-zinc-400 block">Loaded</span>
-                    <span className="font-bold text-zinc-800">{c.totalLoaded}</span>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Loaded</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">{c.totalLoaded}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block">Delivered</span>
-                    <span className="font-bold text-blue-700">{c.totalDelivered}</span>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Delivered</span>
+                    <span className="font-semibold text-blue-600 dark:text-blue-400">{c.totalDelivered}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block">Pending</span>
-                    <span className="font-bold text-amber-700">{c.totalPending}</span>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Pending</span>
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">{c.totalPending}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block">Filled Ret</span>
-                    <span className="font-bold text-emerald-700">{c.totalFilledReturned}</span>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Filled Ret</span>
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">{c.totalFilledReturned}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block">Empty Ret</span>
-                    <span className="font-bold text-purple-700">{c.totalEmptyReturned}</span>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Empty Ret</span>
+                    <span className="font-semibold text-violet-600 dark:text-violet-400">{c.totalEmptyReturned}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block">Variance</span>
-                    <span className={c.filledVariance === 0 ? "font-bold text-emerald-700" : "font-bold text-rose-700"}>
+                    <span className="font-sans text-slate-500 dark:text-slate-400 block">Variance</span>
+                    <span
+                      className={
+                        c.filledVariance === 0
+                          ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                          : "font-semibold text-rose-600 dark:text-rose-400"
+                      }
+                    >
                       F:{c.filledVariance}
                     </span>
                   </div>
@@ -440,7 +429,7 @@ export function StaffCylinderClosingClient({
                     <button
                       type="button"
                       onClick={() => setActiveClosing({ closing: c, editMode: true })}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[11px] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-medium text-xs cursor-pointer"
                     >
                       <Edit2 className="w-3 h-3" /> Edit
                     </button>
@@ -448,7 +437,7 @@ export function StaffCylinderClosingClient({
                   <button
                     type="button"
                     onClick={() => setActiveClosing({ closing: c, editMode: false })}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-[11px] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs cursor-pointer"
                   >
                     <Eye className="w-3 h-3" /> {getPrimaryActionLabel(c)}
                   </button>
@@ -462,23 +451,23 @@ export function StaffCylinderClosingClient({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 font-bold uppercase text-[10px]">
-                <th className="px-4 py-3">Date & Vehicle</th>
-                <th className="px-4 py-3">Delivery Boy</th>
-                <th className="px-3 py-3 text-center">Loaded</th>
-                <th className="px-3 py-3 text-center">Delivered</th>
-                <th className="px-3 py-3 text-center">Pending</th>
-                <th className="px-3 py-3 text-center">Filled Ret</th>
-                <th className="px-3 py-3 text-center">Empty Ret</th>
-                <th className="px-3 py-3 text-center">Variance</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+                <th className="px-4 py-2.5">Date & Vehicle</th>
+                <th className="px-4 py-2.5">Delivery Boy</th>
+                <th className="px-3 py-2.5 text-center">Loaded</th>
+                <th className="px-3 py-2.5 text-center">Delivered</th>
+                <th className="px-3 py-2.5 text-center">Pending</th>
+                <th className="px-3 py-2.5 text-center">Filled Ret</th>
+                <th className="px-3 py-2.5 text-center">Empty Ret</th>
+                <th className="px-3 py-2.5 text-center">Variance</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filteredClosings.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-zinc-400">
+                  <td colSpan={10} className="px-4 py-10 text-center text-slate-500 dark:text-slate-400">
                     No cylinder closing records match this filter.
                   </td>
                 </tr>
@@ -490,42 +479,47 @@ export function StaffCylinderClosingClient({
                     role === "MANAGER";
 
                   return (
-                    <tr key={c.id} className="hover:bg-zinc-50/60">
+                    <tr
+                      key={c.id}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-bold text-zinc-900">{formatDate(c.date)}</p>
-                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <p className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {formatDate(c.date)}
+                          </p>
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-mono font-semibold tabular-nums">
                             Trip #{c.tripNumber || 1}
                           </span>
                         </div>
-                        <p className="text-[10px] text-zinc-400 font-mono">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                           {c.vehicle ? `${c.vehicle.vehicleNo} · ${c.vehicle.vehicleName}` : "No vehicle"}
                         </p>
                       </td>
-                      <td className="px-4 py-3 font-semibold text-zinc-800">
+                      <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
                         {c.deliveryBoy.name}
                       </td>
-                      <td className="px-3 py-3 text-center font-bold text-zinc-800">
+                      <td className="px-3 py-3 text-center font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                         {c.totalLoaded}
                       </td>
-                      <td className="px-3 py-3 text-center font-bold text-blue-700">
+                      <td className="px-3 py-3 text-center font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                         {c.totalDelivered}
                       </td>
-                      <td className="px-3 py-3 text-center font-bold text-amber-700">
+                      <td className="px-3 py-3 text-center font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
                         {c.totalPending}
                       </td>
-                      <td className="px-3 py-3 text-center font-bold text-emerald-700">
+                      <td className="px-3 py-3 text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                         {c.totalFilledReturned}
                       </td>
-                      <td className="px-3 py-3 text-center font-bold text-purple-700">
+                      <td className="px-3 py-3 text-center font-mono font-semibold text-violet-600 dark:text-violet-400 tabular-nums">
                         {c.totalEmptyReturned}
                       </td>
                       <td className="px-3 py-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded font-mono tabular-nums text-[11px] font-semibold border ${
                             c.filledVariance === 0
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-rose-50 text-rose-700"
+                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                              : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
                           }`}
                         >
                           F: {c.filledVariance > 0 ? `+${c.filledVariance}` : c.filledVariance}
@@ -535,11 +529,11 @@ export function StaffCylinderClosingClient({
                         <div className="flex flex-col items-start gap-1">
                           <CylinderClosingStatusBadge status={c.status} />
                           {c.syncedToTripLogs ? (
-                            <span className="text-[10px] font-semibold text-emerald-700">
+                            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                               ✓ Trip Return Synced
                             </span>
                           ) : c.status === "VERIFIED_BY_GODOWN" ? (
-                            <span className="text-[10px] font-semibold text-blue-700">
+                            <span className="text-[11px] font-medium text-blue-700 dark:text-blue-400">
                               ⏳ Return Form Pending
                             </span>
                           ) : null}
@@ -551,7 +545,7 @@ export function StaffCylinderClosingClient({
                             <button
                               type="button"
                               onClick={() => setActiveClosing({ closing: c, editMode: true })}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px] transition cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-medium text-xs transition cursor-pointer"
                             >
                               <Edit2 className="w-3 h-3" /> Edit
                             </button>
@@ -559,11 +553,11 @@ export function StaffCylinderClosingClient({
                           <button
                             type="button"
                             onClick={() => setActiveClosing({ closing: c, editMode: false })}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-bold text-[11px] transition cursor-pointer ${
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md font-semibold text-xs transition cursor-pointer ${
                               (role === "GODOWN_KEEPER" && c.status === "SUBMITTED_TO_GODOWN") ||
                               (role !== "GODOWN_KEEPER" && c.status !== "CONFIRMED")
                                 ? "bg-blue-600 hover:bg-blue-700 text-white"
-                                : "bg-blue-50 hover:bg-blue-100 text-blue-700"
+                                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
                             }`}
                           >
                             {getPrimaryActionLabel(c)}
@@ -609,20 +603,27 @@ export function StaffCylinderClosingClient({
               onChange={(items) => setAwaitingModal({ ...awaitingModal, items })}
             />
 
-            <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-slate-700 dark:text-slate-200">
               {(() => {
                 const agg = computeClosingAggregates(awaitingModal.items, "VERIFIED_BY_GODOWN");
                 return (
                   <>
-                    <span>Loaded: <b>{agg.totalLoaded}</b> · Delivered: <b>{agg.totalDelivered}</b> · Pending: <b>{agg.totalPending}</b></span>
-                    <span>Filled Ret: <b className="text-emerald-700">{agg.totalFilledReturned}</b> · Empty Ret: <b className="text-purple-700">{agg.totalEmptyReturned}</b></span>
+                    <span>
+                      Loaded: <b>{agg.totalLoaded}</b> · Delivered: <b>{agg.totalDelivered}</b> · Pending:{" "}
+                      <b>{agg.totalPending}</b>
+                    </span>
+                    <span>
+                      Filled Ret:{" "}
+                      <b className="text-emerald-600 dark:text-emerald-400">{agg.totalFilledReturned}</b> · Empty Ret:{" "}
+                      <b className="text-violet-600 dark:text-violet-400">{agg.totalEmptyReturned}</b>
+                    </span>
                   </>
                 );
               })()}
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Godown Verification Notes
               </label>
               <textarea
@@ -630,30 +631,30 @@ export function StaffCylinderClosingClient({
                 value={awaitingModal.notes}
                 onChange={(e) => setAwaitingModal({ ...awaitingModal, notes: e.target.value })}
                 placeholder="Notes on returned cylinders, missing/damaged items..."
-                className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
 
             {awaitingError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
+              <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-medium flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 {awaitingError}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 disabled={isPending}
                 onClick={() => setAwaitingModal(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {isPending ? "Saving..." : "Verify & Go to Vehicle Return Form"}

@@ -469,13 +469,13 @@ export function CashierVerificationClient({
   }, [liveTotals.onlineBreakdown, methodChecks]);
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Top Bar: Calendar Navigation & Export */}
-      <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <DateNavigationHeader selectedDate={dateKey} onChange={handleDateChange} />
           {isPending && (
-            <span className="text-xs font-medium text-blue-600 animate-pulse">Loading date...</span>
+            <span className="text-xs font-medium text-blue-600 dark:text-blue-400">Loading date...</span>
           )}
         </div>
 
@@ -495,21 +495,21 @@ export function CashierVerificationClient({
       {closing ? (
         <div
           className={cn(
-            "rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4",
+            "rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4",
             !isManagerApproved
-              ? "bg-amber-50 border-amber-200 text-amber-900"
+              ? "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70 text-amber-950 dark:text-amber-200"
               : closing.cashierStatus === "CORRECTION_NEEDED"
-                ? "bg-rose-50 border-rose-200 text-rose-900"
+                ? "bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70 text-rose-950 dark:text-rose-200"
                 : closing.cashierReport?.status === "ADMIN_APPROVED"
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-950 dark:text-emerald-200"
                   : closing.cashierReport
-                    ? "bg-blue-50 border-blue-200 text-blue-900"
-                    : "bg-indigo-50 border-indigo-200 text-indigo-900"
+                    ? "bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70 text-blue-950 dark:text-blue-200"
+                    : "bg-slate-50 dark:bg-[#0F172A] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
           )}
         >
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold">
+              <span className="text-sm font-semibold">
                 {!isManagerApproved
                   ? "Waiting for Manager Verification"
                   : closing.cashierStatus === "CORRECTION_NEEDED"
@@ -520,7 +520,7 @@ export function CashierVerificationClient({
                         ? `Cashier Report Submitted (${closing.cashierReport.hadEdits ? "With Discrepancy Edits" : "Matched & Verified"})`
                         : "Manager Approved — Ready for Cashier Cash & Payment Verification"}
               </span>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/80 border border-current/20">
+              <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 border border-current/20 tabular-nums">
                 1. Manager {isManagerApproved ? "✓" : "Pending"} → 2. Cashier {closing.cashierReport ? "✓" : "Active"} → 3. Admin {closing.status === "APPROVED" ? "✓" : "Pending"}
               </span>
             </div>
@@ -531,8 +531,8 @@ export function CashierVerificationClient({
                   ? `Submitted by ${closing.cashierReport.submittedBy.name} on ${formatDateTime(closing.cashierReport.submittedAt)}${closing.cashierReport.managerReviewedBy ? ` · Manager Reviewed (${closing.cashierReport.managerReviewedBy.name})` : ""
                   }`
                   : isManagerApproved
-                    ? "Inspect Manager-approved cash denominations and all online payment methods below, verify or edit mismatches, and submit report."
-                    : "Manager has not approved this day's closing yet. You can preview figures below, and verification unlocks immediately after Manager approval."}
+                    ? "Inspect Manager-approved cash denominations and online payment methods below, verify or edit mismatches, and submit report."
+                    : "Manager has not approved this day's closing yet. You can preview figures below; verification unlocks after Manager approval."}
             </p>
           </div>
 
@@ -541,19 +541,19 @@ export function CashierVerificationClient({
               <button
                 type="button"
                 onClick={handleVerifyAllMethods}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-3.5 h-3.5" />
                 Verify All ({verifiedMethodsCount.checked}/{verifiedMethodsCount.total})
               </button>
               <button
                 type="button"
                 onClick={() => setEditModeGlobal((v) => !v)}
                 className={cn(
-                  "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer",
+                  "px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer",
                   editModeGlobal
                     ? "bg-amber-600 text-white border-amber-700"
-                    : "bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50"
+                    : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                 )}
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -563,10 +563,12 @@ export function CashierVerificationClient({
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-dashed border-zinc-300 p-10 text-center space-y-2">
-          <CalendarDays className="w-10 h-10 text-zinc-400 mx-auto" />
-          <h3 className="text-base font-bold text-zinc-900">No Daily Closing Found for {formatDate(dateKey)}</h3>
-          <p className="text-sm text-zinc-500 max-w-md mx-auto">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-2">
+          <CalendarDays className="w-9 h-9 text-slate-400 dark:text-slate-500 mx-auto" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            No Daily Closing Found for {formatDate(dateKey)}
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             Select another date using the calendar above or pick a Manager-approved closing from the day-wise queue below.
           </p>
         </div>
@@ -575,81 +577,105 @@ export function CashierVerificationClient({
       {closing && (
         <>
           {/* Grand Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4"
+              style={{ borderTopColor: "#10B981", borderTopWidth: "2px" }}
+            >
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>Physical Cash Verified</span>
-                <Banknote className="w-4 h-4 text-emerald-600" />
+                <Banknote className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               </div>
-              <div className="mt-2 text-xl font-bold text-zinc-900 tabular-nums">
+              <div className="mt-2 text-xl font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                 {formatCurrency(liveTotals.cashOnHand)}
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px]">
+              <div className="mt-1 flex items-center gap-2 text-[11px] font-mono tabular-nums">
                 {diffClose(liveTotals.cashOnHand, baselineCashOnHand) ? (
-                  <span className="text-amber-700 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">
                     Manager: {formatCurrency(baselineCashOnHand)}
                   </span>
                 ) : (
-                  <span className="text-emerald-700 font-medium">Matches Manager cash</span>
+                  <span className="font-sans text-emerald-600 dark:text-emerald-400 font-medium">
+                    Matches Manager cash
+                  </span>
                 )}
                 {liveTotals.shortageTotal > 0 && (
-                  <span className="text-rose-600 font-bold">· Short {formatCurrency(liveTotals.shortageTotal)}</span>
+                  <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                    · Short {formatCurrency(liveTotals.shortageTotal)}
+                  </span>
                 )}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+            <div
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4"
+              style={{ borderTopColor: "#7C3AED", borderTopWidth: "2px" }}
+            >
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>Digital / UPI Verified</span>
-                <Smartphone className="w-4 h-4 text-indigo-600" />
+                <Smartphone className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               </div>
-              <div className="mt-2 text-xl font-bold text-indigo-700 tabular-nums">
+              <div className="mt-2 text-xl font-mono font-bold text-violet-600 dark:text-violet-400 tabular-nums">
                 {formatCurrency(liveTotals.onlineTotal)}
               </div>
-              <div className="mt-1 text-[11px] text-zinc-500">
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 {liveTotals.onlineBreakdown.filter((i) => i.amount > 0).length} active payment app(s)
                 {diffClose(liveTotals.onlineTotal, baselineOnlineTotal) && (
-                  <span className="text-amber-700 font-semibold"> · Was {formatCurrency(baselineOnlineTotal)}</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                    {" "}· Was {formatCurrency(baselineOnlineTotal)}
+                  </span>
                 )}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+            <div
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4"
+              style={{ borderTopColor: "#D97706", borderTopWidth: "2px" }}
+            >
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>Udhari / Pending Due</span>
-                <CreditCard className="w-4 h-4 text-amber-600" />
+                <CreditCard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               </div>
-              <div className="mt-2 text-xl font-bold text-zinc-900 tabular-nums">
+              <div className="mt-2 text-xl font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                 {formatCurrency(liveTotals.udhariTotal)}
               </div>
-              <div className="mt-1 text-[11px] text-zinc-500">
-                Pending Due: <strong className="text-amber-700">{formatCurrency(liveTotals.pendingTotal)}</strong>
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Pending Due:{" "}
+                <strong className="font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                  {formatCurrency(liveTotals.pendingTotal)}
+                </strong>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+            <div
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4"
+              style={{ borderTopColor: "#0D9488", borderTopWidth: "2px" }}
+            >
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>Office Counter Txns</span>
-                <Store className="w-4 h-4 text-sky-600" />
+                <Store className="w-4 h-4 text-teal-600 dark:text-teal-400" />
               </div>
-              <div className="mt-2 text-xl font-bold text-sky-700 tabular-nums">
+              <div className="mt-2 text-xl font-mono font-bold text-teal-600 dark:text-teal-400 tabular-nums">
                 {formatCurrency(officeSummary.totalAmount + officeSummary.receiptCash + officeSummary.receiptOnline)}
               </div>
-              <div className="mt-1 text-[11px] text-zinc-500">
+              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 {officeSummary.transactionCount} office txns · {officeSummary.receiptCount} receipts
                 {officeSummary.includedInDailyClosing && " (In closing)"}
               </div>
             </div>
 
-            <div className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-4 shadow-md">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-100">
+            <div
+              className="rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/50 dark:bg-emerald-950/30 p-4"
+              style={{ borderTopColor: "#10B981", borderTopWidth: "2px" }}
+            >
+              <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                 <span>Grand Verified Total</span>
-                <ShieldCheck className="w-4 h-4 text-white" />
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums">
+              <div className="mt-2 text-2xl font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                 {formatCurrency(liveTotals.grandVerifiedTotal)}
               </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-100">
+              <div className="mt-1 flex items-center gap-1.5 text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {verifiedMethodsCount.checked}/{verifiedMethodsCount.total} Methods Ticked
               </div>
@@ -657,15 +683,15 @@ export function CashierVerificationClient({
           </div>
 
           {/* Payment-Method-by-Payment-Method Checklist */}
-          <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                  <FileCheck2 className="w-4 h-4 text-emerald-600" />
-                  Cash & Payment Method Verification Checklist
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Cash &amp; Payment Method Verification Checklist
                 </h2>
-                <p className="text-xs text-zinc-500 mt-0.5">
-                  Compare Manager-approved amounts against actual money received, mark ✓ Verified per method, or edit mismatched amounts below.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Compare Manager-approved amounts against actual money received, mark verified per method, or edit mismatches below.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -673,7 +699,7 @@ export function CashierVerificationClient({
                   <button
                     type="button"
                     onClick={handleResetToManagerBaseline}
-                    className="px-3 py-1.5 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Reset to Manager Values
                   </button>
@@ -682,59 +708,59 @@ export function CashierVerificationClient({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-900/70 text-[11px] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="text-left px-5 py-3 font-semibold">Payment Method</th>
-                    <th className="text-right px-4 py-3 font-semibold">Manager Approved</th>
-                    <th className="text-right px-4 py-3 font-semibold">Cashier Verified</th>
-                    <th className="text-right px-4 py-3 font-semibold">Variance / Diff</th>
-                    <th className="text-center px-5 py-3 font-semibold">Verify Mark</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">Payment Method</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">Manager Approved</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">Cashier Verified</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">Variance / Diff</th>
+                    <th className="text-center px-4 py-2.5 font-semibold">Verify Mark</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {/* Physical Cash Row */}
                   {(() => {
                     const diff = round2(liveTotals.cashOnHand - baselineCashOnHand);
                     const checked = Boolean(methodChecks.cash);
                     return (
-                      <tr className={cn(checked && "bg-emerald-50/40")}>
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-zinc-900 flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                      <tr className={cn(checked && "bg-emerald-50/40 dark:bg-emerald-950/20")}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
                             Physical Cash (Handover + Denominations)
                           </div>
                           {reconciliation && (
-                            <span className="text-[11px] text-zinc-500">
+                            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                               Opening Cash Ref: {formatCurrency(reconciliation.openingCash)}
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-zinc-600">
+                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           {formatCurrency(baselineCashOnHand)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono font-bold text-zinc-900">
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                           {formatCurrency(liveTotals.cashOnHand)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
                           {Math.abs(diff) < 0.01 ? (
-                            <span className="text-emerald-600">Matched</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">Matched</span>
                           ) : (
-                            <span className={diff > 0 ? "text-blue-600" : "text-amber-600"}>
+                            <span className={diff > 0 ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}>
                               {diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)}
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-center">
+                        <td className="px-4 py-3 text-center">
                           <button
                             type="button"
                             disabled={!canEditOrVerify}
                             onClick={() => toggleMethodCheck("cash")}
                             className={cn(
-                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:opacity-60",
+                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60",
                               checked
-                                ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
-                                : "bg-white text-zinc-600 border-zinc-300 hover:border-emerald-400"
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                             )}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -751,43 +777,43 @@ export function CashierVerificationClient({
                     const diff = round2(item.amount - prev);
                     const checked = Boolean(methodChecks[item.mode]);
                     return (
-                      <tr key={item.mode} className={cn(checked && "bg-emerald-50/40")}>
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-zinc-900 flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
+                      <tr key={item.mode} className={cn(checked && "bg-emerald-50/40 dark:bg-emerald-950/20")}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-blue-500" />
                             {item.mode}
                             {item.count > 0 && (
-                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600">
+                              <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
                                 {item.count} txns
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-zinc-600">
+                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           {formatCurrency(prev)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono font-bold text-indigo-700">
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                           {formatCurrency(item.amount)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
                           {Math.abs(diff) < 0.01 ? (
-                            <span className="text-emerald-600">Matched</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">Matched</span>
                           ) : (
-                            <span className={diff > 0 ? "text-blue-600" : "text-amber-600"}>
+                            <span className={diff > 0 ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}>
                               {diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)}
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-center">
+                        <td className="px-4 py-3 text-center">
                           <button
                             type="button"
                             disabled={!canEditOrVerify}
                             onClick={() => toggleMethodCheck(item.mode)}
                             className={cn(
-                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:opacity-60",
+                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60",
                               checked
-                                ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
-                                : "bg-white text-zinc-600 border-zinc-300 hover:border-emerald-400"
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                             )}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -803,38 +829,38 @@ export function CashierVerificationClient({
                     const diff = round2(liveTotals.udhariTotal - baselineUdhari);
                     const checked = Boolean(methodChecks.udhari);
                     return (
-                      <tr className={cn(checked && "bg-emerald-50/40")}>
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-zinc-900 flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                      <tr className={cn(checked && "bg-emerald-50/40 dark:bg-emerald-950/20")}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-amber-500" />
                             Customer Udhari / Credit
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-zinc-600">
+                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           {formatCurrency(baselineUdhari)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono font-bold text-zinc-900">
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                           {formatCurrency(liveTotals.udhariTotal)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
                           {Math.abs(diff) < 0.01 ? (
-                            <span className="text-emerald-600">Matched</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">Matched</span>
                           ) : (
-                            <span className="text-amber-600">
+                            <span className="text-amber-600 dark:text-amber-400">
                               {diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)}
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-center">
+                        <td className="px-4 py-3 text-center">
                           <button
                             type="button"
                             disabled={!canEditOrVerify}
                             onClick={() => toggleMethodCheck("udhari")}
                             className={cn(
-                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:opacity-60",
+                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60",
                               checked
-                                ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
-                                : "bg-white text-zinc-600 border-zinc-300 hover:border-emerald-400"
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                             )}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -850,38 +876,38 @@ export function CashierVerificationClient({
                     const diff = round2(liveTotals.pendingTotal - baselinePending);
                     const checked = Boolean(methodChecks.pending);
                     return (
-                      <tr className={cn(checked && "bg-emerald-50/40")}>
-                        <td className="px-5 py-3.5">
-                          <div className="font-semibold text-zinc-900 flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                      <tr className={cn(checked && "bg-emerald-50/40 dark:bg-emerald-950/20")}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-rose-500" />
                             Pending Customer Payment
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-zinc-600">
+                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           {formatCurrency(baselinePending)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono font-bold text-rose-700">
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
                           {formatCurrency(liveTotals.pendingTotal)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-mono text-xs font-bold">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums">
                           {Math.abs(diff) < 0.01 ? (
-                            <span className="text-emerald-600">Matched</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">Matched</span>
                           ) : (
-                            <span className="text-amber-600">
+                            <span className="text-amber-600 dark:text-amber-400">
                               {diff > 0 ? `+${formatCurrency(diff)}` : formatCurrency(diff)}
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-center">
+                        <td className="px-4 py-3 text-center">
                           <button
                             type="button"
                             disabled={!canEditOrVerify}
                             onClick={() => toggleMethodCheck("pending")}
                             className={cn(
-                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer disabled:opacity-60",
+                              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60",
                               checked
-                                ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
-                                : "bg-white text-zinc-600 border-zinc-300 hover:border-emerald-400"
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                             )}
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -892,12 +918,12 @@ export function CashierVerificationClient({
                     );
                   })()}
                 </tbody>
-                <tfoot className="bg-zinc-900 text-white text-sm font-bold">
+                <tfoot className="bg-slate-900 dark:bg-slate-950 text-white text-xs font-semibold border-t border-slate-800">
                   <tr>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3">
                       TOTAL CLOSING COLLECTION (Cash + Digital + Udhari{!officeSummary.includedInDailyClosing && officeSummary.totalAmount > 0 ? " + Office Counter" : ""})
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-zinc-300">
+                    <td className="px-4 py-3 text-right font-mono text-slate-300 tabular-nums">
                       {formatCurrency(
                         round2(
                           baselineCashOnHand +
@@ -907,17 +933,17 @@ export function CashierVerificationClient({
                         )
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-emerald-300 text-base">
+                    <td className="px-4 py-3 text-right font-mono text-emerald-400 text-sm tabular-nums">
                       {formatCurrency(liveTotals.grandVerifiedTotal)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-xs">
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
                       {hadEditsFromManager ? (
                         <span className="text-amber-300">Edited</span>
                       ) : (
                         <span className="text-emerald-300">Exact Match</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-center text-xs">
+                    <td className="px-4 py-3 text-center font-mono text-xs tabular-nums">
                       {verifiedMethodsCount.checked}/{verifiedMethodsCount.total} Marked
                     </td>
                   </tr>
@@ -928,29 +954,29 @@ export function CashierVerificationClient({
 
           {/* Office Counter Summary Strip (when separate from DailyClosingEmployee or alongside) */}
           {(officeSummary.transactionCount > 0 || officeSummary.receiptCount > 0) && (
-            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Store className="w-4 h-4 text-sky-600" />
-                  <h3 className="text-sm font-bold text-zinc-900">
-                    Office Counter & Payment Receipts Summary ({formatDate(dateKey)})
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Store className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Office Counter &amp; Payment Receipts Summary ({formatDate(dateKey)})
                   </h3>
                   {officeSummary.includedInDailyClosing ? (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                       Included via Office Closing Row
                     </span>
                   ) : (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
                       Added into Grand Total
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600">
-                  <span>Office Cash: <strong>{formatCurrency(officeSummary.totalCash)}</strong></span>
-                  <span>Office Digital: <strong>{formatCurrency(officeSummary.totalOnline)}</strong></span>
-                  <span>Office Credit: <strong>{formatCurrency(officeSummary.totalCredit)}</strong></span>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                  <span>Office Cash: <strong className="text-slate-900 dark:text-white">{formatCurrency(officeSummary.totalCash)}</strong></span>
+                  <span>Office Digital: <strong className="text-slate-900 dark:text-white">{formatCurrency(officeSummary.totalOnline)}</strong></span>
+                  <span>Office Credit: <strong className="text-slate-900 dark:text-white">{formatCurrency(officeSummary.totalCredit)}</strong></span>
                   {officeSummary.receiptCount > 0 && (
-                    <span>Receipts: <strong>{formatCurrency(officeSummary.receiptCash + officeSummary.receiptOnline)}</strong></span>
+                    <span>Receipts: <strong className="text-slate-900 dark:text-white">{formatCurrency(officeSummary.receiptCash + officeSummary.receiptOnline)}</strong></span>
                   )}
                 </div>
               </div>
@@ -964,10 +990,10 @@ export function CashierVerificationClient({
                     }))
                   }
                   className={cn(
-                    "px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer shrink-0",
+                    "px-3.5 py-2 rounded-md text-xs font-semibold border flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors",
                     officeChecks.officeCash
                       ? "bg-emerald-600 text-white border-emerald-700"
-                      : "bg-white text-zinc-700 border-zinc-300"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                   )}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -979,12 +1005,12 @@ export function CashierVerificationClient({
 
           {/* Per-Employee Cash & Payment Verification / Edit Cards */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-blue-600" />
-                Delivery Boy & Counter Closings ({empStates.length})
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                Delivery Boy &amp; Counter Closings ({empStates.length})
               </h2>
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 Click &quot;Edit Cash / Payment&quot; on any staff card to inspect or fix denomination / UPI mismatches
               </span>
             </div>
@@ -1000,46 +1026,48 @@ export function CashierVerificationClient({
                 <div
                   key={emp.employeeClosingId}
                   className={cn(
-                    "bg-white rounded-2xl border transition-all overflow-hidden shadow-sm",
-                    emp.cashierVerified ? "border-emerald-200" : "border-zinc-200"
+                    "rounded-lg border transition-colors overflow-hidden bg-white dark:bg-[#0F172A]",
+                    emp.cashierVerified
+                      ? "border-emerald-300 dark:border-emerald-800/80"
+                      : "border-slate-200 dark:border-slate-800"
                   )}
                 >
                   <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-zinc-900">{emp.name}</span>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white">{emp.name}</span>
                         {emp.isOfficeSale && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                             Office Sale
                           </span>
                         )}
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600">
+                        <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
                           {emp.totalDelivered} cylinders
                         </span>
                         {shortage > 0 && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 tabular-nums">
                             Shortage {formatCurrency(shortage)}
                           </span>
                         )}
                         {excess > 0 && (
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 tabular-nums">
                             Excess +{formatCurrency(excess)}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600">
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
                         <span>
-                          Cash Handover: <strong className="text-zinc-900">{formatCurrency(emp.actualCashGiven)}</strong>
+                          Cash Handover: <strong className="text-slate-900 dark:text-white">{formatCurrency(emp.actualCashGiven)}</strong>
                         </span>
                         <span>
-                          Online/UPI: <strong className="text-indigo-700">{formatCurrency(emp.onlineAmount)}</strong>
+                          Online/UPI: <strong className="text-blue-600 dark:text-blue-400">{formatCurrency(emp.onlineAmount)}</strong>
                         </span>
                         <span>
-                          Udhari: <strong className="text-zinc-900">{formatCurrency(emp.udhariAmount)}</strong>
+                          Udhari: <strong className="text-slate-900 dark:text-white">{formatCurrency(emp.udhariAmount)}</strong>
                         </span>
                         <span>
-                          Pending: <strong className="text-rose-700">{formatCurrency(emp.pendingAmount)}</strong>
+                          Pending: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(emp.pendingAmount)}</strong>
                         </span>
                       </div>
 
@@ -1048,7 +1076,7 @@ export function CashierVerificationClient({
                           {activeApps.map((app) => (
                             <span
                               key={app.mode}
-                              className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-100"
+                              className="text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 tabular-nums"
                             >
                               {app.mode}: {formatCurrency(app.amount)}
                             </span>
@@ -1068,10 +1096,10 @@ export function CashierVerificationClient({
                           }))
                         }
                         className={cn(
-                          "px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer disabled:opacity-60",
+                          "px-3 py-1.5 rounded-md text-xs font-semibold border flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors",
                           emp.cashierVerified
                             ? "bg-emerald-600 text-white border-emerald-700"
-                            : "bg-white text-zinc-700 border-zinc-300 hover:border-emerald-400"
+                            : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                         )}
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -1086,7 +1114,7 @@ export function CashierVerificationClient({
                               curr === emp.employeeClosingId ? null : emp.employeeClosingId
                             )
                           }
-                          className="px-3 py-1.5 rounded-xl text-xs font-bold border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           Edit Cash / Payment
@@ -1097,12 +1125,12 @@ export function CashierVerificationClient({
                   </div>
 
                   {isExpanded && canEditOrVerify && (
-                    <div className="border-t border-zinc-200 bg-zinc-50/60 p-4 space-y-4">
+                    <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 p-4 space-y-4">
                       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                         <div className="space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 rounded-xl border border-zinc-200">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white dark:bg-[#0F172A] p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
                             <div>
-                              <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                                 Physical Cash Given (₹)
                               </label>
                               <input
@@ -1118,11 +1146,11 @@ export function CashierVerificationClient({
                                     cashCollected: val,
                                   }));
                                 }}
-                                className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 text-sm font-bold text-zinc-900"
+                                className="w-full px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 tabular-nums"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                                 Udhari / Credit (₹)
                               </label>
                               <input
@@ -1137,11 +1165,11 @@ export function CashierVerificationClient({
                                     udhariAmount: val,
                                   }));
                                 }}
-                                className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 text-sm font-bold text-zinc-900"
+                                className="w-full px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 tabular-nums"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                                 Pending Due (₹)
                               </label>
                               <input
@@ -1156,7 +1184,7 @@ export function CashierVerificationClient({
                                     pendingAmount: val,
                                   }));
                                 }}
-                                className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 text-sm font-bold text-rose-700"
+                                className="w-full px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono font-semibold text-rose-600 dark:text-rose-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 tabular-nums"
                               />
                             </div>
                           </div>
@@ -1191,7 +1219,7 @@ export function CashierVerificationClient({
                           />
 
                           <div>
-                            <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                               Cashier Note for {emp.name}
                             </label>
                             <input
@@ -1205,7 +1233,7 @@ export function CashierVerificationClient({
                                   cashierNotes: val,
                                 }));
                               }}
-                              className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs text-zinc-800"
+                              className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                             />
                           </div>
                         </div>
@@ -1219,11 +1247,11 @@ export function CashierVerificationClient({
 
           {/* Submit Report Section */}
           {canEditOrVerify && (
-            <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 space-y-4">
               {hadEditsFromManager && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <div className="p-3.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     Amounts differ from Manager-approved baseline — Discrepancy Reason Required
                   </div>
                   <input
@@ -1231,37 +1259,39 @@ export function CashierVerificationClient({
                     value={editReason}
                     onChange={(e) => setEditReason(e.target.value)}
                     placeholder="e.g., Customer paid ₹500 extra via PhonePe instead of Cash, corrected denomination count..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-sm text-zinc-900"
+                    className="w-full px-3 py-2 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                  Cashier Remarks to Manager & Admin (Optional)
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Cashier Remarks to Manager &amp; Admin (Optional)
                 </label>
                 <textarea
                   rows={2}
                   value={cashierNotes}
                   onChange={(e) => setCashierNotes(e.target.value)}
                   placeholder="Summary note for Manager and Admin verification report..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 text-sm text-zinc-800"
+                  className="w-full px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <div className="text-xs text-zinc-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   Submitting will lock in verified amounts of{" "}
-                  <strong className="text-zinc-900">{formatCurrency(liveTotals.grandVerifiedTotal)}</strong> and notify{" "}
-                  <strong>Manager</strong> & <strong>Admin</strong>.
+                  <strong className="font-mono text-slate-900 dark:text-white tabular-nums">
+                    {formatCurrency(liveTotals.grandVerifiedTotal)}
+                  </strong>{" "}
+                  and notify <strong>Manager</strong> &amp; <strong>Admin</strong>.
                 </div>
                 <button
                   type="button"
                   disabled={isPending}
                   onClick={handleSubmitVerification}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-3.5 h-3.5" />
                   {closing.cashierReport
                     ? "Update & Resubmit Report to Manager & Admin"
                     : "Verify & Submit Report to Manager & Admin"}
@@ -1273,13 +1303,17 @@ export function CashierVerificationClient({
       )}
 
       {/* Day-wise Closing Verification Queue */}
-      <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-zinc-900">Recent Daily Closings & Verification History</h3>
-            <p className="text-xs text-zinc-500">Click any date to load and verify its cash and payment breakdown</p>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Recent Daily Closings &amp; Verification History
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Click any date to load and verify its cash and payment breakdown
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
             {(
               [
                 { id: "ALL", label: "All" },
@@ -1294,10 +1328,10 @@ export function CashierVerificationClient({
                 type="button"
                 onClick={() => setQueueFilter(f.id)}
                 className={cn(
-                  "px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer transition-colors",
+                  "px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition-colors",
                   queueFilter === f.id
-                    ? "bg-zinc-900 text-white border-zinc-900"
-                    : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
                 {f.label}
@@ -1306,9 +1340,11 @@ export function CashierVerificationClient({
           </div>
         </div>
 
-        <div className="divide-y divide-zinc-100 max-h-96 overflow-y-auto">
+        <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-96 overflow-y-auto">
           {filteredQueue.length === 0 ? (
-            <div className="p-6 text-center text-xs text-zinc-500">No closings match this filter.</div>
+            <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No closings match this filter.
+            </div>
           ) : (
             filteredQueue.map((item) => {
               const isSelected = item.dateKey === dateKey;
@@ -1318,42 +1354,42 @@ export function CashierVerificationClient({
                   type="button"
                   onClick={() => handleDateChange(item.dateKey)}
                   className={cn(
-                    "w-full text-left px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-zinc-50 transition-colors cursor-pointer",
-                    isSelected && "bg-blue-50/60"
+                    "w-full text-left px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer",
+                    isSelected && "bg-blue-50/70 dark:bg-blue-950/30"
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <Clock className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <Clock className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
                     <div>
-                      <div className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                      <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white flex items-center gap-2 tabular-nums">
                         {formatDate(item.dateKey)}
                         {isSelected && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                          <span className="font-sans text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                             Viewing
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-zinc-500">
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                         {item.employeeCount} staff · Cash {formatCurrency(item.cashOnHand)} · Online {formatCurrency(item.totalOnlinePayment)}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-zinc-900 tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                       {formatCurrency(item.grandVerifiedTotal)}
                     </span>
                     <span
                       className={cn(
-                        "text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
+                        "text-[11px] font-semibold px-2 py-0.5 rounded border",
                         item.reportStatus === "ADMIN_APPROVED"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
                           : item.cashierStatus === "CASHIER_EDITED"
-                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
                             : item.cashierStatus === "CASHIER_VERIFIED"
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
+                              ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
                               : item.managerApprovedAt
-                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                                ? "bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                       )}
                     >
                       {item.reportStatus === "ADMIN_APPROVED"

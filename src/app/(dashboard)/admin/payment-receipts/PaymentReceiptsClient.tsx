@@ -272,12 +272,12 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
   };
 
   return (
-    <div>
+    <div className="max-w-[1600px] mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>Payment Receipts</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>Track and generate customer payment receipts</p>
+          <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">Payment Receipts</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Track and generate customer payment receipts</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <DateRangePicker dateFrom={dateFrom} dateTo={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
@@ -286,26 +286,26 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
             onExportExcel={handleExportRegisterExcel}
             disabled={filteredReceipts.length === 0}
           />
-          <button onClick={() => setShowForm(true)} className="btn btn-primary flex items-center gap-1.5">
+          <button type="button" onClick={() => setShowForm(true)} className="btn btn-primary flex items-center gap-1.5 text-xs">
             <Plus className="w-3.5 h-3.5" /> New Receipt
           </button>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-        <div className="card p-4">
-          <p className="text-[12px] mb-1" style={{ color: "#71717A" }}>Total Collected</p>
-          <p className="text-[18px] font-bold" style={{ color: "#16A34A" }}>{formatCurrency(totalAmount)}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-lg border-t-2 border-t-emerald-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Total Collected</p>
+          <p className="text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(totalAmount)}</p>
         </div>
-        <div className="card p-4">
-          <p className="text-[12px] mb-1" style={{ color: "#71717A" }}>Total Receipts</p>
-          <p className="text-[18px] font-bold" style={{ color: "#18181B" }}>{filteredReceipts.length}</p>
+        <div className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">Total Receipts</p>
+          <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white">{filteredReceipts.length}</p>
         </div>
         {["CASH", "UPI"].map((mode) => (
-          <div key={mode} className="card p-4">
-            <p className="text-[12px] mb-1" style={{ color: "#71717A" }}>{mode} Collected</p>
-            <p className="text-[18px] font-bold" style={{ color: "#18181B" }}>
+          <div key={mode} className={`rounded-lg border-t-2 ${mode === "CASH" ? "border-t-teal-600" : "border-t-violet-600"} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4`}>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">{mode} Collected</p>
+            <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white">
               {formatCurrency(
                 mode === "CASH"
                   ? filteredReceipts.filter((r) => r.paymentMode.toUpperCase() === "CASH").reduce((s, r) => s + r.amount, 0)
@@ -318,17 +318,17 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
 
       {/* New Receipt Form */}
       {showForm && (
-        <div className="card mb-6">
-          <div className="card-section flex items-center justify-between">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>New Payment Receipt</p>
-            <button onClick={() => setShowForm(false)} className="text-zinc-400 hover:text-zinc-600">
+        <div className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">New Payment Receipt</p>
+            <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <div className="grid sm:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Customer *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Customer *</label>
                 <div className="flex gap-2">
                   <select className="input flex-1" value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
                     <option value="">Select customer…</option>
@@ -339,7 +339,7 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
                   <button
                     type="button"
                     onClick={() => { setQuickError(""); setQuickCustomerModal(true); }}
-                    className="px-3 bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 rounded-lg flex items-center justify-center transition-colors font-bold text-lg"
+                    className="px-3 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-950 rounded-md flex items-center justify-center transition-colors font-bold text-base"
                     title="Add new customer"
                   >
                     +
@@ -347,11 +347,11 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
                 </div>
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Amount (₹) *</label>
-                <input className="input" type="number" min="1" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Amount (₹) *</label>
+                <input className="input font-mono tabular-nums" type="number" min="1" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" />
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Payment Mode *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Payment Mode *</label>
                 <select className="input" value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}>
                   <option value="CASH">Cash</option>
                   <option value="PhonePe">PhonePe</option>
@@ -362,7 +362,7 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
               </div>
               {form.paymentMode === "Others" && (
                 <div>
-                  <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Specify Payment App *</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Specify Payment App *</label>
                   <input
                     className="input"
                     type="text"
@@ -374,40 +374,40 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
                 </div>
               )}
               <div className="flex flex-col gap-1">
-                <label className="block text-[12px] font-medium" style={{ color: "#52525B" }}>Date *</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Date *</label>
                 <CalendarPicker value={form.date} onChange={(val) => setForm({ ...form, date: val })} />
               </div>
               {form.paymentMode !== "CASH" && (
                 <div>
-                  <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>UTR / Reference No</label>
-                  <input className="input" value={form.utrNo} onChange={(e) => setForm({ ...form, utrNo: e.target.value })} placeholder="Transaction reference…" />
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">UTR / Reference No</label>
+                  <input className="input font-mono" value={form.utrNo} onChange={(e) => setForm({ ...form, utrNo: e.target.value })} placeholder="Transaction reference…" />
                 </div>
               )}
               <div className={form.paymentMode !== "CASH" ? "" : "sm:col-span-2"}>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Notes</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Notes</label>
                 <input className="input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional note…" />
               </div>
             </div>
-            {error && <p className="text-[12px] mb-3" style={{ color: "#DC2626" }}>{error}</p>}
+            {error && <p className="text-xs font-medium mb-3 text-rose-600 dark:text-rose-400">{error}</p>}
             <div className="flex gap-2">
-              <button onClick={handleSubmit} disabled={isPending} className="btn btn-primary">
+              <button type="button" onClick={handleSubmit} disabled={isPending} className="btn btn-primary text-xs">
                 {isPending ? "Saving…" : "Create Receipt"}
               </button>
-              <button onClick={() => setShowForm(false)} className="btn btn-secondary">Cancel</button>
+              <button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary text-xs">Cancel</button>
             </div>
           </div>
         </div>
       )}
 
       {/* Table */}
-      <div className="card overflow-hidden">
-        <div className="card-section">
-          <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>All Receipts</p>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <p className="text-xs font-semibold text-slate-900 dark:text-white">All Receipts</p>
         </div>
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
           {filteredReceipts.length === 0 ? (
-            <div className="py-10 px-4 text-center text-[13px] text-zinc-400">
+            <div className="py-10 px-4 text-center text-xs text-slate-400 dark:text-slate-500">
               No receipts found for the selected date range.
             </div>
           ) : filteredReceipts.map((r) => {
@@ -416,30 +416,31 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
               <div key={`mob-rec-${r.id}`} className="p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono text-[11px] font-semibold text-blue-600">{r.receiptNo}</p>
-                    <p className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 truncate">{r.customer?.name ?? "—"}</p>
-                    {r.customer?.phone && <p className="text-[11px] text-zinc-400">{r.customer.phone}</p>}
+                    <p className="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">{r.receiptNo}</p>
+                    <p className="font-semibold text-[13px] text-slate-900 dark:text-slate-100 truncate">{r.customer?.name ?? "—"}</p>
+                    {r.customer?.phone && <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{r.customer.phone}</p>}
                   </div>
-                  <span className="font-bold text-sm text-emerald-600 shrink-0">{formatCurrency(r.amount)}</span>
+                  <span className="font-bold font-mono tabular-nums text-sm text-emerald-600 dark:text-emerald-400 shrink-0">{formatCurrency(r.amount)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="badge flex items-center gap-1 w-fit" style={{ background: modeCfg.bg, color: modeCfg.color }}>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold w-fit" style={{ background: modeCfg.bg, color: modeCfg.color }}>
                     {getModeIcon(r.paymentMode)} {getPaymentModeDisplay(r.paymentMode)}
                   </span>
-                  <span className="text-[11px] text-zinc-400">{formatDate(new Date(r.date))} · {r.collectedBy?.name ?? "—"}</span>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">{formatDate(new Date(r.date))} · <span className="font-sans">{r.collectedBy?.name ?? "—"}</span></span>
                 </div>
                 <div className="flex items-center justify-between">
-                  {r.utrNo ? <span className="text-[11px] font-mono text-zinc-500">UTR: {r.utrNo}</span> : <span />}
+                  {r.utrNo ? <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">UTR: {r.utrNo}</span> : <span />}
                   <div className="flex items-center gap-1">
                     <button
+                      type="button"
                       onClick={() => handlePrintReceipt(r)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-semibold"
                       title="Download Receipt PDF"
                     >
                       <FileText className="w-3 h-3" /> Receipt
                     </button>
                     {role === "ADMIN" && (
-                      <button onClick={() => handleDelete(r.id)} className="text-zinc-400 hover:text-red-500 p-1" title="Delete receipt">
+                      <button type="button" onClick={() => handleDelete(r.id)} className="text-slate-400 hover:text-rose-500 p-1" title="Delete receipt">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -451,63 +452,61 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-        <table className="table">
+        <table className="w-full text-sm">
           <thead>
-            <tr>
-              <th>Receipt No</th>
-              <th>Customer</th>
-              <th>Amount</th>
-              <th>Mode</th>
-              <th>Date</th>
-              <th>Collected By</th>
-              <th>UTR</th>
-              <th className="text-right">Actions</th>
+            <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+              {["Receipt No", "Customer", "Amount", "Mode", "Date", "Collected By", "UTR"].map((h) => (
+                <th key={h} className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
+              ))}
+              <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {filteredReceipts.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-10 text-center text-[13px]" style={{ color: "#A1A1AA" }}>
+                <td colSpan={8} className="py-10 text-center text-xs text-slate-400 dark:text-slate-500">
                   No receipts found for the selected date range.
                 </td>
               </tr>
             ) : filteredReceipts.map((r) => {
               const modeCfg = getModeColor(r.paymentMode);
               return (
-                <tr key={r.id}>
-                  <td>
-                    <span className="font-mono text-[12px] font-semibold" style={{ color: "#2563EB" }}>{r.receiptNo}</span>
+                <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  <td className="px-4 py-3">
+                    <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">{r.receiptNo}</span>
                   </td>
-                  <td>
+                  <td className="px-4 py-3">
                     <div>
-                      <p className="font-medium text-[13px]">{r.customer?.name ?? "—"}</p>
-                      <p className="text-[11px]" style={{ color: "#A1A1AA" }}>{r.customer?.phone ?? ""}</p>
+                      <p className="font-medium text-[13px] text-slate-900 dark:text-slate-100">{r.customer?.name ?? "—"}</p>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{r.customer?.phone ?? ""}</p>
                     </div>
                   </td>
-                  <td>
-                    <span className="font-semibold text-[14px]" style={{ color: "#16A34A" }}>{formatCurrency(r.amount)}</span>
+                  <td className="px-4 py-3">
+                    <span className="font-semibold font-mono tabular-nums text-sm text-emerald-600 dark:text-emerald-400">{formatCurrency(r.amount)}</span>
                   </td>
-                  <td>
-                    <span className="badge flex items-center gap-1 w-fit" style={{ background: modeCfg.bg, color: modeCfg.color }}>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold w-fit" style={{ background: modeCfg.bg, color: modeCfg.color }}>
                       {getModeIcon(r.paymentMode)} {getPaymentModeDisplay(r.paymentMode)}
                     </span>
                   </td>
-                  <td className="text-[12px] muted">{formatDate(new Date(r.date))}</td>
-                  <td className="text-[12px] muted">{r.collectedBy?.name ?? "—"}</td>
-                  <td className="text-[12px] muted font-mono">{r.utrNo ?? "—"}</td>
-                  <td>
+                  <td className="px-4 py-3 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">{formatDate(new Date(r.date))}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{r.collectedBy?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 font-mono">{r.utrNo ?? "—"}</td>
+                  <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <button
+                        type="button"
                         onClick={() => handlePrintReceipt(r)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors"
                         title="Download Receipt PDF"
                       >
                         <FileText className="w-3 h-3" /> Receipt PDF
                       </button>
                       {role === "ADMIN" && (
                         <button
+                          type="button"
                           onClick={() => handleDelete(r.id)}
-                          className="text-zinc-300 hover:text-red-500 transition-colors"
+                          className="text-slate-400 hover:text-rose-500 transition-colors"
                           title="Delete receipt"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -526,74 +525,74 @@ export function PaymentReceiptsClient({ receipts: initial, customers, role }: Pr
       {/* Quick Add Customer Modal */}
       <Modal open={quickCustomerModal} onClose={() => setQuickCustomerModal(false)} title="Quick Add Customer" size="sm">
         <form onSubmit={handleQuickCustomerSubmit} className="space-y-4">
-          {quickError && <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{quickError}</div>}
+          {quickError && <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 px-3 py-2 rounded-md text-xs">{quickError}</div>}
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Name *</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Name *</label>
             <input
               type="text"
               required
               value={quickCustomerForm.name}
               onChange={(e) => setQuickCustomerForm({ ...quickCustomerForm, name: e.target.value })}
               placeholder="e.g. John Doe"
-              className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="input"
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Phone Number *</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Phone Number *</label>
             <input
               type="tel"
               required
               value={quickCustomerForm.phone}
               onChange={(e) => setQuickCustomerForm({ ...quickCustomerForm, phone: e.target.value })}
               placeholder="e.g. 9876543210"
-              className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="input font-mono tabular-nums"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Customer Type</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Customer Type</label>
               <select
                 value={quickCustomerForm.type}
                 onChange={(e) => setQuickCustomerForm({ ...quickCustomerForm, type: e.target.value })}
-                className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input"
               >
                 <option value="DOMESTIC">Domestic</option>
                 <option value="COMMERCIAL">Commercial</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Customer Code</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Customer Code</label>
               <input
                 type="text"
                 value={quickCustomerForm.customerCode}
                 onChange={(e) => setQuickCustomerForm({ ...quickCustomerForm, customerCode: e.target.value })}
                 placeholder="Optional"
-                className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input font-mono"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">Address</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Address</label>
             <textarea
               value={quickCustomerForm.address}
               onChange={(e) => setQuickCustomerForm({ ...quickCustomerForm, address: e.target.value })}
               placeholder="Optional address details"
               rows={2}
-              className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              className="input resize-none"
             />
           </div>
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setQuickCustomerModal(false)}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+              className="btn btn-secondary text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 transition"
+              className="btn btn-primary text-xs"
             >
               {isPending ? "Adding..." : "Add Customer"}
             </button>

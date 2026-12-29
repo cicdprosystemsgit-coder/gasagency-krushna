@@ -57,59 +57,57 @@ export function OfficeInventorySection({ movements }: Props) {
   const totalReceived = dispatched.reduce((a, m) => a + m.qty, 0);
 
   return (
-    <div className="rounded-xl overflow-hidden" style={{ background: "#fff", border: "1px solid #E4E4E7", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+    <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
       {/* Section header */}
       <button
+        type="button"
         onClick={() => setExpanded(e => !e)}
-        className="w-full flex items-center justify-between px-5 py-4"
-        style={{ borderBottom: expanded ? "1px solid #F4F4F5" : "none" }}
+        className={`w-full flex items-center justify-between px-4 sm:px-5 py-3.5 text-left transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${expanded ? "border-b border-slate-100 dark:border-slate-800" : ""}`}
       >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "#EFF6FF" }}>
-            <ArrowDownToLine className="w-4 h-4" style={{ color: "#2563EB" }} />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+            <ArrowDownToLine className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
-          <div className="text-left">
-            <p className="text-[14px] font-semibold" style={{ color: "#18181B" }}>Stock Received from Godown</p>
-            <p className="text-[12px]" style={{ color: "#71717A" }}>Products dispatched from godown to this office</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">Stock Received from Godown</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">Products dispatched from godown to this office</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-[12px] font-medium px-2.5 py-1 rounded-full" style={{ background: "#EFF6FF", color: "#2563EB" }}>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span className="text-[11px] font-semibold font-mono tabular-nums px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
             {totalReceived} units received
           </span>
-          {expanded ? <ChevronUp className="w-4 h-4" style={{ color: "#A1A1AA" }} /> : <ChevronDown className="w-4 h-4" style={{ color: "#A1A1AA" }} />}
+          {expanded ? <ChevronUp className="w-4 h-4 text-slate-400 dark:text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-500" />}
         </div>
       </button>
 
       {expanded && (
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4">
           {/* Stock summary cards */}
           {stockLevels.length === 0 ? (
-            <div className="py-10 text-center rounded-xl" style={{ background: "#FAFAFA", border: "1px dashed #E4E4E7" }}>
-              <Boxes className="w-8 h-8 mx-auto mb-2" style={{ color: "#E4E4E7" }} />
-              <p className="text-[13px]" style={{ color: "#71717A" }}>No stock received from godown yet</p>
-              <p className="text-[11px] mt-1" style={{ color: "#A1A1AA" }}>Godown keeper must dispatch products to office first</p>
+            <div className="py-10 text-center rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-200 dark:border-slate-700">
+              <Boxes className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No stock received from godown yet</p>
+              <p className="text-[11px] mt-1 text-slate-400 dark:text-slate-500">Godown keeper must dispatch products to office first</p>
             </div>
           ) : (
             <>
               {/* Per-product cards */}
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                 {stockLevels.map(s => (
-                  <div key={s.id} className="rounded-xl p-4" style={{ background: "#F8FAFC", border: "1px solid #E4E4E7" }}>
-                    <div className="flex items-center gap-2 mb-3">
-                      <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: "#EFF6FF" }}>
-                        <Package className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
+                  <div key={s.id} className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5">
+                    <div className="flex items-center gap-2 mb-2.5">
+                      <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+                        <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       </div>
-                      <span className="text-[12px] font-semibold" style={{ color: "#18181B" }}>{s.name}</span>
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{s.name}</span>
                     </div>
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1 text-[11px]" style={{ color: "#71717A" }}>
-                          <TrendingDown className="w-3 h-3" style={{ color: "#2563EB" }} />
-                          <span>Received at office</span>
-                        </div>
-                        <span className="font-bold text-[15px]" style={{ color: "#2563EB" }}>{s.inOffice}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <TrendingDown className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                        <span>Received at office</span>
                       </div>
+                      <span className="font-bold font-mono tabular-nums text-base text-blue-600 dark:text-blue-400">{s.inOffice}</span>
                     </div>
                   </div>
                 ))}
@@ -118,32 +116,32 @@ export function OfficeInventorySection({ movements }: Props) {
               {/* Recent dispatches table */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[12px] font-semibold" style={{ color: "#52525B" }}>Recent Dispatches</p>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Recent Dispatches</p>
                   <button
+                    type="button"
                     onClick={() => setHistoryOpen(h => !h)}
-                    className="text-[11px] font-medium"
-                    style={{ color: "#2563EB" }}
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
                   >
                     {historyOpen ? "Hide full history ↑" : "Show full history ↓"}
                   </button>
                 </div>
 
-                <div className="rounded-lg overflow-hidden" style={{ border: "1px solid #F4F4F5" }}>
+                <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800">
                   {/* Mobile Vertical Cards (< 768px) */}
-                  <div className="block md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                     {dispatched.length === 0 ? (
-                      <div className="py-8 text-center text-xs text-zinc-400">No dispatches recorded</div>
+                      <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">No dispatches recorded</div>
                     ) : (historyOpen ? dispatched : dispatched.slice(0, 5)).map((m) => (
                       <div key={`mob-ois-${m.id}`} className="p-3 space-y-1 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-zinc-900 dark:text-zinc-100">{m.product.name}</span>
-                          <span className="font-bold text-blue-600">{m.qty}</span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{m.product.name}</span>
+                          <span className="font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">{m.qty}</span>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
                           <span>{new Date(m.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
-                          <span>By {m.recordedBy.name}</span>
+                          <span className="font-sans">By {m.recordedBy.name}</span>
                         </div>
-                        {(m.batchNo || m.notes) && <p className="text-[11px] text-zinc-500">{[m.batchNo, m.notes].filter(Boolean).join(" · ")}</p>}
+                        {(m.batchNo || m.notes) && <p className="text-[11px] text-slate-500 dark:text-slate-400">{[m.batchNo, m.notes].filter(Boolean).join(" · ")}</p>}
                       </div>
                     ))}
                   </div>
@@ -151,33 +149,33 @@ export function OfficeInventorySection({ movements }: Props) {
                   <div className="hidden md:block overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr style={{ background: "#FAFAFA", borderBottom: "1px solid #F4F4F5" }}>
+                      <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                         {["Date", "Product", "Qty", "Batch / Ref", "Notes", "By"].map(h => (
-                          <th key={h} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide" style={{ color: "#A1A1AA" }}>{h}</th>
+                          <th key={h} className="px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody>
-                      {(historyOpen ? dispatched : dispatched.slice(0, 5)).map((m, i) => (
-                        <tr key={m.id} style={{ borderBottom: i < (historyOpen ? dispatched.length : Math.min(dispatched.length, 5)) - 1 ? "1px solid #F4F4F5" : "none" }}>
-                          <td className="px-4 py-2.5 text-[11px]" style={{ color: "#71717A" }}>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {(historyOpen ? dispatched : dispatched.slice(0, 5)).map((m) => (
+                        <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                          <td className="px-4 py-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                             {new Date(m.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                           </td>
                           <td className="px-4 py-2.5">
                             <div className="flex items-center gap-1.5">
-                              <Package className="w-3 h-3 flex-shrink-0" style={{ color: "#2563EB" }} />
-                              <span className="text-[12px] font-medium" style={{ color: "#18181B" }}>{m.product.name}</span>
+                              <Package className="w-3 h-3 shrink-0 text-blue-600 dark:text-blue-400" />
+                              <span className="text-xs font-medium text-slate-900 dark:text-slate-100">{m.product.name}</span>
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 font-bold text-[13px]" style={{ color: "#2563EB" }}>{m.qty}</td>
-                          <td className="px-4 py-2.5 text-[12px]" style={{ color: "#71717A" }}>{m.batchNo || "—"}</td>
-                          <td className="px-4 py-2.5 text-[12px]" style={{ color: "#71717A" }}>{m.notes || "—"}</td>
-                          <td className="px-4 py-2.5 text-[11px]" style={{ color: "#52525B" }}>{m.recordedBy.name}</td>
+                          <td className="px-4 py-2.5 font-bold font-mono tabular-nums text-[13px] text-blue-600 dark:text-blue-400">{m.qty}</td>
+                          <td className="px-4 py-2.5 text-xs font-mono text-slate-500 dark:text-slate-400">{m.batchNo || "—"}</td>
+                          <td className="px-4 py-2.5 text-xs text-slate-500 dark:text-slate-400">{m.notes || "—"}</td>
+                          <td className="px-4 py-2.5 text-[11px] text-slate-600 dark:text-slate-300">{m.recordedBy.name}</td>
                         </tr>
                       ))}
                       {dispatched.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-[12px]" style={{ color: "#A1A1AA" }}>No dispatches recorded</td>
+                          <td colSpan={6} className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">No dispatches recorded</td>
                         </tr>
                       )}
                     </tbody>
@@ -188,18 +186,18 @@ export function OfficeInventorySection({ movements }: Props) {
                 {/* Month-grouped summary (only when history is open) */}
                 {historyOpen && byMonth.size > 0 && (
                   <div className="mt-4 space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#A1A1AA" }}>Month-wise Summary</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Month-wise Summary</p>
                     {Array.from(byMonth.entries()).map(([ym, items]) => {
                       const total = items.reduce((a, m) => a + m.qty, 0);
                       return (
-                        <div key={ym} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ background: "#F8FAFC", border: "1px solid #F4F4F5" }}>
+                        <div key={ym} className="flex items-center justify-between px-3 py-2 rounded-md bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
                           <div className="flex items-center gap-2">
-                            <Calendar className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
-                            <span className="text-[12px] font-medium" style={{ color: "#18181B" }}>{fmtMonth(ym)}</span>
+                            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span className="text-xs font-medium text-slate-900 dark:text-slate-100">{fmtMonth(ym)}</span>
                           </div>
                           <div className="flex items-center gap-3 text-[11px]">
-                            <span style={{ color: "#71717A" }}>{items.length} dispatch{items.length > 1 ? "es" : ""}</span>
-                            <span className="font-bold" style={{ color: "#2563EB" }}>{total} units</span>
+                            <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">{items.length} dispatch{items.length > 1 ? "es" : ""}</span>
+                            <span className="font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">{total} units</span>
                           </div>
                         </div>
                       );

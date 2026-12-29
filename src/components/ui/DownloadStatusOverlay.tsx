@@ -62,17 +62,17 @@ export function DownloadStatusOverlay() {
           transition={{ type: "spring", stiffness: 360, damping: 28 }}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
-          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-[130] rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-2xl overflow-hidden"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[390px] z-[130] rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden"
         >
-          {/* Top Animated Accent Bar */}
-          <div className="h-1.5 w-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+          {/* Top Accent Bar */}
+          <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <motion.div
               className={
                 status.status === "error"
-                  ? "h-full bg-rose-500"
+                  ? "h-full bg-rose-600"
                   : status.fileType === "pdf"
-                  ? "h-full bg-gradient-to-r from-rose-500 via-pink-500 to-rose-600"
-                  : "h-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600"
+                  ? "h-full bg-rose-600"
+                  : "h-full bg-emerald-600"
               }
               initial={{ width: "0%" }}
               animate={{ width: `${Math.max(5, status.progress)}%` }}

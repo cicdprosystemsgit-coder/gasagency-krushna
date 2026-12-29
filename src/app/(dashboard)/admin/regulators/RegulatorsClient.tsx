@@ -15,6 +15,7 @@ import {
   ArrowRightLeft
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ErpMiniStatTile } from "@/components/dashboard/DashboardErpPrimitives";
 import { ExportActions } from "@/components/ui/ExportActions";
 import { buildPdfReport, pdfCurrency, pdfInt } from "@/lib/pdf-builder";
 import { exportSheetsToExcel, getClientAgencyHeader } from "@/lib/download-client";
@@ -150,17 +151,24 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
   }
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-6 rounded-2xl text-white shadow-md">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-blue-400" />
-            Regulator Ledger & Device Tracking
-          </h1>
-          <p className="text-xs text-slate-300 mt-1">
-            Complete audit history of customer regulator issuances, serial numbers, and replacement exchanges.
-          </p>
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      {/* Header Bar */}
+      <div
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#0F172A] p-4 rounded-lg border border-slate-200 dark:border-slate-800"
+        style={{ borderTopColor: "#2563EB", borderTopWidth: "2px" }}
+      >
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4.5 h-4.5" />
+          </div>
+          <div>
+            <h1 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Regulator Ledger &amp; Device Tracking
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Complete audit history of customer regulator issuances, serial numbers, and replacement exchanges.
+            </p>
+          </div>
         </div>
         <ExportActions
           onExportPDF={handleExportPDF}
@@ -170,61 +178,54 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400">Total Regulators Tracked</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">{totalIssued}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Layers className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400">Active Regulators (In Use)</p>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">{activeRegulators}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-400">Faulty / Replaced Regulators</p>
-            <p className="text-2xl font-bold text-indigo-600 mt-1">{totalReplaced}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <RefreshCw className="w-5 h-5" />
-          </div>
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <ErpMiniStatTile
+          label="Total Regulators Tracked"
+          value={totalIssued}
+          subtext="Serial registry"
+          icon={<Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+          accentColor="#2563EB"
+        />
+        <ErpMiniStatTile
+          label="Active Regulators (In Use)"
+          value={activeRegulators}
+          subtext="Issued to customers"
+          icon={<CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          accentColor="#10B981"
+        />
+        <ErpMiniStatTile
+          label="Faulty / Replaced Regulators"
+          value={totalReplaced}
+          subtext="Returned & swapped"
+          icon={<RefreshCw className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          accentColor="#7C3AED"
+        />
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-100 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0F172A] p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
         <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search serial no, customer name or phone..."
-            className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+            className="w-full pl-8 pr-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
+        <div className="inline-flex gap-0.5 p-0.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded-md w-full sm:w-auto">
           {(["ALL", "ISSUED", "REPLACED"] as const).map((st) => (
             <button
               key={st}
+              type="button"
               onClick={() => setStatusFilter(st)}
               className={cn(
-                "px-4 py-1.5 rounded-lg text-xs font-semibold transition-all flex-1 sm:flex-initial",
+                "px-3.5 py-1.5 rounded-md text-xs font-semibold transition flex-1 sm:flex-initial cursor-pointer",
                 statusFilter === st
-                  ? "bg-white text-slate-800 shadow-xs"
-                  : "text-slate-500 hover:text-slate-700"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
               )}
             >
               {st === "ALL" ? "All Regulators" : st === "ISSUED" ? "Active (Issued)" : "Replaced (Faulty)"}
@@ -234,12 +235,12 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800">
           {filteredRecords.length === 0 ? (
-            <div className="px-4 py-12 text-center text-slate-400 text-xs">
-              <ShieldCheck className="w-10 h-10 mx-auto mb-2 text-slate-300" />
+            <div className="px-4 py-12 text-center text-slate-500 dark:text-slate-400 text-xs">
+              <ShieldCheck className="w-9 h-9 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
               No regulator records found matching your filters.
             </div>
           ) : (
@@ -247,28 +248,28 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
               <div key={`mob-reg-${r.id}`} className="p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="font-extrabold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md text-[11px]">
+                    <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-[11px]">
                       #{r.regulatorNo}
                     </span>
-                    <p className="font-bold text-slate-800 dark:text-zinc-100 mt-1.5">{r.customer.name}</p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="font-semibold text-slate-900 dark:text-white mt-1.5">{r.customer.name}</p>
+                    <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
                       {r.customer.phone}{r.customer.customerCode ? ` · Conn: ${r.customer.customerCode}` : ""}
                     </p>
                   </div>
                   {r.status === "ISSUED" ? (
-                    <span className="inline-flex items-center gap-1 bg-emerald-100/80 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-[10px] shrink-0">
+                    <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold px-2 py-0.5 rounded text-[10px] shrink-0">
                       <CheckCircle2 className="w-3 h-3" /> Active
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 bg-indigo-100/80 text-indigo-800 font-bold px-2.5 py-0.5 rounded-full text-[10px] shrink-0">
+                    <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold px-2 py-0.5 rounded text-[10px] shrink-0">
                       <RefreshCw className="w-3 h-3" /> Replaced
                     </span>
                   )}
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>Issued: {formatDate(r.issuedAt)}</span>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="font-mono tabular-nums">Issued: {formatDate(r.issuedAt)}</span>
                   {r.officeTransaction && (
-                    <span className="font-bold text-slate-800 dark:text-zinc-200">
+                    <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                       {formatCurrency(r.officeTransaction.amount)} ({r.officeTransaction.paymentMode})
                     </span>
                   )}
@@ -279,70 +280,70 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-xs text-slate-600">
-                <th className="px-4 py-3.5 text-left font-bold">Serial No.</th>
-                <th className="px-4 py-3.5 text-left font-bold">Customer Name</th>
-                <th className="px-4 py-3.5 text-left font-bold">Status</th>
-                <th className="px-4 py-3.5 text-left font-bold">Issue Date & Time</th>
-                <th className="px-4 py-3.5 text-left font-bold">Transaction Charges</th>
-                <th className="px-4 py-3.5 text-left font-bold">Replacement History</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                <th className="px-4 py-2.5 text-left font-semibold">Serial No.</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Customer Name</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Status</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Issue Date &amp; Time</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Transaction Charges</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Replacement History</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
               {filteredRecords.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
-                    <ShieldCheck className="w-10 h-10 mx-auto mb-2 text-slate-300" />
+                    <ShieldCheck className="w-9 h-9 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                     No regulator records found matching your filters.
                   </td>
                 </tr>
               ) : (
                 filteredRecords.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-4 py-3.5">
-                      <span className="font-extrabold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+                  <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
+                    <td className="px-4 py-2.5">
+                      <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded">
                         #{r.regulatorNo}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-2.5">
                       <div>
-                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-slate-400" /> {r.customer.name}
                         </div>
-                        <div className="text-[11px] text-slate-400 font-medium pl-5">
-                          {r.customer.phone} {r.customer.customerCode ? `• Conn: ${r.customer.customerCode}` : ""}
+                        <div className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 font-medium pl-5">
+                          {r.customer.phone} {r.customer.customerCode ? `· Conn: ${r.customer.customerCode}` : ""}
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-2.5">
                       {r.status === "ISSUED" ? (
-                        <span className="inline-flex items-center gap-1 bg-emerald-100/80 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full text-[10px]">
+                        <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold px-2 py-0.5 rounded text-[10px]">
                           <CheckCircle2 className="w-3 h-3" /> Active / In Use
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 bg-indigo-100/80 text-indigo-800 font-bold px-2.5 py-0.5 rounded-full text-[10px]">
+                        <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold px-2 py-0.5 rounded text-[10px]">
                           <RefreshCw className="w-3 h-3" /> Replaced / Returned
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="font-medium text-slate-700">
+                    <td className="px-4 py-2.5">
+                      <div className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
                         {formatDate(r.issuedAt)}
                       </div>
-                      <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                      <div className="font-mono tabular-nums text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                         <Clock className="w-3 h-3" />
                         {new Date(r.issuedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-2.5">
                       {r.officeTransaction ? (
-                        <div>
-                          <span className="font-bold text-slate-800">
+                        <div className="font-mono tabular-nums">
+                          <span className="font-bold text-slate-900 dark:text-white">
                             {formatCurrency(r.officeTransaction.amount)}
                           </span>
-                          <span className="ml-1 text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-semibold">
+                          <span className="ml-1.5 text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded font-semibold">
                             {r.officeTransaction.paymentMode}
                           </span>
                         </div>
@@ -350,13 +351,13 @@ export function RegulatorsClient({ records }: RegulatorsClientProps) {
                         <span className="text-slate-400 italic">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-2.5">
                       {r.replaces ? (
-                        <div className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 p-1.5 rounded-lg">
+                        <div className="text-[11px] font-mono font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-2 py-1 rounded">
                           Replaced Faulty #{r.replaces.regulatorNo}
                         </div>
                       ) : r.replacedBy ? (
-                        <div className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 p-1.5 rounded-lg">
+                        <div className="text-[11px] font-mono font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-1 rounded">
                           Swapped with New #{r.replacedBy.regulatorNo}
                         </div>
                       ) : (

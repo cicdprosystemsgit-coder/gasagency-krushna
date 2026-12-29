@@ -4,6 +4,7 @@ import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTabAccess, NoTabsPermittedBanner } from "@/hooks/useTabAccess";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { formatCurrency, naturalSortCompare } from "@/lib/utils";
 import {
   Plus, Pencil, Trash2, Package, Boxes, TrendingUp, TrendingDown,
@@ -1897,23 +1898,23 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
                       )}
                       <td>
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: "#EFF6FF" }}>
-                            <Package className="w-3.5 h-3.5" style={{ color: "#2563EB" }} />
+                          <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60">
+                            <Package className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                           </div>
-                          <span className="text-[13px] font-medium" style={{ color: "#18181B" }}>{p.name}</span>
+                          <span className="text-[13px] font-medium text-slate-900 dark:text-slate-100">{p.name}</span>
                         </div>
                       </td>
-                      <td className="text-[13px]" style={{ color: "#52525B" }}>{p.hsnCode ?? "—"}</td>
-                      <td className="text-center text-[12px]">
-                        <span className="px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                      <td className="text-[13px] font-mono text-slate-600 dark:text-slate-400">{p.hsnCode ?? "—"}</td>
+                      <td className="text-center text-xs">
+                        <span className="px-2 py-0.5 rounded-md font-bold font-mono tabular-nums bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
                           {(p as any).gstRate ?? 5}%
                         </span>
                       </td>
-                      <td className="text-right text-[13px]" style={{ color: "#52525B" }}>{formatCurrency(p.unitCost)}</td>
-                      <td className="text-right text-[13px] font-medium" style={{ color: "#18181B" }}>
-                        <span className="font-bold text-emerald-700">{formatCurrency(p.saleRate)}</span>
+                      <td className="text-right text-[13px] font-mono tabular-nums text-slate-600 dark:text-slate-300">{formatCurrency(p.unitCost)}</td>
+                      <td className="text-right text-[13px] font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(p.saleRate)}</span>
                       </td>
-                      <td className="text-right text-[13px] font-medium" style={{ color: "#16A34A" }}>{formatCurrency(p.margin)}</td>
+                      <td className="text-right text-[13px] font-mono tabular-nums font-medium text-emerald-600 dark:text-emerald-400">{formatCurrency(p.margin)}</td>
                       <td className="text-center">
                         <span className={`badge ${p.isActive ? "badge-approved" : "badge-neutral"}`}>
                           {p.isActive ? "Active" : "Inactive"}
@@ -2267,12 +2268,11 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
               <label className="block text-[12px] font-semibold text-zinc-700 mb-1">
                 Stock Opening Date *
               </label>
-              <input
-                type="date"
+              <CalendarPicker
                 value={startingStockDate}
-                onChange={(e) => setStartingStockDate(e.target.value)}
-                className="input text-[13px]"
-                required
+                onChange={setStartingStockDate}
+                clearable={false}
+                className="w-full"
               />
             </div>
             <div>
@@ -2438,25 +2438,25 @@ export function InventoryClient({ initialProducts, initialDeletedProducts = EMPT
         <div className="space-y-4">
           {/* Active Pricing Header Bar */}
           {selectedHistoryProduct && (
-            <div className="bg-gradient-to-r from-blue-50/70 via-indigo-50/50 to-emerald-50/60 border border-blue-200/70 rounded-xl p-3.5">
+            <div className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Current Active Pricing</span>
-                <span className="text-[11px] font-semibold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-md">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Current Active Pricing</span>
+                <span className="text-[11px] font-semibold font-mono tabular-nums text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/60 px-2 py-0.5 rounded-md">
                   GST {selectedHistoryProduct.gstRate ?? 5}% {selectedHistoryProduct.hsnCode ? `· HSN ${selectedHistoryProduct.hsnCode}` : ""}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-white/80 rounded-lg p-2 border border-zinc-200/60 shadow-xs">
-                  <span className="text-[10px] text-zinc-500 block uppercase font-medium">Unit Cost</span>
-                  <span className="text-[13px] font-bold text-zinc-800">{formatCurrency(selectedHistoryProduct.unitCost)}</span>
+                <div className="bg-white dark:bg-[#0F172A] rounded-md p-2 border border-slate-200 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block uppercase font-medium">Unit Cost</span>
+                  <span className="text-[13px] font-bold font-mono tabular-nums text-slate-900 dark:text-white">{formatCurrency(selectedHistoryProduct.unitCost)}</span>
                 </div>
-                <div className="bg-white/80 rounded-lg p-2 border border-emerald-200/60 shadow-xs">
-                  <span className="text-[10px] text-emerald-700 block uppercase font-bold">Sale Rate (Gross)</span>
-                  <span className="text-[14px] font-extrabold text-emerald-700">{formatCurrency(selectedHistoryProduct.saleRate)}</span>
+                <div className="bg-white dark:bg-[#0F172A] rounded-md p-2 border border-emerald-200 dark:border-emerald-800/60">
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 block uppercase font-bold">Sale Rate (Gross)</span>
+                  <span className="text-[14px] font-extrabold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{formatCurrency(selectedHistoryProduct.saleRate)}</span>
                 </div>
-                <div className="bg-white/80 rounded-lg p-2 border border-zinc-200/60 shadow-xs">
-                  <span className="text-[10px] text-zinc-500 block uppercase font-medium">Margin</span>
-                  <span className="text-[13px] font-bold text-emerald-600">{formatCurrency(selectedHistoryProduct.margin)}</span>
+                <div className="bg-white dark:bg-[#0F172A] rounded-md p-2 border border-slate-200 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block uppercase font-medium">Margin</span>
+                  <span className="text-[13px] font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(selectedHistoryProduct.margin)}</span>
                 </div>
               </div>
             </div>

@@ -120,7 +120,7 @@ export const POST = withRouteAuth(async (req: NextRequest, ctx) => {
       { status: 500 }
     );
   }
-}, { allowSystemAdmin: true });
+}, { allowSystemAdmin: true, allowWhenLocked: true }); // exporting is reading: allowed in read-only mode
 
 // GET stays outside withRouteAuth on purpose: the link is authorized by its HMAC
 // signature (the browser's download may not carry the session), with the owning

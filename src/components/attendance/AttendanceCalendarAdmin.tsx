@@ -26,11 +26,11 @@ const MONTHS = [
 ];
 
 const STATUS_STYLING: Record<string, { bg: string; text: string; dot: string; label: string }> = {
-  PRESENT: { bg: "bg-emerald-50 hover:bg-emerald-100/70 border-emerald-100", text: "text-emerald-800", dot: "bg-emerald-500", label: "Present" },
-  ABSENT: { bg: "bg-red-50 hover:bg-red-100/70 border-red-100", text: "text-red-800", dot: "bg-red-500", label: "Absent" },
-  HALF_DAY: { bg: "bg-amber-50 hover:bg-amber-100/70 border-amber-100", text: "text-amber-800", dot: "bg-amber-500", label: "Half Day" },
-  ON_LEAVE: { bg: "bg-sky-50 hover:bg-sky-100/70 border-sky-100", text: "text-sky-800", dot: "bg-sky-500", label: "On Leave" },
-  HOLIDAY: { bg: "bg-purple-50 hover:bg-purple-100/70 border-purple-100", text: "text-purple-800", dot: "bg-purple-500", label: "Holiday" },
+  PRESENT: { bg: "bg-emerald-50 hover:bg-emerald-100/70 border-emerald-200 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 dark:border-emerald-800/60", text: "text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-500", label: "Present" },
+  ABSENT: { bg: "bg-rose-50 hover:bg-rose-100/70 border-rose-200 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 dark:border-rose-800/60", text: "text-rose-700 dark:text-rose-300", dot: "bg-rose-500", label: "Absent" },
+  HALF_DAY: { bg: "bg-amber-50 hover:bg-amber-100/70 border-amber-200 dark:bg-amber-950/30 dark:hover:bg-amber-950/50 dark:border-amber-800/60", text: "text-amber-700 dark:text-amber-300", dot: "bg-amber-500", label: "Half Day" },
+  ON_LEAVE: { bg: "bg-sky-50 hover:bg-sky-100/70 border-sky-200 dark:bg-sky-950/30 dark:hover:bg-sky-950/50 dark:border-sky-800/60", text: "text-sky-700 dark:text-sky-300", dot: "bg-sky-500", label: "On Leave" },
+  HOLIDAY: { bg: "bg-violet-50 hover:bg-violet-100/70 border-violet-200 dark:bg-violet-950/30 dark:hover:bg-violet-950/50 dark:border-violet-800/60", text: "text-violet-700 dark:text-violet-300", dot: "bg-violet-500", label: "Holiday" },
 };
 
 export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
@@ -64,6 +64,11 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
     }
   }, [selectedEmployeeId, currentMonth, currentYear]);
 
+  const now = new Date();
+  const isAtCurrentMonth =
+    currentYear > now.getFullYear() ||
+    (currentYear === now.getFullYear() && currentMonth >= now.getMonth());
+
   // Navigate Months
   const handlePrevMonth = () => {
     setCurrentDate(new Date(currentYear, currentMonth - 1, 1));
@@ -72,9 +77,27 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
   };
 
   const handleNextMonth = () => {
+    if (isAtCurrentMonth) return;
     setCurrentDate(new Date(currentYear, currentMonth + 1, 1));
     setSelectedDay(null);
     setEditMode(false);
+  };
+
+  const handleCurrentMonth = () => {
+    const today = new Date();
+    setCurrentDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    setSelectedDay(null);
+    setEditMode(false);
+  };
+
+  const isFutureDay = (day: number | null): boolean => {
+    if (!day) return false;
+    return (
+      currentYear > now.getFullYear() ||
+      (currentYear === now.getFullYear() &&
+        (currentMonth > now.getMonth() ||
+          (currentMonth === now.getMonth() && day > now.getDate())))
+    );
   };
 
   // Generate calendar days
@@ -153,9 +176,9 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Controls & Nav */}
-      <div className="card p-5 border border-zinc-100 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm bg-white">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <select
             value={selectedEmployeeId}
@@ -164,7 +187,7 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
               setSelectedDay(null);
               setEditMode(false);
             }}
-            className="p-2 border rounded-lg text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-zinc-50/50"
+            className="px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
           >
             {employees.map(emp => (
               <option key={emp.id} value={emp.id}>{emp.name} ({emp.role.replace(/_/g, " ")})</option>
@@ -172,26 +195,50 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
           </select>
 
           <div className="flex items-center gap-2 justify-between">
-            <h2 className="text-sm font-bold text-zinc-800 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               {MONTHS[currentMonth]} {currentYear}
             </h2>
-            <div className="flex items-center gap-1">
-              <button onClick={handlePrevMonth} className="p-1.5 rounded-lg border hover:bg-zinc-50 border-zinc-200 transition">
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button onClick={handleNextMonth} className="p-1.5 rounded-lg border hover:bg-zinc-50 border-zinc-200 transition">
-                <ChevronRight className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex items-center h-9 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 rounded-md p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Previous month"
+                  className="h-7 w-7 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  disabled={isAtCurrentMonth}
+                  aria-label="Next month"
+                  className="h-7 w-7 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-600 dark:text-slate-300 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleCurrentMonth}
+                className={`h-9 px-3 rounded-md text-xs font-semibold border transition cursor-pointer ${
+                  isAtCurrentMonth
+                    ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30"
+                    : "bg-white dark:bg-[#0F172A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                Today
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Calendar Grid */}
-        <div className="lg:col-span-2 card p-6 border border-zinc-100 shadow-sm bg-white">
-          <div className="grid grid-cols-7 gap-1 text-center font-bold text-xs text-zinc-500 mb-3 uppercase tracking-wider">
+        <div className="lg:col-span-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5">
+          <div className="grid grid-cols-7 gap-1 text-center font-semibold text-[11px] text-slate-500 dark:text-slate-400 mb-3 uppercase tracking-wider">
             <div>Sun</div>
             <div>Mon</div>
             <div>Tue</div>
@@ -200,21 +247,26 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
             <div>Fri</div>
             <div>Sat</div>
           </div>
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
             {calendarDays.map((day, idx) => {
               if (day === null) {
-                return <div key={`empty-${idx}`} className="h-16 bg-zinc-50/50 rounded-xl" />;
+                return <div key={`empty-${idx}`} className="h-16 bg-slate-50/70 dark:bg-slate-900/40 rounded-md border border-slate-100 dark:border-slate-800/60" />;
               }
 
               const rec = getRecordForDay(day);
               const isCurrentDay = isToday(day);
-              const effectiveStatus = rec?.status || (isCurrentDay ? "ABSENT" : null);
+              const futureDay = isFutureDay(day);
+              const effectiveStatus = futureDay ? null : rec?.status || (isCurrentDay ? "ABSENT" : null);
               const styling = effectiveStatus ? STATUS_STYLING[effectiveStatus] : null;
 
               return (
                 <button
                   key={`day-${day}`}
+                  type="button"
+                  disabled={futureDay}
+                  aria-disabled={futureDay}
                   onClick={() => {
+                    if (futureDay) return;
                     setSelectedDay({ day, record: rec });
                     setEditMode(false);
                     if (rec) {
@@ -225,17 +277,19 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
                       setNewNotes("");
                     }
                   }}
-                  className={`h-16 rounded-xl border flex flex-col items-start p-2 transition-all relative ${
-                    styling?.bg || "bg-white hover:bg-zinc-50/80 border-zinc-200"
-                  } ${selectedDay?.day === day ? "ring-2 ring-blue-500/50 scale-[1.02]" : ""}`}
+                  className={`h-16 rounded-md border flex flex-col items-start p-2 transition-all relative ${
+                    futureDay
+                      ? "bg-slate-50/60 dark:bg-slate-900/30 border-slate-100 dark:border-slate-800/60 opacity-40 cursor-not-allowed"
+                      : `${styling?.bg || "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/80 border-slate-200 dark:border-slate-800"} cursor-pointer`
+                  } ${selectedDay?.day === day && !futureDay ? "ring-2 ring-blue-500/60" : ""}`}
                 >
-                  <span className={`text-[12px] font-bold ${styling?.text || "text-zinc-600"}`}>
+                  <span className={`text-xs font-mono tabular-nums font-bold ${futureDay ? "text-slate-300 dark:text-slate-600" : styling?.text || "text-slate-600 dark:text-slate-300"}`}>
                     {day}
                   </span>
-                  {styling && (
+                  {styling && !futureDay && (
                     <div className="mt-auto flex items-center gap-1 w-full">
-                      <span className={`w-1.5 h-1.5 rounded-full ${styling.dot}`} />
-                      <span className="text-[9px] font-medium hidden sm:inline-block truncate">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${styling.dot}`} />
+                      <span className={`text-[10px] font-medium hidden sm:inline-block truncate ${styling.text}`}>
                         {rec ? styling.label : (isCurrentDay ? "Absent" : styling.label)}
                       </span>
                     </div>
@@ -247,10 +301,10 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
         </div>
 
         {/* Admin Detail Panel & Edit Box */}
-        <div className="card p-6 border border-zinc-100 shadow-sm bg-white flex flex-col justify-between">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 flex flex-col justify-between">
           <div className="space-y-4">
-            <h3 className="text-sm font-bold text-zinc-800 border-b pb-2 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-zinc-500" />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-2.5 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-slate-500 dark:text-slate-400" />
               Day Logs (Admin)
             </h3>
 
@@ -258,18 +312,18 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
               !editMode ? (
                 <div className="space-y-4">
                   <div>
-                    <label className="text-[11px] text-zinc-500 font-semibold uppercase">Date</label>
-                    <p className="text-sm font-bold text-zinc-800">{selectedDay.day} {MONTHS[currentMonth]} {currentYear}</p>
+                    <label className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Date</label>
+                    <p className="text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">{selectedDay.day} {MONTHS[currentMonth]} {currentYear}</p>
                   </div>
                   <div>
-                    <label className="text-[11px] text-zinc-500 font-semibold uppercase">Status</label>
+                    <label className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Status</label>
                     <p className="text-sm mt-1">
-                      <span className={`px-2 py-1 rounded text-xs font-bold ${
+                      <span className={`inline-flex px-2 py-0.5 rounded-md border text-xs font-semibold ${
                         selectedDay.record
-                          ? STATUS_STYLING[selectedDay.record.status]?.bg
+                          ? `${STATUS_STYLING[selectedDay.record.status]?.bg} ${STATUS_STYLING[selectedDay.record.status]?.text}`
                           : isToday(selectedDay.day)
-                          ? "bg-red-50 text-red-700 border border-red-200"
-                          : "bg-zinc-100 text-zinc-600"
+                          ? "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                       }`}>
                         {selectedDay.record
                           ? STATUS_STYLING[selectedDay.record.status]?.label
@@ -281,30 +335,30 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
                   </div>
                   {selectedDay.record?.punchIn && (
                     <div>
-                      <label className="text-[11px] text-zinc-500 font-semibold uppercase">Punch In</label>
-                      <p className="text-xs text-zinc-700 font-medium">
+                      <label className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Punch In</label>
+                      <p className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300 font-medium mt-0.5">
                         {new Date(selectedDay.record.punchIn).toLocaleTimeString("en-IN")}
                       </p>
                     </div>
                   )}
                   {selectedDay.record?.punchOut && (
                     <div>
-                      <label className="text-[11px] text-zinc-500 font-semibold uppercase">Punch Out</label>
-                      <p className="text-xs text-zinc-700 font-medium">
+                      <label className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Punch Out</label>
+                      <p className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300 font-medium mt-0.5">
                         {new Date(selectedDay.record.punchOut).toLocaleTimeString("en-IN")}
                       </p>
                     </div>
                   )}
                   {selectedDay.record?.notes && (
                     <div>
-                      <label className="text-[11px] text-zinc-500 font-semibold uppercase">Notes</label>
-                      <p className="text-xs text-zinc-600">{selectedDay.record.notes}</p>
+                      <label className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Notes</label>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{selectedDay.record.notes}</p>
                     </div>
                   )}
                   
                   <button
                     onClick={() => setEditMode(true)}
-                    className="w-full py-2 px-3 rounded-lg border border-zinc-200 hover:bg-zinc-50 transition text-xs font-bold flex items-center justify-center gap-1.5 text-zinc-700"
+                    className="w-full py-2 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition text-xs font-semibold flex items-center justify-center gap-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" /> Edit Day Log
                   </button>
@@ -312,11 +366,11 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
               ) : (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">Mark Status</label>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mark Status</label>
                     <select
                       value={newStatus}
                       onChange={(e) => setNewStatus(e.target.value)}
-                      className="w-full p-2.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-zinc-50/50"
+                      className="w-full p-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     >
                       <option value="PRESENT">Present</option>
                       <option value="ABSENT">Absent</option>
@@ -327,33 +381,33 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">Add Note / Remark</label>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Add Note / Remark</label>
                     <textarea
                       value={newNotes}
                       onChange={(e) => setNewNotes(e.target.value)}
                       placeholder="e.g. Approved leave request..."
-                      className="w-full p-2.5 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-zinc-50/50"
+                      className="w-full p-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                       rows={3}
                     />
                   </div>
 
                   {msg && (
-                    <div className="p-2 text-xs font-semibold text-zinc-600 bg-zinc-50 border rounded flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" /> {msg}
+                    <div className="p-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-md flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> {msg}
                     </div>
                   )}
 
                   <div className="flex gap-2">
                     <button
                       onClick={() => setEditMode(false)}
-                      className="flex-1 py-2 rounded-lg border hover:bg-zinc-50 text-xs font-bold"
+                      className="flex-1 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       onClick={handleUpdateStatus}
                       disabled={loading}
-                      className="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"
+                      className="flex-1 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
                       {loading ? "Saving..." : "Save Log"}
                     </button>
@@ -361,7 +415,7 @@ export function AttendanceCalendarAdmin({ employees, initialRecords }: Props) {
                 </div>
               )
             ) : (
-              <p className="text-xs text-zinc-400 italic">Select a calendar day to view or edit log parameters.</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 italic">Select a calendar day to view or edit log parameters.</p>
             )}
           </div>
         </div>

@@ -233,29 +233,29 @@ export function CylinderClosingReviewModal({
         />
 
         {/* KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Loaded</span>
-            <span className="text-base font-black text-zinc-900">{totals.totalLoaded}</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Loaded</span>
+            <span className="text-base font-mono font-bold text-slate-900 dark:text-white tabular-nums">{totals.totalLoaded}</span>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Delivered</span>
-            <span className="text-base font-black text-blue-700">{totals.totalDelivered}</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Delivered</span>
+            <span className="text-base font-mono font-bold text-blue-600 dark:text-blue-400 tabular-nums">{totals.totalDelivered}</span>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Pending</span>
-            <span className="text-base font-black text-amber-700">{totals.totalPending}</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Pending</span>
+            <span className="text-base font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums">{totals.totalPending}</span>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Filled Ret</span>
-            <span className="text-base font-black text-emerald-700">{totals.totalFilledReturned}</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Filled Ret</span>
+            <span className="text-base font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{totals.totalFilledReturned}</span>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Empty Ret</span>
-            <span className="text-base font-black text-purple-700">{totals.totalEmptyReturned}</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Empty Ret</span>
+            <span className="text-base font-mono font-bold text-violet-600 dark:text-violet-400 tabular-nums">{totals.totalEmptyReturned}</span>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-zinc-400 block">Status</span>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Status</span>
             <div className="mt-0.5">
               <CylinderClosingStatusBadge status={closing.status} />
             </div>
@@ -263,11 +263,11 @@ export function CylinderClosingReviewModal({
         </div>
 
         {(totals.filledVariance !== 0 || totals.emptyVariance !== 0 || totals.totalDamaged > 0) && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5 text-amber-900">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="p-3 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="text-xs space-y-0.5">
-              <p className="font-bold">Reconciliation Variance / Special Flow Detected</p>
-              <p className="text-[11px] text-amber-800">
+              <p className="font-semibold">Reconciliation Variance / Special Flow Detected</p>
+              <p className="text-[11px] font-mono text-amber-800 dark:text-amber-300/90 tabular-nums">
                 Filled Variance: <b>{totals.filledVariance > 0 ? `+${totals.filledVariance}` : totals.filledVariance}</b>
                 {" · "}
                 Empty Delta vs Deliveries: <b>{totals.emptyVariance > 0 ? `+${totals.emptyVariance}` : totals.emptyVariance}</b>
@@ -279,23 +279,23 @@ export function CylinderClosingReviewModal({
 
         {/* Toolbar for Edit Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-zinc-600">
-            <Truck className="w-4 h-4 text-blue-600" />
-            <span className="font-bold text-zinc-800 uppercase tracking-wider text-[11px]">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span className="font-semibold text-slate-900 dark:text-white text-xs">
               Product-by-Product Cylinder Return Breakdown
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {closing.syncedToTripLogs ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 <CheckCircle2 className="w-3 h-3" /> Synced with Vehicle Return Form
               </span>
             ) : closing.status === "VERIFIED_BY_GODOWN" ? (
               <button
                 type="button"
                 onClick={() => redirectToReturnEntryForm(closing)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
               >
                 <Truck className="w-3 h-3" />
                 Open Vehicle Return Entry Form
@@ -307,10 +307,10 @@ export function CylinderClosingReviewModal({
               <button
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition cursor-pointer ${
                   editMode
-                    ? "bg-amber-100 text-amber-900 border-amber-300"
-                    : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                    ? "bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700"
+                    : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60"
                 }`}
               >
                 <Edit2 className="w-3.5 h-3.5" />
@@ -332,16 +332,16 @@ export function CylinderClosingReviewModal({
         {/* Notes Section */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {closing.deliveryBoyNotes && (
-            <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl md:col-span-2">
-              <p className="text-[10px] font-bold uppercase text-blue-700 mb-0.5">
+            <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg md:col-span-2">
+              <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 mb-0.5">
                 Delivery Boy Remarks
               </p>
-              <p className="text-xs text-zinc-700">{closing.deliveryBoyNotes}</p>
+              <p className="text-xs text-slate-700 dark:text-slate-200">{closing.deliveryBoyNotes}</p>
             </div>
           )}
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
               Godown Keeper Verification Remarks
             </label>
             <textarea
@@ -350,12 +350,12 @@ export function CylinderClosingReviewModal({
               value={godownNotes}
               onChange={(e) => setGodownNotes(e.target.value)}
               placeholder="Physical inspection notes, seal check, swapped cylinders..."
-              className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-zinc-50 disabled:text-zinc-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500"
             />
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
               Admin / Manager Confirmation Notes
             </label>
             <textarea
@@ -364,13 +364,13 @@ export function CylinderClosingReviewModal({
               value={adminManagerNotes}
               onChange={(e) => setAdminManagerNotes(e.target.value)}
               placeholder="Shortage approval, stock adjustment notes..."
-              className="w-full px-3 py-2 border border-zinc-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-zinc-50 disabled:text-zinc-500"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-md text-xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50 dark:disabled:bg-slate-800/60 disabled:text-slate-500"
             />
           </div>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-medium flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
@@ -379,7 +379,7 @@ export function CylinderClosingReviewModal({
               <button
                 type="button"
                 onClick={() => redirectToReturnEntryForm(closing)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
                 Open Vehicle Return Entry Form
@@ -390,7 +390,7 @@ export function CylinderClosingReviewModal({
         )}
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-zinc-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
           <ExportActions
             onExportPDF={() => exportSingleCylinderClosingPDF(closing)}
             onExportExcel={() => exportSingleCylinderClosingExcel(closing)}
@@ -404,7 +404,7 @@ export function CylinderClosingReviewModal({
               type="button"
               disabled={isPending}
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+              className="px-4 py-2 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               Close
             </button>
@@ -414,7 +414,7 @@ export function CylinderClosingReviewModal({
                 type="button"
                 disabled={isPending}
                 onClick={handleSaveEdits}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 {isPending ? "Saving..." : "Save Edits"}
@@ -426,7 +426,7 @@ export function CylinderClosingReviewModal({
                 type="button"
                 disabled={isPending || !allProductsVerified}
                 onClick={handleGodownSubmit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {isPending ? "Submitting..." : "Verify Products & Go to Vehicle Return"}
@@ -438,7 +438,7 @@ export function CylinderClosingReviewModal({
                 type="button"
                 disabled={isPending}
                 onClick={handleConfirm}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 cursor-pointer"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {isPending ? "Confirming..." : "Confirm & Submit Closing"}

@@ -10,6 +10,8 @@ import {
   ChevronRight, Info,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { PageTabs, type PageTabItem } from "@/components/ui/PageTabs";
 import {
   createDeliveryVehicle,
@@ -120,13 +122,16 @@ function nowLocal() {
 
 function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: number; color: string }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-4">
-      <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: color + "22" }}>
+    <div
+      className="rounded-lg border-t-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-3.5 flex items-center gap-3"
+      style={{ borderTopColor: color }}
+    >
+      <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0" style={{ background: color + "1A" }}>
         <span style={{ color }}>{icon}</span>
       </div>
-      <div>
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
-        <p className="text-xs text-gray-500 leading-tight">{label}</p>
+      <div className="min-w-0">
+        <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-tight">{value}</p>
+        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight truncate">{label}</p>
       </div>
     </div>
   );
@@ -135,7 +140,7 @@ function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label:
 function StatusBadge({ status }: { status: string }) {
   const meta = STATUS_META[status] ?? STATUS_META.INACTIVE;
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium"
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0"
       style={{ color: meta.color, background: meta.bg }}>
       {meta.icon}{meta.label}
     </span>
@@ -145,7 +150,7 @@ function StatusBadge({ status }: { status: string }) {
 function TripStatusBadge({ status }: { status: string }) {
   const meta = TRIP_STATUS_META[status] ?? { label: status, color: "#6B7280", bg: "#F3F4F6" };
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
+    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0"
       style={{ color: meta.color, background: meta.bg }}>
       {meta.label}
     </span>
@@ -441,28 +446,28 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
-  const inputCls = "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
+  const inputCls = "w-full border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-slate-900";
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
 
       {/* Stats Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-        <StatCard icon={<Truck className="w-5 h-5" />} label="Total Fleet" value={stats.total} color="#1D4ED8" />
-        <StatCard icon={<CheckCircle2 className="w-5 h-5" />} label="Active" value={stats.active} color="#15803D" />
-        <StatCard icon={<Wrench className="w-5 h-5" />} label="Maintenance" value={stats.maintenance} color="#B45309" />
-        <StatCard icon={<XCircle className="w-5 h-5" />} label="Inactive" value={stats.inactive} color="#6B7280" />
-        <StatCard icon={<Users className="w-5 h-5" />} label="Assigned" value={stats.assigned} color="#7C3AED" />
-        <StatCard icon={<Activity className="w-5 h-5" />} label="Trips Today" value={stats.tripsToday} color="#0891B2" />
-        <StatCard icon={<MapPin className="w-5 h-5" />} label="Out Now" value={stats.outForDelivery} color="#D97706" />
-        <StatCard icon={<Package className="w-5 h-5" />} label="Cyl. Today" value={stats.cylindersToday} color="#059669" />
+        <StatCard icon={<Truck className="w-4 h-4" />} label="Total Fleet" value={stats.total} color="#2563EB" />
+        <StatCard icon={<CheckCircle2 className="w-4 h-4" />} label="Active" value={stats.active} color="#10B981" />
+        <StatCard icon={<Wrench className="w-4 h-4" />} label="Maintenance" value={stats.maintenance} color="#D97706" />
+        <StatCard icon={<XCircle className="w-4 h-4" />} label="Inactive" value={stats.inactive} color="#64748B" />
+        <StatCard icon={<Users className="w-4 h-4" />} label="Assigned" value={stats.assigned} color="#7C3AED" />
+        <StatCard icon={<Activity className="w-4 h-4" />} label="Trips Today" value={stats.tripsToday} color="#0D9488" />
+        <StatCard icon={<MapPin className="w-4 h-4" />} label="Out Now" value={stats.outForDelivery} color="#D97706" />
+        <StatCard icon={<Package className="w-4 h-4" />} label="Cyl. Today" value={stats.cylindersToday} color="#059669" />
       </div>
 
       {/* Tab Bar */}
       {noTabsPermitted ? (
         <NoTabsPermittedBanner pageName="Delivery Fleet Management" />
       ) : (
-        <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2.5 shadow-2xs">
+        <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
           <PageTabs
             tabs={[
               ...(isTabAllowed("fleet")
@@ -494,7 +499,7 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
                 <button
                   type="button"
                   onClick={openAddModal}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 bg-blue-600 text-white text-xs font-semibold rounded-md hover:bg-blue-700 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Vehicle
@@ -509,28 +514,28 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       {!noTabsPermitted && effectiveTab === "fleet" && (
         <div className="space-y-4">
           {/* Filters */}
-          <div className="bg-white rounded-xl border border-gray-100 p-3 flex flex-wrap items-center gap-3">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-48">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input value={fleetSearch} onChange={e => setFleetSearch(e.target.value)}
                 placeholder="Search vehicle no, name, driver…"
-                className="w-full pl-9 pr-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                className="w-full pl-9 pr-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md text-xs sm:text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20" />
             </div>
             <select value={fleetStatusFilter} onChange={e => setFleetStatusFilter(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              className="border border-slate-200 dark:border-slate-700 rounded-md px-3 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 bg-white dark:bg-slate-900">
               <option value="ALL">All Status</option>
               <option value="ACTIVE">Active</option>
               <option value="MAINTENANCE">Maintenance</option>
               <option value="INACTIVE">Inactive</option>
             </select>
             <select value={fleetTypeFilter} onChange={e => setFleetTypeFilter(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              className="border border-slate-200 dark:border-slate-700 rounded-md px-3 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 bg-white dark:bg-slate-900">
               <option value="ALL">All Types</option>
               {VEHICLE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
             {(fleetSearch || fleetStatusFilter !== "ALL" || fleetTypeFilter !== "ALL") && (
-              <button onClick={() => { setFleetSearch(""); setFleetStatusFilter("ALL"); setFleetTypeFilter("ALL"); }}
-                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700">
+              <button type="button" onClick={() => { setFleetSearch(""); setFleetStatusFilter("ALL"); setFleetTypeFilter("ALL"); }}
+                className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
                 <X className="w-3.5 h-3.5" />Clear
               </button>
             )}
@@ -538,26 +543,26 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
           {/* Vehicle Grid */}
           {filteredVehicles.length === 0 ? (
-            <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-              <Truck className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-              <p className="text-gray-500 font-medium">No vehicles found</p>
-              <p className="text-sm text-gray-400 mt-1">Try adjusting your filters or add a new vehicle.</p>
+            <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-12 text-center">
+              <Truck className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <p className="text-slate-600 dark:text-slate-300 font-medium text-sm">No vehicles found</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Try adjusting your filters or add a new vehicle.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredVehicles.map(v => {
                 const lastTrip = tripLogs.filter(t => t.vehicleId === v.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
                 return (
-                  <div key={v.id} className="bg-white rounded-xl border border-gray-100 p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
+                  <div key={v.id} className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-3 hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
                     {/* Header */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                           <VehicleTypeIcon type={v.vehicleType} />
                         </div>
-                        <div>
-                          <p className="font-bold text-gray-900 font-mono text-sm tracking-wider">{v.vehicleNo}</p>
-                          <p className="text-xs text-gray-500">{v.vehicleName}</p>
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 dark:text-white font-mono text-sm tracking-wider truncate">{v.vehicleNo}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{v.vehicleName}</p>
                         </div>
                       </div>
                       <StatusBadge status={v.status} />
@@ -565,20 +570,20 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
                     {/* Vehicle info */}
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="bg-gray-50 rounded-lg p-2">
-                        <p className="text-gray-400 mb-0.5">Type</p>
-                        <p className="font-medium text-gray-700">{v.vehicleType}</p>
+                      <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-md p-2">
+                        <p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500 mb-0.5">Type</p>
+                        <p className="font-medium text-slate-700 dark:text-slate-200">{v.vehicleType}</p>
                       </div>
-                      <div className="bg-gray-50 rounded-lg p-2">
-                        <p className="text-gray-400 mb-0.5">Assigned To</p>
-                        <p className="font-medium text-gray-700 truncate">{v.assignedTo?.name ?? "Unassigned"}</p>
+                      <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-md p-2">
+                        <p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500 mb-0.5">Assigned To</p>
+                        <p className="font-medium text-slate-700 dark:text-slate-200 truncate">{v.assignedTo?.name ?? "Unassigned"}</p>
                       </div>
                     </div>
 
                     {/* Last trip */}
                     {lastTrip && (
-                      <div className="flex items-center justify-between text-xs border-t border-gray-50 pt-2">
-                        <span className="text-gray-400 flex items-center gap-1">
+                      <div className="flex items-center justify-between text-xs border-t border-slate-100 dark:border-slate-800 pt-2">
+                        <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums flex items-center gap-1">
                           <Calendar className="w-3 h-3" />Last: {fmtDate(lastTrip.date)}
                         </span>
                         <TripStatusBadge status={lastTrip.tripStatus} />
@@ -587,39 +592,39 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
                     {/* Notes */}
                     {v.notes && (
-                      <div className="text-xs text-gray-400 flex items-center gap-1 border-t border-gray-50 pt-2">
-                        <Info className="w-3 h-3 flex-shrink-0" /><span className="truncate">{v.notes}</span>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 border-t border-slate-100 dark:border-slate-800 pt-2">
+                        <Info className="w-3 h-3 shrink-0" /><span className="truncate">{v.notes}</span>
                       </div>
                     )}
 
                     {/* Actions */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-gray-50">
-                      <button onClick={() => setViewVehicle(v)}
+                    <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button type="button" onClick={() => setViewVehicle(v)}
                         title="View details"
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-gray-50 text-gray-600 hover:bg-gray-100 transition-colors">
+                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors">
                         <Eye className="w-3.5 h-3.5" />View
                       </button>
-                      <button onClick={() => openEditModal(v)}
+                      <button type="button" onClick={() => openEditModal(v)}
                         title="Edit vehicle"
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors">
+                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors">
                         <Edit2 className="w-3.5 h-3.5" />Edit
                       </button>
-                      <button onClick={() => openAssignModal(v)}
+                      <button type="button" onClick={() => openAssignModal(v)}
                         title="Assign / Reassign"
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-purple-50 text-purple-600 hover:bg-purple-100 transition-colors">
+                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-colors">
                         <Users className="w-3.5 h-3.5" />Assign
                       </button>
                       {v.status === "ACTIVE" && (
-                        <button onClick={() => openRecordTrip(v)}
+                        <button type="button" onClick={() => openRecordTrip(v)}
                           title="Record trip departure"
-                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-green-50 text-green-600 hover:bg-green-100 transition-colors">
+                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors">
                           <Activity className="w-3.5 h-3.5" />Trip
                         </button>
                       )}
                       {isAdmin && (
-                        <button onClick={() => setDeleteVehicle(v)}
+                        <button type="button" onClick={() => setDeleteVehicle(v)}
                           title="Delete vehicle"
-                          className="flex items-center justify-center p-1.5 rounded-lg text-xs font-medium bg-red-50 text-red-500 hover:bg-red-100 transition-colors">
+                          className="flex items-center justify-center p-1.5 rounded-md text-xs font-medium bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
@@ -636,89 +641,87 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       {!noTabsPermitted && effectiveTab === "trips" && (
         <div className="space-y-4">
           {/* Filters */}
-          <div className="bg-white rounded-xl border border-gray-100 p-3 flex flex-wrap items-center gap-3">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center gap-3">
             <select value={tripVehicleFilter} onChange={e => setTripVehicleFilter(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white min-w-40">
+              className="border border-slate-200 dark:border-slate-700 rounded-md px-3 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 bg-white dark:bg-slate-900 min-w-40">
               <option value="ALL">All Vehicles</option>
               {vehicles.map(v => <option key={v.id} value={v.id}>{v.vehicleNo} — {v.vehicleName}</option>)}
             </select>
             <select value={tripStatusFilter} onChange={e => setTripStatusFilter(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              className="border border-slate-200 dark:border-slate-700 rounded-md px-3 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 bg-white dark:bg-slate-900">
               <option value="ALL">All Status</option>
               {Object.entries(TRIP_STATUS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
             </select>
-            <div className="flex items-center gap-2">
-              <input type="date" value={tripDateFrom} onChange={e => setTripDateFrom(e.target.value)}
-                className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              <span className="text-gray-400 text-sm">to</span>
-              <input type="date" value={tripDateTo} onChange={e => setTripDateTo(e.target.value)}
-                className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            </div>
+            <DateRangePicker
+              dateFrom={tripDateFrom}
+              dateTo={tripDateTo}
+              onChange={(from, to) => {
+                setTripDateFrom(from);
+                setTripDateTo(to);
+              }}
+            />
             {(tripVehicleFilter !== "ALL" || tripStatusFilter !== "ALL" || tripDateFrom || tripDateTo) && (
-              <button onClick={() => { setTripVehicleFilter("ALL"); setTripStatusFilter("ALL"); setTripDateFrom(""); setTripDateTo(""); }}
-                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700">
+              <button type="button" onClick={() => { setTripVehicleFilter("ALL"); setTripStatusFilter("ALL"); setTripDateFrom(""); setTripDateTo(""); }}
+                className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
                 <X className="w-3.5 h-3.5" />Clear
               </button>
             )}
-            <span className="ml-auto text-xs text-gray-400">{filteredTrips.length} records</span>
+            <span className="ml-auto text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">{filteredTrips.length} records</span>
           </div>
 
           {/* Trip logs summary */}
           {filteredTrips.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
-                { label: "Total Trips", value: filteredTrips.length, color: "#1D4ED8" },
+                { label: "Total Trips", value: filteredTrips.length, color: "#2563EB" },
                 { label: "Out for Delivery", value: filteredTrips.filter(t => t.tripStatus === "OUT_FOR_DELIVERY").length, color: "#D97706" },
-                { label: "Returned", value: filteredTrips.filter(t => t.tripStatus === "RETURNED").length, color: "#15803D" },
+                { label: "Returned", value: filteredTrips.filter(t => t.tripStatus === "RETURNED").length, color: "#10B981" },
                 { label: "Cylinders Loaded", value: filteredTrips.reduce((s, t) => s + t.cylindersLoaded, 0), color: "#7C3AED" },
               ].map(s => (
-                <div key={s.label} className="bg-white rounded-xl border border-gray-100 p-3 flex items-center gap-3">
-                  <div className="w-2 h-8 rounded-full" style={{ background: s.color }} />
-                  <div>
-                    <p className="text-lg font-bold text-gray-900">{s.value}</p>
-                    <p className="text-xs text-gray-500">{s.label}</p>
-                  </div>
+                <div key={s.label} className="bg-white dark:bg-[#0F172A] rounded-lg border-t-2 border border-slate-200 dark:border-slate-800 p-3.5" style={{ borderTopColor: s.color }}>
+                  <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white">{s.value}</p>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{s.label}</p>
                 </div>
               ))}
             </div>
           )}
 
           {/* Trip table */}
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
             {filteredTrips.length === 0 ? (
               <div className="p-12 text-center">
-                <Activity className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-500 font-medium">No trip logs found</p>
-                <p className="text-sm text-gray-400 mt-1">Try adjusting your filters or record a new trip from the Fleet tab.</p>
+                <Activity className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                <p className="text-slate-600 dark:text-slate-300 font-medium text-sm">No trip logs found</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Try adjusting your filters or record a new trip from the Fleet tab.</p>
               </div>
             ) : (
               <>
               {/* Mobile Vertical Cards (< 768px) */}
-              <div className="block md:hidden divide-y divide-gray-100 dark:divide-zinc-800">
+              <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredTrips.map(t => (
                   <div key={`mob-trip-${t.id}`} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-mono font-bold text-gray-800 dark:text-zinc-100">{t.vehicle?.vehicleNo ?? "—"}</p>
-                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <p className="font-mono font-bold text-slate-900 dark:text-slate-100">{t.vehicle?.vehicleNo ?? "—"}</p>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-bold font-mono tabular-nums">
                             Trip #{t.tripNumber || 1}
                           </span>
-                          <span className="font-sans font-normal text-gray-400">· {t.vehicle?.vehicleName}</span>
+                          <span className="font-sans font-normal text-slate-400 dark:text-slate-500">· {t.vehicle?.vehicleName}</span>
                         </div>
-                        <p className="text-[11px] text-gray-400">{fmtDate(t.date)} · Driver: {t.vehicle?.assignedTo?.name ?? "—"}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">{fmtDate(t.date)} · <span className="font-sans">Driver: {t.vehicle?.assignedTo?.name ?? "—"}</span></p>
                       </div>
                       <TripStatusBadge status={t.tripStatus} />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <div><p className="text-[10px] text-gray-400">Loaded</p><p className="font-semibold text-gray-800 dark:text-zinc-200">{t.cylindersLoaded}</p></div>
-                      <div><p className="text-[10px] text-gray-400">Delivered</p><p className="font-semibold text-green-700">{t.cylindersDelivered || "—"}</p></div>
-                      <div><p className="text-[10px] text-gray-400">Returned</p><p className="font-semibold text-blue-700">{t.cylindersReturned || "—"}</p></div>
+                      <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Loaded</p><p className="font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">{t.cylindersLoaded}</p></div>
+                      <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Delivered</p><p className="font-semibold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{t.cylindersDelivered || "—"}</p></div>
+                      <div><p className="text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500">Returned</p><p className="font-semibold font-mono tabular-nums text-blue-600 dark:text-blue-400">{t.cylindersReturned || "—"}</p></div>
                     </div>
-                    <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
-                      <span>Dep: {fmtTime(t.departureTime)} · Ret: {fmtTime(t.returnTime)}</span>
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums">Dep: {fmtTime(t.departureTime)} · Ret: {fmtTime(t.returnTime)}</span>
                       {(t.tripStatus === "LOADED" || t.tripStatus === "OUT_FOR_DELIVERY") && (
-                        <button onClick={() => openUpdateTrip(t)} className="px-2.5 py-1 text-xs bg-blue-50 text-blue-600 rounded-lg font-medium">Update</button>
+                        <button type="button" onClick={() => openUpdateTrip(t)} className="px-2.5 py-1 text-xs bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 rounded-md font-semibold">Update</button>
                       )}
                     </div>
                   </div>
@@ -728,43 +731,43 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="bg-gray-50 border-b border-gray-100">
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Date</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Vehicle</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Driver</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Loaded</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Delivered</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Returned</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Departure</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Return</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Action</th>
+                    <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Date</th>
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Vehicle</th>
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Driver</th>
+                      <th className="px-4 py-2.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Loaded</th>
+                      <th className="px-4 py-2.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Delivered</th>
+                      <th className="px-4 py-2.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Returned</th>
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Departure</th>
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Return</th>
+                      <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Status</th>
+                      <th className="px-4 py-2.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredTrips.map(t => (
-                      <tr key={t.id} className="hover:bg-gray-50/50 transition-colors">
-                        <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{fmtDate(t.date)}</td>
+                      <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">{fmtDate(t.date)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-mono font-semibold text-gray-800 text-xs">{t.vehicle?.vehicleNo ?? "—"}</p>
-                            <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            <p className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-xs">{t.vehicle?.vehicleNo ?? "—"}</p>
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-bold font-mono tabular-nums">
                               Trip #{t.tripNumber || 1}
                             </span>
                           </div>
-                          <p className="text-xs text-gray-400">{t.vehicle?.vehicleName}</p>
+                          <p className="text-xs text-slate-400 dark:text-slate-500">{t.vehicle?.vehicleName}</p>
                         </td>
-                        <td className="px-4 py-3 text-gray-600 text-xs">{t.vehicle?.assignedTo?.name ?? "—"}</td>
-                        <td className="px-4 py-3 text-center font-medium text-gray-800">{t.cylindersLoaded}</td>
-                        <td className="px-4 py-3 text-center font-medium text-green-700">{t.cylindersDelivered || "—"}</td>
-                        <td className="px-4 py-3 text-center font-medium text-blue-700">{t.cylindersReturned || "—"}</td>
-                        <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{fmtTime(t.departureTime)}</td>
-                        <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{fmtTime(t.returnTime)}</td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs">{t.vehicle?.assignedTo?.name ?? "—"}</td>
+                        <td className="px-4 py-3 text-center font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">{t.cylindersLoaded}</td>
+                        <td className="px-4 py-3 text-center font-semibold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{t.cylindersDelivered || "—"}</td>
+                        <td className="px-4 py-3 text-center font-semibold font-mono tabular-nums text-blue-600 dark:text-blue-400">{t.cylindersReturned || "—"}</td>
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs whitespace-nowrap">{fmtTime(t.departureTime)}</td>
+                        <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-mono tabular-nums text-xs whitespace-nowrap">{fmtTime(t.returnTime)}</td>
                         <td className="px-4 py-3"><TripStatusBadge status={t.tripStatus} /></td>
                         <td className="px-4 py-3 text-center">
                           {(t.tripStatus === "LOADED" || t.tripStatus === "OUT_FOR_DELIVERY") && (
-                            <button onClick={() => openUpdateTrip(t)}
-                              className="px-2 py-1 text-xs bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors font-medium">
+                            <button type="button" onClick={() => openUpdateTrip(t)}
+                              className="px-2.5 py-1 text-xs bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors font-semibold">
                               Update
                             </button>
                           )}
@@ -782,38 +785,38 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
       {/* ── ASSIGNMENTS TAB ────────────────────────────────────────────────────── */}
       {!noTabsPermitted && effectiveTab === "assignments" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Vehicles with assignment */}
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="p-4 border-b border-gray-100 flex items-center gap-2">
-              <Truck className="w-4 h-4 text-blue-600" />
-              <h3 className="font-semibold text-gray-800 text-sm">Vehicle → Driver</h3>
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <h3 className="font-semibold text-slate-900 dark:text-white text-sm">Vehicle → Driver</h3>
             </div>
-            <div className="divide-y divide-gray-50">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {vehicles.length === 0 ? (
-                <p className="text-center text-gray-400 text-sm py-8">No vehicles yet.</p>
+                <p className="text-center text-slate-400 dark:text-slate-500 text-xs py-8">No vehicles yet.</p>
               ) : vehicles.map(v => (
-                <div key={v.id} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50/50 transition-colors">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
+                <div key={v.id} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  <div className="w-8 h-8 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                     <VehicleTypeIcon type={v.vehicleType} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-mono font-semibold text-gray-800 text-xs">{v.vehicleNo}</p>
-                    <p className="text-xs text-gray-400 truncate">{v.vehicleName}</p>
+                    <p className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-xs">{v.vehicleNo}</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-500 truncate">{v.vehicleName}</p>
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
                   <div className="flex-1 min-w-0 text-right">
                     {v.assignedTo ? (
                       <>
-                        <p className="text-xs font-medium text-gray-700 truncate">{v.assignedTo.name}</p>
-                        <p className="text-xs text-gray-400">{ROLE_LABELS[v.assignedTo.role] ?? v.assignedTo.role}</p>
+                        <p className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{v.assignedTo.name}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">{ROLE_LABELS[v.assignedTo.role] ?? v.assignedTo.role}</p>
                       </>
                     ) : (
-                      <span className="text-xs text-gray-300 italic">Unassigned</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-500 italic">Unassigned</span>
                     )}
                   </div>
-                  <button onClick={() => openAssignModal(v)}
-                    className="ml-2 px-2 py-1 text-xs bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors font-medium flex-shrink-0">
+                  <button type="button" onClick={() => openAssignModal(v)}
+                    className="ml-2 px-2.5 py-1 text-xs bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/60 rounded-md hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-colors font-semibold shrink-0">
                     {v.assignedTo ? "Reassign" : "Assign"}
                   </button>
                 </div>
@@ -822,34 +825,34 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
           </div>
 
           {/* Employees + their vehicle */}
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="p-4 border-b border-gray-100 flex items-center gap-2">
-              <Users className="w-4 h-4 text-purple-600" />
-              <h3 className="font-semibold text-gray-800 text-sm">Employee → Vehicle</h3>
+          <div className="bg-white dark:bg-[#0F172A] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+              <Users className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              <h3 className="font-semibold text-slate-900 dark:text-white text-sm">Employee → Vehicle</h3>
             </div>
-            <div className="divide-y divide-gray-50">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {employees.length === 0 ? (
-                <p className="text-center text-gray-400 text-sm py-8">No employees found.</p>
+                <p className="text-center text-slate-400 dark:text-slate-500 text-xs py-8">No employees found.</p>
               ) : employees.map(emp => {
                 const empVehicle = vehicles.find(v => v.assignedToId === emp.id);
                 return (
-                  <div key={emp.id} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50/50 transition-colors">
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-400 to-purple-600 flex items-center justify-center flex-shrink-0">
+                  <div key={emp.id} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                    <div className="w-8 h-8 rounded-full bg-violet-600 flex items-center justify-center shrink-0">
                       <span className="text-white text-xs font-bold">{emp.name.charAt(0)}</span>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium text-gray-800 truncate">{emp.name}</p>
-                      <p className="text-xs text-gray-400">{ROLE_LABELS[emp.role] ?? emp.role}</p>
+                      <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">{emp.name}</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">{ROLE_LABELS[emp.role] ?? emp.role}</p>
                     </div>
-                    <ChevronRight className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
                     <div className="flex-1 min-w-0 text-right">
                       {empVehicle ? (
                         <>
-                          <p className="font-mono font-semibold text-xs text-gray-800">{empVehicle.vehicleNo}</p>
-                          <p className="text-xs text-gray-400">{empVehicle.vehicleName}</p>
+                          <p className="font-mono font-semibold text-xs text-slate-900 dark:text-slate-100">{empVehicle.vehicleNo}</p>
+                          <p className="text-xs text-slate-400 dark:text-slate-500">{empVehicle.vehicleName}</p>
                         </>
                       ) : (
-                        <span className="text-xs text-gray-300 italic">No vehicle</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500 italic">No vehicle</span>
                       )}
                     </div>
                     {empVehicle && (
@@ -863,13 +866,13 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
 
           {/* Unassigned vehicles callout */}
           {vehicles.filter(v => !v.assignedToId).length > 0 && (
-            <div className="lg:col-span-2 bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="lg:col-span-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 flex items-start gap-3">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-amber-800">
+                <p className="text-sm font-semibold text-amber-800 dark:text-amber-200 font-mono tabular-nums">
                   {vehicles.filter(v => !v.assignedToId).length} vehicle(s) unassigned
                 </p>
-                <p className="text-xs text-amber-600 mt-0.5">
+                <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
                   {vehicles.filter(v => !v.assignedToId).map(v => v.vehicleNo).join(", ")} — go to Fleet tab to assign drivers.
                 </p>
               </div>
@@ -883,27 +886,27 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       {/* Add Vehicle Modal */}
       <Modal open={addModal} onClose={() => setAddModal(false)} title="Add New Vehicle" size="md">
         <form onSubmit={handleAddVehicle} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Number *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Number *</label>
               <input value={fVehicleNo} onChange={e => setFVehicleNo(e.target.value.toUpperCase())}
-                placeholder="e.g. MH12AB1234" className={inputCls} required />
+                placeholder="e.g. MH12AB1234" className={`${inputCls} font-mono`} required />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Name / Model *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Name / Model *</label>
               <input value={fVehicleName} onChange={e => setFVehicleName(e.target.value)}
                 placeholder="e.g. Hero Splendor" className={inputCls} required />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Type</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Type</label>
               <select value={fVehicleType} onChange={e => setFVehicleType(e.target.value)} className={inputCls}>
                 {VEHICLE_TYPES.map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Assign To (optional)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Assign To (optional)</label>
               <select value={fAssignedTo} onChange={e => setFAssignedTo(e.target.value)} className={inputCls}>
                 <option value="">— Unassigned —</option>
                 {employees.map(e => <option key={e.id} value={e.id}>{e.name} ({ROLE_LABELS[e.role] ?? e.role})</option>)}
@@ -911,16 +914,16 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Notes (optional)</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Notes (optional)</label>
             <textarea value={fNotes} onChange={e => setFNotes(e.target.value)}
               rows={2} placeholder="Additional notes…" className={inputCls} />
           </div>
-          {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-          <div className="flex gap-3 pt-2">
+          {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+          <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onClick={() => setAddModal(false)}
-              className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+              className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
             <button type="submit" disabled={formLoading || isPending}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold hover:bg-blue-700 disabled:opacity-50">
               {formLoading ? "Adding…" : "Add Vehicle"}
             </button>
           </div>
@@ -930,27 +933,27 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       {/* Edit Vehicle Modal */}
       <Modal open={!!editVehicle} onClose={() => setEditVehicle(null)} title="Edit Vehicle" size="md">
         <form onSubmit={handleEditVehicle} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Number *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Number *</label>
               <input value={fVehicleNo} onChange={e => setFVehicleNo(e.target.value.toUpperCase())}
-                className={inputCls} required />
+                className={`${inputCls} font-mono`} required />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Name / Model *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Name / Model *</label>
               <input value={fVehicleName} onChange={e => setFVehicleName(e.target.value)}
                 className={inputCls} required />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Vehicle Type</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Type</label>
               <select value={fVehicleType} onChange={e => setFVehicleType(e.target.value)} className={inputCls}>
                 {VEHICLE_TYPES.map(t => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Status</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Status</label>
               <select value={fStatus} onChange={e => setFStatus(e.target.value as "ACTIVE" | "INACTIVE" | "MAINTENANCE")} className={inputCls}>
                 <option value="ACTIVE">Active</option>
                 <option value="MAINTENANCE">Maintenance</option>
@@ -959,23 +962,23 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Assign To</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Assign To</label>
             <select value={fAssignedTo} onChange={e => setFAssignedTo(e.target.value)} className={inputCls}>
               <option value="">— Unassigned —</option>
               {employees.map(e => <option key={e.id} value={e.id}>{e.name} ({ROLE_LABELS[e.role] ?? e.role})</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Notes (optional)</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Notes (optional)</label>
             <textarea value={fNotes} onChange={e => setFNotes(e.target.value)}
               rows={2} className={inputCls} />
           </div>
-          {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-          <div className="flex gap-3 pt-2">
+          {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+          <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button type="button" onClick={() => setEditVehicle(null)}
-              className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+              className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
             <button type="submit" disabled={formLoading || isPending}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
+              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold hover:bg-blue-700 disabled:opacity-50">
               {formLoading ? "Saving…" : "Save Changes"}
             </button>
           </div>
@@ -986,34 +989,34 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       <Modal open={!!assignVehicle} onClose={() => setAssignVehicle(null)} title="Assign Vehicle to Employee" size="sm">
         {assignVehicle && (
           <form onSubmit={handleAssign} className="space-y-4">
-            <div className="bg-blue-50 rounded-xl p-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-blue-100 flex items-center justify-center">
+            <div className="bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60 rounded-lg p-3 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <VehicleTypeIcon type={assignVehicle.vehicleType} />
               </div>
               <div>
-                <p className="font-mono font-bold text-sm text-gray-800">{assignVehicle.vehicleNo}</p>
-                <p className="text-xs text-gray-500">{assignVehicle.vehicleName} · {assignVehicle.vehicleType}</p>
+                <p className="font-mono font-bold text-sm text-slate-900 dark:text-white">{assignVehicle.vehicleNo}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{assignVehicle.vehicleName} · {assignVehicle.vehicleType}</p>
               </div>
             </div>
             {assignVehicle.assignedTo && (
-              <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
-                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                Currently assigned to <strong>{assignVehicle.assignedTo.name}</strong>. Re-assigning will remove the current assignment.
+              <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-md px-3 py-2">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Currently assigned to <strong>{assignVehicle.assignedTo.name}</strong>. Re-assigning will remove the current assignment.</span>
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Assign To</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Assign To</label>
               <select value={assignToId} onChange={e => setAssignToId(e.target.value)} className={inputCls}>
                 <option value="">— Unassign (no driver) —</option>
                 {employees.map(e => <option key={e.id} value={e.id}>{e.name} ({ROLE_LABELS[e.role] ?? e.role})</option>)}
               </select>
             </div>
-            {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-            <div className="flex gap-3 pt-2">
+            {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+            <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setAssignVehicle(null)}
-                className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+                className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
               <button type="submit" disabled={formLoading || isPending}
-                className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 disabled:opacity-50">
+                className="flex-1 px-4 py-2 bg-violet-600 text-white rounded-md text-xs font-semibold hover:bg-violet-700 disabled:opacity-50">
                 {formLoading ? "Saving…" : "Save Assignment"}
               </button>
             </div>
@@ -1025,40 +1028,40 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       <Modal open={!!recordTripVehicle} onClose={() => setRecordTripVehicle(null)} title="Record Trip Departure" size="sm">
         {recordTripVehicle && (
           <form onSubmit={handleRecordTrip} className="space-y-4">
-            <div className="bg-green-50 rounded-xl p-3 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-green-100 flex items-center justify-center">
+            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-3 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                 <VehicleTypeIcon type={recordTripVehicle.vehicleType} />
               </div>
               <div>
-                <p className="font-mono font-bold text-sm text-gray-800">{recordTripVehicle.vehicleNo}</p>
-                <p className="text-xs text-gray-500">{recordTripVehicle.vehicleName} · {recordTripVehicle.assignedTo?.name ?? "Unassigned"}</p>
+                <p className="font-mono font-bold text-sm text-slate-900 dark:text-white">{recordTripVehicle.vehicleNo}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{recordTripVehicle.vehicleName} · {recordTripVehicle.assignedTo?.name ?? "Unassigned"}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Date</label>
-                <input type="date" value={tDate} onChange={e => setTDate(e.target.value)} className={inputCls} required />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Date</label>
+                <CalendarPicker value={tDate} onChange={setTDate} clearable={false} className="w-full" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Departure Time</label>
-                <input type="datetime-local" value={tDeparture} onChange={e => setTDeparture(e.target.value)} className={inputCls} required />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Departure Time</label>
+                <input type="datetime-local" value={tDeparture} onChange={e => setTDeparture(e.target.value)} className={`${inputCls} font-mono tabular-nums`} required />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Cylinders Loaded *</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Cylinders Loaded *</label>
               <input type="number" min={0} value={tCylinders} onChange={e => setTCylinders(e.target.value)}
-                placeholder="0" className={inputCls} required />
+                placeholder="0" className={`${inputCls} font-mono tabular-nums`} required />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Notes (optional)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Notes (optional)</label>
               <input value={tNotes} onChange={e => setTNotes(e.target.value)} placeholder="Optional notes…" className={inputCls} />
             </div>
-            {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-            <div className="flex gap-3 pt-2">
+            {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+            <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setRecordTripVehicle(null)}
-                className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+                className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
               <button type="submit" disabled={formLoading || isPending}
-                className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50">
+                className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-md text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50">
                 {formLoading ? "Recording…" : "Record Departure"}
               </button>
             </div>
@@ -1070,13 +1073,13 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       <Modal open={!!updateTrip} onClose={() => setUpdateTrip(null)} title="Update Trip Status" size="sm">
         {updateTrip && (
           <form onSubmit={handleUpdateTrip} className="space-y-4">
-            <div className="bg-blue-50 rounded-xl p-3 text-xs text-gray-700 space-y-1">
-              <p><strong>Vehicle:</strong> {updateTrip.vehicle?.vehicleNo} — {updateTrip.vehicle?.vehicleName}</p>
-              <p><strong>Date:</strong> {fmtDate(updateTrip.date)} · <strong>Loaded:</strong> {updateTrip.cylindersLoaded} cylinders</p>
-              <p><strong>Departure:</strong> {fmtTime(updateTrip.departureTime)}</p>
+            <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-lg p-3 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+              <p><strong>Vehicle:</strong> <span className="font-mono">{updateTrip.vehicle?.vehicleNo}</span> — {updateTrip.vehicle?.vehicleName}</p>
+              <p><strong>Date:</strong> <span className="font-mono tabular-nums">{fmtDate(updateTrip.date)}</span> · <strong>Loaded:</strong> <span className="font-mono tabular-nums">{updateTrip.cylindersLoaded}</span> cylinders</p>
+              <p><strong>Departure:</strong> <span className="font-mono tabular-nums">{fmtTime(updateTrip.departureTime)}</span></p>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">New Status</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">New Status</label>
               <select value={uTripStatus} onChange={e => setUTripStatus(e.target.value as TripLog["tripStatus"])} className={inputCls}>
                 <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
                 <option value="RETURNED">Returned</option>
@@ -1084,25 +1087,25 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Return Time</label>
-              <input type="datetime-local" value={uReturnTime} onChange={e => setUReturnTime(e.target.value)} className={inputCls} />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Return Time</label>
+              <input type="datetime-local" value={uReturnTime} onChange={e => setUReturnTime(e.target.value)} className={`${inputCls} font-mono tabular-nums`} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Cylinders Delivered</label>
-                <input type="number" min={0} value={uCylindersDelivered} onChange={e => setUCylindersDelivered(e.target.value)} className={inputCls} placeholder="0" />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Cylinders Delivered</label>
+                <input type="number" min={0} value={uCylindersDelivered} onChange={e => setUCylindersDelivered(e.target.value)} className={`${inputCls} font-mono tabular-nums`} placeholder="0" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Cylinders Returned</label>
-                <input type="number" min={0} value={uCylindersReturned} onChange={e => setUCylindersReturned(e.target.value)} className={inputCls} placeholder="0" />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Cylinders Returned</label>
+                <input type="number" min={0} value={uCylindersReturned} onChange={e => setUCylindersReturned(e.target.value)} className={`${inputCls} font-mono tabular-nums`} placeholder="0" />
               </div>
             </div>
-            {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-            <div className="flex gap-3 pt-2">
+            {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+            <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => setUpdateTrip(null)}
-                className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
+                className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
               <button type="submit" disabled={formLoading || isPending}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold hover:bg-blue-700 disabled:opacity-50">
                 {formLoading ? "Updating…" : "Update Trip"}
               </button>
             </div>
@@ -1126,17 +1129,17 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
                   { label: "Assigned To", value: viewVehicle.assignedTo?.name ?? "Unassigned" },
                   { label: "Role", value: viewVehicle.assignedTo ? (ROLE_LABELS[viewVehicle.assignedTo.role] ?? viewVehicle.assignedTo.role) : "—" },
                 ].map(f => (
-                  <div key={f.label} className="bg-gray-50 rounded-xl p-3">
-                    <p className="text-xs text-gray-400 mb-1">{f.label}</p>
+                  <div key={f.label} className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-lg p-3">
+                    <p className="text-[11px] uppercase font-semibold text-slate-400 dark:text-slate-500 mb-1">{f.label}</p>
                     {typeof f.value === "string"
-                      ? <p className={`text-sm font-semibold text-gray-800 ${f.mono ? "font-mono tracking-wider" : ""}`}>{f.value}</p>
+                      ? <p className={`text-sm font-semibold text-slate-900 dark:text-white ${f.mono ? "font-mono tracking-wider" : ""}`}>{f.value}</p>
                       : f.value}
                   </div>
                 ))}
               </div>
 
               {viewVehicle.notes && (
-                <div className="bg-blue-50 rounded-xl p-3 text-sm text-blue-800">
+                <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-lg p-3 text-xs text-blue-800 dark:text-blue-200">
                   <strong>Notes:</strong> {viewVehicle.notes}
                 </div>
               )}
@@ -1148,9 +1151,9 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
                   { label: "Total Cylinders", value: vTrips.reduce((s, t) => s + t.cylindersLoaded, 0) },
                   { label: "Last Trip", value: vTrips[0] ? fmtDate(vTrips[0].date) : "Never" },
                 ].map(s => (
-                  <div key={s.label} className="bg-gray-50 rounded-xl p-3 text-center">
-                    <p className="text-xl font-bold text-gray-800">{s.value}</p>
-                    <p className="text-xs text-gray-400">{s.label}</p>
+                  <div key={s.label} className="bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-lg p-3 text-center">
+                    <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">{s.value}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
                   </div>
                 ))}
               </div>
@@ -1158,28 +1161,28 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
               {/* Recent trips */}
               {vTrips.length > 0 && (
                 <div>
-                  <h4 className="text-sm font-semibold text-gray-700 mb-2">Recent Trips</h4>
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-2">Recent Trips</h4>
                   <div className="space-y-2 max-h-52 overflow-y-auto">
                     {vTrips.slice(0, 10).map(t => (
-                      <div key={t.id} className="flex items-center gap-3 bg-gray-50 rounded-xl px-3 py-2 text-xs">
-                        <span className="text-gray-500 w-20 flex-shrink-0">{fmtDate(t.date)}</span>
+                      <div key={t.id} className="flex items-center gap-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 rounded-md px-3 py-2 text-xs">
+                        <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums w-20 shrink-0">{fmtDate(t.date)}</span>
                         <TripStatusBadge status={t.tripStatus} />
-                        <span className="text-gray-600">Loaded: <strong>{t.cylindersLoaded}</strong></span>
-                        {t.cylindersDelivered > 0 && <span className="text-green-600">Del: <strong>{t.cylindersDelivered}</strong></span>}
-                        {t.cylindersReturned > 0 && <span className="text-blue-600">Ret: <strong>{t.cylindersReturned}</strong></span>}
+                        <span className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">Loaded: <strong>{t.cylindersLoaded}</strong></span>
+                        {t.cylindersDelivered > 0 && <span className="text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">Del: <strong>{t.cylindersDelivered}</strong></span>}
+                        {t.cylindersReturned > 0 && <span className="text-blue-600 dark:text-blue-400 font-mono tabular-nums">Ret: <strong>{t.cylindersReturned}</strong></span>}
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
-                <button onClick={() => { setViewVehicle(null); openEditModal(viewVehicle); }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button type="button" onClick={() => { setViewVehicle(null); openEditModal(viewVehicle); }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md text-xs font-semibold hover:bg-blue-700">
                   Edit Vehicle
                 </button>
-                <button onClick={() => setViewVehicle(null)}
-                  className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">
+                <button type="button" onClick={() => setViewVehicle(null)}
+                  className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">
                   Close
                 </button>
               </div>
@@ -1192,21 +1195,21 @@ export function VehicleManagementClient({ initialVehicles, initialTripLogs, empl
       <Modal open={!!deleteVehicle} onClose={() => setDeleteVehicle(null)} title="Delete Vehicle" size="sm">
         {deleteVehicle && (
           <div className="space-y-4">
-            <div className="flex items-start gap-3 p-4 bg-red-50 rounded-xl">
-              <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-4 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-lg">
+              <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-red-800">This action cannot be undone.</p>
-                <p className="text-sm text-red-600 mt-1">
-                  Deleting <strong>{deleteVehicle.vehicleNo}</strong> ({deleteVehicle.vehicleName}) will also remove all its trip logs.
+                <p className="text-xs font-semibold text-rose-800 dark:text-rose-200">This action cannot be undone.</p>
+                <p className="text-xs text-rose-700 dark:text-rose-300 mt-1">
+                  Deleting <strong className="font-mono">{deleteVehicle.vehicleNo}</strong> ({deleteVehicle.vehicleName}) will also remove all its trip logs.
                 </p>
               </div>
             </div>
-            {formError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{formError}</p>}
-            <div className="flex gap-3">
-              <button onClick={() => { setDeleteVehicle(null); setFormError(""); }}
-                className="flex-1 px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleDeleteVehicle} disabled={formLoading || isPending}
-                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+            {formError && <p className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-md px-3 py-2">{formError}</p>}
+            <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onClick={() => { setDeleteVehicle(null); setFormError(""); }}
+                className="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
+              <button type="button" onClick={handleDeleteVehicle} disabled={formLoading || isPending}
+                className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-md text-xs font-semibold hover:bg-rose-700 disabled:opacity-50">
                 {formLoading ? "Deleting…" : "Delete Vehicle"}
               </button>
             </div>

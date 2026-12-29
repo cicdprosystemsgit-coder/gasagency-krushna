@@ -75,7 +75,7 @@ export function Modal({
 
       {/* Dialog — flex column so header + footer never scroll, only body does */}
       <div
-        className={`relative w-full flex flex-col animate-fade-up rounded-t-2xl sm:rounded-2xl border overflow-hidden shadow-2xl bg-[var(--color-surface)] dark:bg-zinc-900 pb-[var(--safe-area-bottom,0px)] sm:pb-0 ${className || ""}`}
+        className={`relative w-full flex flex-col animate-fade-up rounded-t-xl sm:rounded-lg border overflow-hidden shadow-2xl bg-[var(--color-surface)] dark:bg-[#0F172A] pb-[var(--safe-area-bottom,0px)] sm:pb-0 ${className || ""}`}
         style={{
           maxWidth: widths[size],
           maxHeight: "calc(100dvh - 1rem - var(--safe-area-top, 0px))",
@@ -87,24 +87,24 @@ export function Modal({
       >
         {/* ── Sticky Header ──────────────────────────────────────────────── */}
         <div
-          className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 flex-shrink-0 bg-[var(--color-surface)] dark:bg-zinc-900"
+          className="flex items-center justify-between px-4 sm:px-5 py-3.5 flex-shrink-0 bg-[var(--color-surface)] dark:bg-[#0F172A]"
           style={{ borderBottom: "1px solid var(--color-border)" }}
         >
           <div>
             <h2
-              className="text-[15px] font-bold tracking-tight text-zinc-900 dark:text-zinc-100"
+              className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white"
             >
               {title}
             </h2>
             {subtitle && (
-              <p className="text-[12px] mt-0.5 text-zinc-500 dark:text-zinc-400">
+              <p className="text-[12px] mt-0.5 text-slate-500 dark:text-slate-400">
                 {subtitle}
               </p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="flex items-center justify-center w-8 h-8 rounded-lg transition-all hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+            className="flex items-center justify-center w-8 h-8 rounded-md transition-all hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -113,7 +113,7 @@ export function Modal({
 
         {/* ── Scrollable Body ─────────────────────────────────────────────── */}
         <div
-          className="px-4 sm:px-6 py-4 sm:py-5 overflow-y-auto flex-1 min-h-0 bg-[var(--color-surface)] dark:bg-zinc-900"
+          className="px-4 sm:px-5 py-4 overflow-y-auto flex-1 min-h-0 bg-[var(--color-surface)] dark:bg-[#0F172A]"
           style={{ scrollbarWidth: "thin" }}
         >
           {children}
@@ -122,7 +122,7 @@ export function Modal({
         {/* ── Sticky Footer (only rendered if footer prop is passed) ───────── */}
         {footer && (
           <div
-            className={`flex items-center gap-2 px-4 sm:px-6 py-3.5 sm:py-4 flex-shrink-0 bg-[var(--color-surface)] dark:bg-zinc-900 ${centerFooter ? "justify-center" : "justify-end"}`}
+            className={`flex items-center gap-2 px-4 sm:px-5 py-3.5 flex-shrink-0 bg-[var(--color-surface)] dark:bg-[#0F172A] ${centerFooter ? "justify-center" : "justify-end"}`}
             style={{ borderTop: "1px solid var(--color-border)" }}
           >
             {footer}

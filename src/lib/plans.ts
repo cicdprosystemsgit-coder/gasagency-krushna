@@ -48,3 +48,17 @@ export const PLANS = {
     color: "#7C3AED",
   },
 } as const;
+
+export type PlanKey = keyof typeof PLANS;
+
+/** Older rows and seeds use short or capitalised names ("pro", "Professional"). */
+const PLAN_ALIASES: Record<string, PlanKey> = {
+  basic: "basic", starter: "basic", free: "basic",
+  pro: "professional", professional: "professional",
+  enterprise: "enterprise", ent: "enterprise",
+};
+
+/** Maps any stored plan value to a PLANS key; unknown or empty values become "basic". */
+export function normalizePlanKey(value: string | null | undefined): PlanKey {
+  return PLAN_ALIASES[(value ?? "").trim().toLowerCase()] ?? "basic";
+}

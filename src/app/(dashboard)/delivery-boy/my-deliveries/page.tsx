@@ -7,6 +7,7 @@ import { Truck } from "lucide-react";
 import { MyDeliveriesClient } from "./MyDeliveriesClient";
 
 import { checkPermission } from "@/lib/rbac";
+import { resolveDeliveryBoyUpiAccounts } from "@/lib/server/upi-accounts";
 
 export default async function MyDeliveriesPage() {
   // Server-side RBAC: honours Access Management overrides (URL access is not enough).
@@ -29,12 +30,13 @@ export default async function MyDeliveriesPage() {
   const last7Start = new Date(todayStart);
   last7Start.setDate(last7Start.getDate() - 7);
 
-  const [deliveries, customers, products, assignedVehicle] = await Promise.all([
+  const [deliveries, customers, products, assignedVehicle, upiSelection] = await Promise.all([
     prisma.deliveryRecord.findMany({
       where: { agencyId: session.agencyId!, deliveredById: session.userId, date: { gte: last7Start } },
       include: {
         customer: { select: { name: true, phone: true, address: true, type: true, customerCode: true } },
         product: { select: { name: true, saleRate: true } },
+        upiAccount: { select: { id: true, label: true, upiId: true } },
       },
       orderBy: { date: "desc" },
     }),
@@ -56,6 +58,7 @@ export default async function MyDeliveriesPage() {
       where: { assignedToId: session.userId, agencyId: session.agencyId! },
       select: { id: true, vehicleNo: true, vehicleName: true, vehicleType: true },
     }),
+    resolveDeliveryBoyUpiAccounts(prisma, session.agencyId!, session.userId),
   ]);
 
   let todayTrip: any = null;
@@ -148,6 +151,7 @@ export default async function MyDeliveriesPage() {
         userId={session.userId}
         userName={session.name || "Delivery Agent"}
         assignedVehicle={assignedVehicle}
+        upiSelection={upiSelection}
         todayTrip={serializedTrip}
         todayCountRequest={serializedCountRequest}
       />

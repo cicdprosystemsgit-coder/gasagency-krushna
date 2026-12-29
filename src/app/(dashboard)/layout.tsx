@@ -12,6 +12,10 @@ import { NotificationToast } from "@/components/layout/NotificationToast";
 import { NotificationFab } from "@/components/layout/NotificationFab";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { TabAccessProvider } from "@/hooks/useTabAccess";
+import { SubscriptionAccessProvider } from "@/components/subscription/SubscriptionAccessProvider";
+import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
+import { ReadOnlyEnforcer } from "@/components/subscription/ReadOnlyEnforcer";
+import type { AgencyAccess } from "@/lib/subscription-access";
 
 interface SessionData {
   name: string;
@@ -24,6 +28,7 @@ interface SessionData {
   customRoleId?: string | null;
   customRolePermissions?: { resource: string; action: string; isAllowed: boolean }[];
   tabPermissions?: Record<string, string[]> | null;
+  subscriptionAccess?: AgencyAccess | null;
 }
 
 function adjustColorBrightness(hex: string, percent: number) {
@@ -102,6 +107,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   } as React.CSSProperties;
 
   return (
+    <SubscriptionAccessProvider initialAccess={session.subscriptionAccess ?? null} role={session.role}>
     <div
       className="min-h-screen animate-fade-in"
       style={{
@@ -111,6 +117,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     >
       {/* 6-hour inactivity session guard — invisible, purely behavioral */}
       <SessionGuard />
+
+      {/* Subscription expired → greys out and blocks "proceed" controls on every page */}
+      <ReadOnlyEnforcer />
 
       {/* WhatsApp-style live in-app notification popups + sound */}
       <NotificationToast />
@@ -145,6 +154,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }}
       >
         <div className="px-2.5 pt-2 pb-3 sm:p-5 lg:p-6 animate-fade-up flex-1 min-w-0 max-w-full">
+          {/* Plan expiring / grace / read-only notice — on every page, for every role */}
+          <SubscriptionBanner />
           <TabAccessProvider
             tabPermissions={session.tabPermissions ?? null}
             role={session.role}
@@ -161,5 +172,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         onOpenMobileMenu={() => setMobileOpen(true)}
       />
     </div>
+    </SubscriptionAccessProvider>
   );
 }

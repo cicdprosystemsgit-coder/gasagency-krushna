@@ -4,6 +4,7 @@ import { useState, useTransition, useRef } from "react";
 import { Upload, FileText, Trash2, Download, AlertTriangle, X, Plus } from "lucide-react";
 import { uploadDocument, deleteDocument, getDocumentForDownload } from "@/app/actions/documents";
 import { formatDate } from "@/lib/utils";
+import { CalendarPicker } from "@/components/ui/CalendarPicker";
 
 type DocMeta = {
   id: string; entityType: string; entityId: string; docType: string;
@@ -75,24 +76,24 @@ export function DocumentsPageClient({ docs: initial, expiringDocs, employees, ve
   const entityOptions = form.entityType === "USER" ? employees.map((e) => ({ value: e.id, label: `${e.name} (${e.role.replace(/_/g, " ")})` })) : vehicles.map((v) => ({ value: v.id, label: `${v.vehicleNo} — ${v.vehicleName}` }));
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="max-w-[1600px] mx-auto space-y-5">
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight" style={{ color: "#18181B" }}>Document Management</h1>
-          <p className="text-[13px] mt-0.5" style={{ color: "#71717A" }}>KYC, vehicle RC, insurance, licences</p>
+          <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">Document Management</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">KYC, vehicle RC, insurance, licences</p>
         </div>
-        <button onClick={() => setShowForm(true)} className="btn btn-primary flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Upload</button>
+        <button type="button" onClick={() => setShowForm(true)} className="btn btn-primary flex items-center gap-1.5 text-xs"><Plus className="w-3.5 h-3.5" /> Upload</button>
       </div>
 
       {expiringDocs.length > 0 && (
-        <div className="mb-6 px-4 py-3 rounded-lg flex items-start gap-3" style={{ background: "#FEF2F2", border: "1px solid #FCA5A5" }}>
-          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: "#DC2626" }} />
+        <div className="px-4 py-3 rounded-lg flex items-start gap-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
           <div>
-            <p className="text-[13px] font-semibold" style={{ color: "#B91C1C" }}>{expiringDocs.length} document{expiringDocs.length > 1 ? "s" : ""} expiring within 30 days</p>
-            <div className="flex flex-wrap gap-2 mt-1">
+            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 font-mono tabular-nums">{expiringDocs.length} document{expiringDocs.length > 1 ? "s" : ""} expiring within 30 days</p>
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
               {expiringDocs.map((d) => { const days = daysUntilExpiry(d.expiryDate)!; return (
-                <span key={d.id} className="text-[11px] px-2 py-0.5 rounded" style={{ background: "#FEE2E2", color: "#991B1B" }}>
-                  {d.fileName} — {days <= 0 ? "EXPIRED" : `${days}d`}
+                <span key={d.id} className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800">
+                  <span className="font-sans">{d.fileName}</span> — {days <= 0 ? "EXPIRED" : `${days}d`}
                 </span>
               ); })}
             </div>
@@ -101,22 +102,22 @@ export function DocumentsPageClient({ docs: initial, expiringDocs, employees, ve
       )}
 
       {showForm && (
-        <div className="card mb-6">
-          <div className="card-section flex items-center justify-between">
-            <p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>Upload Document</p>
-            <button onClick={() => setShowForm(false)}><X className="w-4 h-4" style={{ color: "#A1A1AA" }} /></button>
+        <div className="rounded-lg border-t-2 border-t-blue-600 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">Upload Document</p>
+            <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X className="w-4 h-4" /></button>
           </div>
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <div className="grid sm:grid-cols-2 gap-4 mb-4">
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Entity Type</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Entity Type</label>
                 <select className="input" value={form.entityType} onChange={(e) => setForm({ ...form, entityType: e.target.value, entityId: "" })}>
                   {ENTITY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
               </div>
               {form.entityType !== "AGENCY" && (
                 <div>
-                  <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                     {form.entityType === "USER" ? "Employee" : "Vehicle"} *
                   </label>
                   <select className="input" value={form.entityId} onChange={(e) => setForm({ ...form, entityId: e.target.value })}>
@@ -126,47 +127,63 @@ export function DocumentsPageClient({ docs: initial, expiringDocs, employees, ve
                 </div>
               )}
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Document Type</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Document Type</label>
                 <select className="input" value={form.docType} onChange={(e) => setForm({ ...form, docType: e.target.value })}>
                   {DOC_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "#52525B" }}>Expiry Date (optional)</label>
-                <input className="input" type="date" value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Expiry Date (optional)</label>
+                <CalendarPicker
+                  value={form.expiryDate}
+                  onChange={(d) => setForm({ ...form, expiryDate: d })}
+                  allowFuture
+                  placeholder="No expiry"
+                  className="w-full"
+                />
               </div>
             </div>
-            <div className="border-2 border-dashed rounded-lg p-6 text-center cursor-pointer mb-4 transition-colors" style={{ borderColor: selectedFile ? "#2563EB" : "#E4E4E7", background: selectedFile ? "#EFF6FF" : "#FAFAFA" }} onClick={() => fileRef.current?.click()}>
+            <div
+              className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer mb-4 transition-colors ${selectedFile ? "border-blue-500 bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-600"}`}
+              onClick={() => fileRef.current?.click()}
+            >
               <input ref={fileRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileSelect} />
               {selectedFile ? (
-                <div className="flex items-center gap-2 justify-center"><FileText className="w-5 h-5" style={{ color: "#2563EB" }} /><span className="text-[13px] font-medium" style={{ color: "#2563EB" }}>{selectedFile.name}</span></div>
+                <div className="flex items-center gap-2 justify-center"><FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" /><span className="text-xs font-semibold text-blue-600 dark:text-blue-400">{selectedFile.name}</span></div>
               ) : (
-                <><Upload className="w-6 h-6 mx-auto mb-2" style={{ color: "#A1A1AA" }} /><p className="text-[13px]" style={{ color: "#71717A" }}>Click to select (PDF, JPG, PNG — max 5 MB)</p></>
+                <><Upload className="w-6 h-6 mx-auto mb-2 text-slate-400 dark:text-slate-500" /><p className="text-xs text-slate-500 dark:text-slate-400">Click to select (PDF, JPG, PNG — max 5 MB)</p></>
               )}
             </div>
-            {error && <p className="text-[12px] mb-3" style={{ color: "#DC2626" }}>{error}</p>}
+            {error && <p className="text-xs font-medium mb-3 text-rose-600 dark:text-rose-400">{error}</p>}
             <div className="flex gap-2">
-              <button onClick={handleUpload} disabled={isPending} className="btn btn-primary">{isPending ? "Uploading…" : "Upload"}</button>
-              <button onClick={() => setShowForm(false)} className="btn btn-secondary">Cancel</button>
+              <button type="button" onClick={handleUpload} disabled={isPending} className="btn btn-primary text-xs">{isPending ? "Uploading…" : "Upload"}</button>
+              <button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary text-xs">Cancel</button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="flex gap-1 mb-4 p-1 rounded-lg w-fit" style={{ background: "#F4F4F5" }}>
+      <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
         {["ALL", "USER", "VEHICLE", "AGENCY"].map((f) => (
-          <button key={f} onClick={() => setFilterType(f)} className="px-3 py-1.5 rounded-md text-[12px] font-medium transition-all" style={{ background: filterType === f ? "#FFFFFF" : "transparent", color: filterType === f ? "#18181B" : "#71717A", boxShadow: filterType === f ? "0 1px 2px rgba(0,0,0,0.05)" : "none" }}>
+          <button
+            type="button"
+            key={f}
+            onClick={() => setFilterType(f)}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${filterType === f ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+          >
             {f === "ALL" ? "All" : ENTITY_TYPES.find((t) => t.value === f)?.label ?? f}
           </button>
         ))}
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="card-section"><p className="text-[13px] font-semibold" style={{ color: "#18181B" }}>{filteredDocs.length} document{filteredDocs.length !== 1 ? "s" : ""}</p></div>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <p className="text-xs font-semibold text-slate-900 dark:text-white font-mono tabular-nums">{filteredDocs.length} document{filteredDocs.length !== 1 ? "s" : ""}</p>
+        </div>
         {/* Mobile Vertical Cards (< 768px) */}
-        <div className="block md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
           {filteredDocs.length === 0 ? (
-            <div className="py-10 px-4 text-center text-[13px] text-zinc-400">No documents found</div>
+            <div className="py-10 px-4 text-center text-xs text-slate-400 dark:text-slate-500">No documents found</div>
           ) : filteredDocs.map((d) => {
             const days = daysUntilExpiry(d.expiryDate);
             const isExpired = days !== null && days <= 0;
@@ -175,22 +192,22 @@ export function DocumentsPageClient({ docs: initial, expiringDocs, employees, ve
               <div key={`mob-doc-${d.id}`} className="p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="w-4 h-4 shrink-0 text-zinc-400" />
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">{d.fileName}</span>
+                    <FileText className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" />
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">{d.fileName}</span>
                   </div>
-                  <span className="badge badge-blue shrink-0">{d.docType}</span>
+                  <span className="inline-flex px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-[11px] font-semibold shrink-0">{d.docType}</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                   <span>{d.entityType} · By {d.uploadedBy.name}</span>
                   {d.expiryDate ? (
-                    <span className="font-medium" style={{ color: isExpired ? "#DC2626" : isWarning ? "#D97706" : "#16A34A" }}>
+                    <span className={`font-medium font-mono tabular-nums ${isExpired ? "text-rose-600 dark:text-rose-400" : isWarning ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
                       Exp: {formatDate(new Date(d.expiryDate))}{isWarning ? ` (${days}d)` : isExpired ? " EXPIRED" : ""}
                     </span>
-                  ) : <span>{formatDate(new Date(d.createdAt))}</span>}
+                  ) : <span className="font-mono tabular-nums">{formatDate(new Date(d.createdAt))}</span>}
                 </div>
                 <div className="flex items-center justify-end gap-1.5 pt-1">
-                  <button onClick={() => handleDownload(d.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-200 text-zinc-600 text-xs"><Download className="w-3.5 h-3.5" /> Download</button>
-                  {role === "ADMIN" && <button onClick={() => handleDelete(d.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-xs"><Trash2 className="w-3.5 h-3.5" /></button>}
+                  <button type="button" onClick={() => handleDownload(d.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium"><Download className="w-3.5 h-3.5" /> Download</button>
+                  {role === "ADMIN" && <button type="button" onClick={() => handleDelete(d.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs"><Trash2 className="w-3.5 h-3.5" /></button>}
                 </div>
               </div>
             );
@@ -198,27 +215,33 @@ export function DocumentsPageClient({ docs: initial, expiringDocs, employees, ve
         </div>
 
         <div className="hidden md:block overflow-x-auto">
-        <table className="table">
-          <thead><tr><th>File</th><th>Type</th><th>Entity</th><th>Expiry</th><th>Uploaded</th><th>By</th><th></th></tr></thead>
-          <tbody>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+              {["File", "Type", "Entity", "Expiry", "Uploaded", "By", ""].map((h) => (
+                <th key={h} className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {filteredDocs.length === 0 ? (
-              <tr><td colSpan={7} className="py-10 text-center text-[13px]" style={{ color: "#A1A1AA" }}>No documents found</td></tr>
+              <tr><td colSpan={7} className="py-10 text-center text-xs text-slate-400 dark:text-slate-500">No documents found</td></tr>
             ) : filteredDocs.map((d) => {
               const days = daysUntilExpiry(d.expiryDate);
               const isExpired = days !== null && days <= 0;
               const isWarning = days !== null && days > 0 && days <= 30;
               return (
-                <tr key={d.id}>
-                  <td><div className="flex items-center gap-2"><FileText className="w-4 h-4 flex-shrink-0" style={{ color: "#A1A1AA" }} /><span className="text-[13px] truncate max-w-[160px]">{d.fileName}</span></div></td>
-                  <td><span className="badge badge-blue">{d.docType}</span></td>
-                  <td className="muted text-[12px]">{d.entityType}</td>
-                  <td>{d.expiryDate ? (<span className="text-[12px] font-medium" style={{ color: isExpired ? "#DC2626" : isWarning ? "#D97706" : "#16A34A" }}>{formatDate(new Date(d.expiryDate))}{isWarning ? ` (${days}d)` : isExpired ? " EXPIRED" : ""}</span>) : <span className="text-[12px]" style={{ color: "#A1A1AA" }}>—</span>}</td>
-                  <td className="muted text-[12px]">{formatDate(new Date(d.createdAt))}</td>
-                  <td className="muted text-[12px]">{d.uploadedBy.name}</td>
-                  <td>
+                <tr key={d.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  <td className="px-4 py-3"><div className="flex items-center gap-2"><FileText className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" /><span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate max-w-[180px]">{d.fileName}</span></div></td>
+                  <td className="px-4 py-3"><span className="inline-flex px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-[11px] font-semibold">{d.docType}</span></td>
+                  <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{d.entityType}</td>
+                  <td className="px-4 py-3">{d.expiryDate ? (<span className={`text-xs font-medium font-mono tabular-nums ${isExpired ? "text-rose-600 dark:text-rose-400" : isWarning ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>{formatDate(new Date(d.expiryDate))}{isWarning ? ` (${days}d)` : isExpired ? " EXPIRED" : ""}</span>) : <span className="text-xs text-slate-400 dark:text-slate-500">—</span>}</td>
+                  <td className="px-4 py-3 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">{formatDate(new Date(d.createdAt))}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{d.uploadedBy.name}</td>
+                  <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
-                      <button onClick={() => handleDownload(d.id)} className="w-7 h-7 rounded flex items-center justify-center text-zinc-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Download"><Download className="w-3.5 h-3.5" /></button>
-                      {role === "ADMIN" && <button onClick={() => handleDelete(d.id)} className="w-7 h-7 rounded flex items-center justify-center text-zinc-400 hover:text-red-500 hover:bg-red-50 transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      <button type="button" onClick={() => handleDownload(d.id)} className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition-colors" title="Download"><Download className="w-3.5 h-3.5" /></button>
+                      {role === "ADMIN" && <button type="button" onClick={() => handleDelete(d.id)} className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>}
                     </div>
                   </td>
                 </tr>
