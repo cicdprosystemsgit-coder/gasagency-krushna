@@ -171,6 +171,12 @@ model Agency {
   verificationExpiresAt DateTime?
   verificationAttempts  Int       @default(0)
 
+  // ── Direct UPI QR Collection Settings (Option 1 — 0% fee) ──
+  upiId                String?
+  upiMerchantName      String?
+  upiQrEnabled         Boolean @default(true)
+  upiFallbackToDefault Boolean @default(true)
+
   // ── Subscription read-only lock (docs/SUBSCRIPTION_LOCK_PLAN.md) ──
   lockMode          SubscriptionLockMode @default(AUTO)
   lockMessage       String? // custom message shown in the agency's banner
@@ -279,6 +285,11 @@ model Agency {
 
   // Personal Finance / Admin Priority Checklist Tasks
   priorityTasks PriorityTask[]
+
+  // Direct UPI QR Payment Requests
+  upiPaymentRequests UpiPaymentRequest[]
+  upiAccounts        AgencyUpiAccount[]
+  upiAssignments     DeliveryBoyUpiAssignment[]
 }
 
 model User {
@@ -418,6 +429,10 @@ model User {
 
   // Personal Finance / Admin Priority Checklist Tasks
   createdPriorityTasks PriorityTask[] @relation("PriorityTask_CreatedBy")
+
+  // Direct UPI QR Payment Requests
+  upiPaymentRequests UpiPaymentRequest[]
+  upiAssignments     DeliveryBoyUpiAssignment[]
 }
 
 model Product {
@@ -543,6 +558,7 @@ model Customer {
   paymentReceipts    PaymentReceipt[] // Phase 2
   officeTransactions OfficeTransaction[]
   regulators         RegulatorRecord[]
+  upiPaymentRequests UpiPaymentRequest[]
 
   @@unique([agencyId, customerCode])
   @@index([agencyId])
@@ -688,8 +704,14 @@ model DeliveryRecord {
   customerCardUrl    String? // Cloudinary URL — customer gas card entry
   additionalImageUrl String? // Cloudinary URL — optional extra proof photo
   photosCapturedAt   DateTime? // When photos were taken (set on first upload)
+  utrNo              String? // Optional UPI Ref / UTR number entered on online confirmation
+  upiAccountId       String?
+  upiAccount         AgencyUpiAccount? @relation(fields: [upiAccountId], references: [id], onDelete: SetNull)
+  upiPaymentRequest  UpiPaymentRequest?
 
   @@index([tripLogId])
+  @@index([agencyId, utrNo])
+  @@index([agencyId, upiAccountId, date])
 }
 
 model CommercialSale {
@@ -1683,9 +1705,10 @@ model PersonalAccount {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
-  transactions    PersonalTransaction[]
-  udhaariGiven    PersonalUdhaari[]     @relation("UdhaariFromAccount")
-  udhaariReceived PersonalUdhaari[]     @relation("UdhaariToAccount")
+  transactions      PersonalTransaction[]
+  udhaariGiven      PersonalUdhaari[]     @relation("UdhaariFromAccount")
+  udhaariReceived   PersonalUdhaari[]     @relation("UdhaariToAccount")
+  linkedUpiAccounts AgencyUpiAccount[]
 
   @@index([agencyId, ownerId])
 }
@@ -2395,4 +2418,80 @@ model PriorityTask {
 
   @@index([agencyId, status, dueDate])
   @@index([agencyId, createdById, status])
+}
+
+// ─── Direct UPI QR Payment Requests (No Payment Gateway — 0% Fee) ───────────
+
+model AgencyUpiAccount {
+  id                      String                     @id @default(cuid())
+  agencyId                String
+  agency                  Agency                     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  label                   String
+  upiId                   String
+  merchantName            String
+  provider                String                     @default("UPI") // PhonePe Business | Paytm Business | GPay Business | Bank UPI | UPI
+  linkedPersonalAccountId String?
+  linkedPersonalAccount   PersonalAccount?           @relation(fields: [linkedPersonalAccountId], references: [id], onDelete: SetNull)
+  isDefault               Boolean                    @default(false)
+  isActive                Boolean                    @default(true)
+  notes                   String?
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+
+  assignments        DeliveryBoyUpiAssignment[]
+  upiPaymentRequests UpiPaymentRequest[]
+  deliveries         DeliveryRecord[]
+
+  @@unique([agencyId, upiId])
+  @@index([agencyId, isActive, isDefault])
+}
+
+model DeliveryBoyUpiAssignment {
+  id           String           @id @default(cuid())
+  agencyId     String
+  agency       Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  upiAccountId String
+  upiAccount   AgencyUpiAccount @relation(fields: [upiAccountId], references: [id], onDelete: Cascade)
+  isPrimary    Boolean          @default(false)
+  assignedById String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([userId, upiAccountId])
+  @@index([agencyId, userId])
+  @@index([agencyId, upiAccountId])
+}
+
+model UpiPaymentRequest {
+  id               String            @id @default(cuid())
+  agencyId         String
+  agency           Agency            @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  deliveryBoyId    String
+  deliveryBoy      User              @relation(fields: [deliveryBoyId], references: [id], onDelete: Cascade)
+  customerId       String?
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  deliveryRecordId String?           @unique
+  deliveryRecord   DeliveryRecord?   @relation(fields: [deliveryRecordId], references: [id], onDelete: SetNull)
+  upiAccountId     String?
+  upiAccount       AgencyUpiAccount? @relation(fields: [upiAccountId], references: [id], onDelete: SetNull)
+  amount           Float
+  upiId            String
+  merchantName     String
+  txnRef           String            @unique
+  paymentApp       String            @default("UPI")
+  status           String            @default("PENDING") // PENDING | CONFIRMED | CANCELLED
+  utrNo            String?
+  note             String?
+  confirmedAt      DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([agencyId, createdAt])
+  @@index([agencyId, deliveryBoyId, createdAt])
+  @@index([agencyId, upiAccountId, createdAt])
+  @@index([agencyId, status, createdAt])
+  @@index([agencyId, utrNo])
 }

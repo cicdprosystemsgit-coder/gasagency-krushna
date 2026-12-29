@@ -1,42 +1,50 @@
 "use client";
 
-import { ErrorPageShell } from "@/components/ui/ErrorPageShell";
-import { WifiOff, AlertTriangle, RefreshCw, Home } from "lucide-react";
+import { useState } from "react";
+import { WifiOff, RefreshCw } from "lucide-react";
 
 export default function OfflinePage() {
-  const handleRetry = () => {
-    if (typeof window !== "undefined") {
-      window.location.reload();
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function handleRetry() {
+    setChecking(true);
+    setMessage("");
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setTimeout(() => {
+        setChecking(false);
+        setMessage("Still offline. Please check your mobile data or Wi-Fi.");
+      }, 400);
+      return;
     }
-  };
+    window.location.href = "/";
+  }
 
   return (
-    <ErrorPageShell
-      iconBg="linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)"
-      iconBorder="1px solid #cbd5e1"
-      iconColor="#475569"
-      icon={<WifiOff className="w-10 h-10" />}
-      pingColor="rgba(71, 85, 105, 0.07)"
-      badgeBg="#f1f5f9"
-      badgeBorder="1px solid #cbd5e1"
-      badgeColor="#334155"
-      badgeIcon={<WifiOff className="w-3 h-3" />}
-      badgeLabel="Network Connection Offline"
-      heading="You are offline"
-      body="We couldn't connect to the server. Please check your internet connection and try reloading the page."
-      primaryOnClick={handleRetry}
-      primaryLabel="Try reloading"
-      primaryIcon={<RefreshCw className="w-4 h-4" />}
-      secondaryHref="/"
-      secondaryLabel="Back to Home"
-      secondaryIcon={<Home className="w-4 h-4" />}
-      infoBg="#f8fafc"
-      infoBorder="1px solid #cbd5e1"
-      infoIcon={<AlertTriangle className="w-4 h-4" />}
-      infoIconColor="#475569"
-      infoTitle="Offline Mode"
-      infoBody="Some pages you visited before going offline might still load using cached data. New submissions will require connection."
-      footerNote="GasAgency Enterprise Platform · Offline Capability"
-    />
+    <div className="min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-7 text-center shadow-2xl space-y-5">
+        <div className="w-16 h-16 mx-auto rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+          <WifiOff className="w-8 h-8" />
+        </div>
+        <div className="space-y-1.5">
+          <h1 className="text-lg font-bold text-white">No Internet Connection</h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Could not load GasAgency. Please check your mobile data or Wi-Fi connection and try again.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={checking}
+          onClick={handleRetry}
+          className="w-full h-10 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-70 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`w-4 h-4 ${checking ? "animate-spin" : ""}`} />
+          {checking ? "Checking connection…" : "Retry Connection"}
+        </button>
+        {message && (
+          <p className="text-[11px] text-rose-300">{message}</p>
+        )}
+      </div>
+    </div>
   );
 }

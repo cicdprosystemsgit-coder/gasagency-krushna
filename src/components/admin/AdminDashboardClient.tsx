@@ -401,7 +401,7 @@ type ApprovalTab = "summaries" | "loads" | "claims" | "audit";
 type StockFilter = "all" | "cylinders" | "low";
 type AttendanceMonitorTab = "all" | "punched" | "late" | "unpunched" | "regularizations";
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 const EXPENSE_BAR_COLORS = ["#2563EB", "#0D9488", "#D97706", "#64748B", "#94A3B8"];
 
@@ -650,8 +650,8 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
     if (data.governance.counts.deliveryLoads > 0) return "loads";
     if (
       data.governance.counts.leaveRequests +
-        data.governance.counts.salaryRequests +
-        data.governance.counts.employeeExpenses >
+      data.governance.counts.salaryRequests +
+      data.governance.counts.employeeExpenses >
       0
     ) {
       return "claims";
@@ -750,20 +750,20 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
     const res =
       todoModal.mode === "create"
         ? await createPriorityTask({
-            title: todoModal.title.trim(),
-            description: todoModal.description.trim() || null,
-            category: todoModal.category,
-            priority: todoModal.priority,
-            dueDate: todoModal.dueDate || null,
-          })
+          title: todoModal.title.trim(),
+          description: todoModal.description.trim() || null,
+          category: todoModal.category,
+          priority: todoModal.priority,
+          dueDate: todoModal.dueDate || null,
+        })
         : await updatePriorityTask(todoModal.id!, {
-            title: todoModal.title.trim(),
-            description: todoModal.description.trim() || null,
-            category: todoModal.category,
-            priority: todoModal.priority,
-            status: todoModal.status,
-            dueDate: todoModal.dueDate || null,
-          });
+          title: todoModal.title.trim(),
+          description: todoModal.description.trim() || null,
+          category: todoModal.category,
+          priority: todoModal.priority,
+          status: todoModal.status,
+          dueDate: todoModal.dueDate || null,
+        });
     setTodoBusyId(null);
     if (res.error) {
       toast.error(res.error);
@@ -1344,8 +1344,8 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                   {windowKey === "30d"
                     ? "30-day daily cashflow comparison"
                     : windowKey === "today"
-                    ? "7-day trend (including today)"
-                    : "7-day daily cashflow comparison"}
+                      ? "7-day trend (including today)"
+                      : "7-day daily cashflow comparison"}
                 </p>
               </div>
               <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
@@ -2221,8 +2221,8 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                           day.ratePct >= 80
                             ? "bg-emerald-500"
                             : day.ratePct >= 50
-                            ? "bg-amber-500"
-                            : "bg-rose-500"
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
                         )}
                         style={{ width: `${day.ratePct}%` }}
                       />
@@ -2288,45 +2288,45 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                     {attendance.regularizations.map((reg) => {
                       const regMeta = REQUEST_KIND_META.REGULARIZATION;
                       return (
-                      <div key={reg.id} className={cn("px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30", regMeta.borderLeft)}>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                            <span className={cn("text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0", regMeta.badge)}>
-                              {regMeta.label}
-                            </span>
-                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {reg.employeeName}
+                        <div key={reg.id} className={cn("px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30", regMeta.borderLeft)}>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              <span className={cn("text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0", regMeta.badge)}>
+                                {regMeta.label}
+                              </span>
+                              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {reg.employeeName}
+                              </p>
+                              <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400">({formatDate(reg.date)})</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {reg.reason}
                             </p>
-                            <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400">({formatDate(reg.date)})</span>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {reg.reason}
-                          </p>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyActionId === reg.id}
+                              onClick={() => handleQuickApprove(reg.id, "REGULARIZATION")}
+                              title="Approve regularization"
+                              className="inline-flex items-center justify-center w-6 h-6 rounded border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              {busyActionId === reg.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyActionId === reg.id}
+                              onClick={() => {
+                                setRejectTarget({ id: reg.id, kind: "REGULARIZATION", label: reg.employeeName });
+                                setRejectNote("");
+                              }}
+                              title="Reject regularization"
+                              className="inline-flex items-center justify-center w-6 h-6 rounded border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busyActionId === reg.id}
-                            onClick={() => handleQuickApprove(reg.id, "REGULARIZATION")}
-                            title="Approve regularization"
-                            className="inline-flex items-center justify-center w-6 h-6 rounded border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 disabled:opacity-50"
-                          >
-                            {busyActionId === reg.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyActionId === reg.id}
-                            onClick={() => {
-                              setRejectTarget({ id: reg.id, kind: "REGULARIZATION", label: reg.employeeName });
-                              setRejectNote("");
-                            }}
-                            title="Reject regularization"
-                            className="inline-flex items-center justify-center w-6 h-6 rounded border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
                       );
                     })}
                   </div>
@@ -2403,8 +2403,8 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                   activeClosings.netVariance > 0
                     ? "border-t-2 border-t-amber-500"
                     : activeClosings.totalCount > 0 && activeClosings.pendingCount === 0
-                    ? "border-t-2 border-t-emerald-500"
-                    : ""
+                      ? "border-t-2 border-t-emerald-500"
+                      : ""
                 )}
               >
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -2944,10 +2944,10 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
               windowKey === "today"
                 ? monitoring.todayDateKey
                 : (() => {
-                    const d = new Date(`${monitoring.todayDateKey}T12:00:00Z`);
-                    d.setUTCDate(d.getUTCDate() - (windowKey === "7d" ? 6 : 29));
-                    return d.toISOString().slice(0, 10);
-                  })();
+                  const d = new Date(`${monitoring.todayDateKey}T12:00:00Z`);
+                  d.setUTCDate(d.getUTCDate() - (windowKey === "7d" ? 6 : 29));
+                  return d.toISOString().slice(0, 10);
+                })();
             const windowArrivals = monitoring.recentPlantArrivals.filter(
               (g) => g.dateKey >= windowCutoffKey
             );
@@ -3067,34 +3067,34 @@ export function AdminDashboardClient({ data }: { data: AdminDashboardData }) {
                   )}
                 </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                  Open Customer Complaints ({kpis.openComplaintsCount})
-                </span>
-                <Link href="/admin/complaints" className="text-xs font-medium hover:underline" style={{ color: brand }}>
-                  Resolve
-                </Link>
-              </div>
-              {monitoring.recentComplaints.length === 0 ? (
-                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                  Zero open customer complaints.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {monitoring.recentComplaints.slice(0, 2).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate text-slate-700 dark:text-slate-300">
-                        {c.customerName} <span className="text-slate-400">({c.category.replace(/_/g, " ")})</span>
-                      </span>
-                      <StatusChip status={c.status} />
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Open Customer Complaints ({kpis.openComplaintsCount})
+                    </span>
+                    <Link href="/admin/complaints" className="text-xs font-medium hover:underline" style={{ color: brand }}>
+                      Resolve
+                    </Link>
+                  </div>
+                  {monitoring.recentComplaints.length === 0 ? (
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                      Zero open customer complaints.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {monitoring.recentComplaints.slice(0, 2).map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate text-slate-700 dark:text-slate-300">
+                            {c.customerName} <span className="text-slate-400">({c.category.replace(/_/g, " ")})</span>
+                          </span>
+                          <StatusChip status={c.status} />
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
-          );
+              </div>
+            );
           })()}
         </section>
 

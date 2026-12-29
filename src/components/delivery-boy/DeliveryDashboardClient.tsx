@@ -28,6 +28,7 @@ import {
   Package,
   Phone,
   Plus,
+  QrCode,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -237,6 +238,11 @@ export function DeliveryDashboardClient({ data }: { data: DeliveryDashboardData 
       label: data.labels.myDeliveries,
       href: "/delivery-boy/my-deliveries",
       icon: <Truck className="w-3.5 h-3.5" />,
+    },
+    data.permissions.hasDeliveries && {
+      label: "UPI QR Collect",
+      href: "/delivery-boy/upi-collect",
+      icon: <QrCode className="w-3.5 h-3.5" />,
     },
     data.permissions.hasDeliveries && {
       label: "Load Request",

@@ -362,3 +362,176 @@ test("portalToken: accepts only 32-char lowercase hex tokens (M8)", () => {
     assert.equal(isValidPortalToken(bad), false, `should reject ${bad}`);
   }
 });
+
+// ── Direct UPI QR settings & payment verification ───────────────────────────
+import {
+  AgencyUpiSettingsSchema,
+  ConfirmUpiPaymentRequestSchema,
+  CreateUpiPaymentRequestSchema,
+} from "../src/lib/validation/upi";
+import { buildUpiPaymentUri, isValidUpiId } from "../src/lib/upi";
+
+run("AgencyUpiSettings", AgencyUpiSettingsSchema, [
+  ["valid merchant UPI", { upiId: "Agency.Gas@YBL", upiMerchantName: "Sharma Gas", upiQrEnabled: true }, true],
+  ["disabled without UPI", { upiId: "", upiMerchantName: "", upiQrEnabled: false }, true],
+  ["invalid UPI missing @", { upiId: "agencyokaxis", upiMerchantName: "Test", upiQrEnabled: true }, false],
+  ["invalid UPI spaces", { upiId: "agency @okaxis", upiMerchantName: "Test", upiQrEnabled: true }, false],
+]);
+
+run("CreateUpiPaymentRequest", CreateUpiPaymentRequestSchema, [
+  ["valid amount", { amount: 850, customerId: ID, paymentApp: "PhonePe", note: "Refill" }, true],
+  ["zero amount", { amount: 0, paymentApp: "UPI" }, false],
+  ["negative amount", { amount: -100, paymentApp: "UPI" }, false],
+  ["bad customerId", { amount: 850, customerId: "../etc", paymentApp: "UPI" }, false],
+]);
+
+run("ConfirmUpiPaymentRequest", ConfirmUpiPaymentRequestSchema, [
+  ["valid with 12-digit UTR", { requestId: ID, utrNo: "4321 9876 5432", paymentApp: "GPay" }, true],
+  ["valid without UTR", { requestId: ID, utrNo: "", paymentApp: "PhonePe" }, true],
+  ["too short UTR", { requestId: ID, utrNo: "123", paymentApp: "UPI" }, false],
+  ["bad UTR chars", { requestId: ID, utrNo: "4321-9876!", paymentApp: "UPI" }, false],
+]);
+
+test("UPI URI builder formats amount, merchant name, and %20 spaces", () => {
+  assert.equal(isValidUpiId("sharma.gas@okaxis"), true);
+  const uri = buildUpiPaymentUri({
+    upiId: "Sharma.Gas@OKAXIS",
+    merchantName: "Sharma Gas Agency",
+    amount: 850,
+    txnRef: "GAS123",
+    note: "Cylinder #1",
+  });
+  assert.equal(
+    uri,
+    "upi://pay?pa=sharma.gas%40okaxis&pn=Sharma%20Gas%20Agency&am=850.00&cu=INR&tr=GAS123&tn=Cylinder%20%231"
+  );
+});
+
+test("DeliveryForm accepts valid UTR and rejects malformed UTR", () => {
+  const ok = DeliveryFormSchema.safeParse({
+    deliveredQty: "1",
+    cashCollected: "850",
+    paymentMode: "PhonePe",
+    date: today,
+    utrNo: "432198765432",
+  });
+  assert.equal(ok.success, true);
+
+  const bad = DeliveryFormSchema.safeParse({
+    deliveredQty: "1",
+    cashCollected: "850",
+    paymentMode: "PhonePe",
+    date: today,
+    utrNo: "12",
+  });
+  assert.equal(bad.success, false);
+});
+
+// ── Multi-UPI Accounts & Delivery Boy Assignment ─────────────────────────────
+import {
+  AgencyUpiAccountSchema,
+  AssignDeliveryBoyUpiSchema,
+  UpiGlobalPolicySchema,
+} from "../src/lib/validation/upi";
+import { selectDeliveryBoyUpiAccounts } from "../src/lib/upi-accounts";
+
+run("AgencyUpiAccount", AgencyUpiAccountSchema, [
+  ["valid merchant account", { label: "Ramesh Paytm", upiId: "Ramesh.Gas@PAYTM", merchantName: "Sharma Gas", provider: "Paytm Business", isDefault: true, isActive: true }, true],
+  ["short label rejected", { label: "A", upiId: "a@ybl", merchantName: "Sharma Gas" }, false],
+  ["bad upiId rejected", { label: "Ramesh", upiId: "not-a-upi", merchantName: "Sharma Gas" }, false],
+]);
+
+run("AssignDeliveryBoyUpi", AssignDeliveryBoyUpiSchema, [
+  ["valid single primary", { userId: ID, upiAccountIds: [ID], primaryUpiAccountId: ID }, true],
+  ["valid empty clear", { userId: ID, upiAccountIds: [], primaryUpiAccountId: null }, true],
+  ["primary outside assigned list rejected", { userId: ID, upiAccountIds: [ID], primaryUpiAccountId: "other123" }, false],
+]);
+
+run("UpiGlobalPolicy", UpiGlobalPolicySchema, [
+  ["valid policy", { upiQrEnabled: true, upiFallbackToDefault: false }, true],
+]);
+
+test("selectDeliveryBoyUpiAccounts resolves primary assigned, fallback ON/OFF, and disabled", () => {
+  const acc1 = { id: "u1", label: "Ramesh QR", upiId: "ramesh@paytm", merchantName: "Gas", provider: "Paytm Business", isDefault: false, isActive: true };
+  const acc2 = { id: "u2", label: "Commercial QR", upiId: "comm@ybl", merchantName: "Gas", provider: "PhonePe Business", isDefault: true, isActive: true };
+  const accInactive = { id: "u3", label: "Old QR", upiId: "old@ybl", merchantName: "Gas", provider: "UPI", isDefault: false, isActive: false };
+
+  // Multiple assigned -> primary sorted first
+  const multi = selectDeliveryBoyUpiAccounts({
+    upiQrEnabled: true,
+    upiFallbackToDefault: false,
+    assignments: [
+      { upiAccountId: "u2", isPrimary: false, upiAccount: acc2 },
+      { upiAccountId: "u1", isPrimary: true, upiAccount: acc1 },
+      { upiAccountId: "u3", isPrimary: false, upiAccount: accInactive },
+    ],
+    agencyAccounts: [acc1, acc2],
+  });
+  assert.equal(multi.accounts.length, 2);
+  assert.equal(multi.primaryAccountId, "u1");
+  assert.equal(multi.accounts[0].source, "ASSIGNED");
+
+  // Unassigned with fallback ON -> uses agency default
+  const fallbackOn = selectDeliveryBoyUpiAccounts({
+    upiQrEnabled: true,
+    upiFallbackToDefault: true,
+    assignments: [],
+    agencyAccounts: [acc1, acc2],
+  });
+  assert.equal(fallbackOn.accounts.length, 1);
+  assert.equal(fallbackOn.primaryAccountId, "u2");
+  assert.equal(fallbackOn.accounts[0].source, "AGENCY_DEFAULT");
+
+  // Unassigned with fallback OFF -> empty
+  const fallbackOff = selectDeliveryBoyUpiAccounts({
+    upiQrEnabled: true,
+    upiFallbackToDefault: false,
+    assignments: [],
+    agencyAccounts: [acc1, acc2],
+  });
+  assert.equal(fallbackOff.accounts.length, 0);
+  assert.equal(fallbackOff.primaryAccountId, null);
+
+  // Globally disabled -> empty even with assignments
+  const disabled = selectDeliveryBoyUpiAccounts({
+    upiQrEnabled: false,
+    upiFallbackToDefault: true,
+    assignments: [{ upiAccountId: "u1", isPrimary: true, upiAccount: acc1 }],
+    agencyAccounts: [acc1, acc2],
+  });
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.accounts.length, 0);
+});
+
+import { resolveDeliveryOnlineAmount } from "../src/lib/upi";
+
+test("resolveDeliveryOnlineAmount computes exact online portion per mode & customer type", () => {
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "CASH", partialCollectionMode: null, effectiveCash: 850, effectiveCredit: 0, customerType: "DOMESTIC" }),
+    0
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "CREDIT", partialCollectionMode: null, effectiveCash: 0, effectiveCredit: 850, customerType: "COMMERCIAL" }),
+    0
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "Paybook", partialCollectionMode: null, effectiveCash: 850, effectiveCredit: 0, customerType: "DOMESTIC" }),
+    0
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "PhonePe", partialCollectionMode: null, effectiveCash: 850, effectiveCredit: 0, customerType: "DOMESTIC" }),
+    850
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "PARTIAL", partialCollectionMode: "GPay", effectiveCash: 350, effectiveCredit: 500, customerType: "DOMESTIC" }),
+    500
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "PARTIAL", partialCollectionMode: "Paytm", effectiveCash: 600, effectiveCredit: 1200, customerType: "COMMERCIAL" }),
+    600
+  );
+  assert.equal(
+    resolveDeliveryOnlineAmount({ paymentMode: "PARTIAL", partialCollectionMode: "CASH", effectiveCash: 600, effectiveCredit: 1200, customerType: "COMMERCIAL" }),
+    0
+  );
+});

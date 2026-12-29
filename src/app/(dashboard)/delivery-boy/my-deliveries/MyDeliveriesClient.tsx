@@ -12,9 +12,12 @@ import {
   Building2, Phone, MapPin, FileText, Cylinder, IndianRupee,
   Barcode, RotateCcw, Clock, CalendarDays, CreditCard,
   AlertCircle, Check, Camera, UploadCloud, Loader2, Eye, X,
-  ClipboardCheck, Trash2,
+  ClipboardCheck, Trash2, QrCode, ShieldCheck,
 } from "lucide-react";
 import { createDeliveryRecord, createMultipleDeliveryRecords } from "@/app/actions/deliveries";
+import { confirmUpiPaymentRequest, createUpiPaymentRequest, cancelUpiPaymentRequest } from "@/app/actions/upi-payments";
+import { UpiQrCode } from "@/components/ui/UpiQrCode";
+import type { UpiAccountSelectionResult } from "@/lib/upi-accounts";
 import { submitDeliveryCountRequest } from "@/app/actions/delivery-count-requests";
 import { CalendarPicker } from "@/components/ui/CalendarPicker";
 import { useLocation } from "@/hooks/useLocation";
@@ -60,6 +63,8 @@ export interface DeliveryRecord {
   deliveryLat?: number | null;
   deliveryLng?: number | null;
   deliveryAccuracy?: number | null;
+  utrNo?: string | null;
+  upiAccount?: { id: string; label: string; upiId: string } | null;
 }
 
 interface AssignedVehicle {
@@ -84,6 +89,7 @@ interface Props {
   userName?: string;
   assignedVehicle?: AssignedVehicle | null;
   todayTrip?: TodayTrip | null;
+  upiSelection?: UpiAccountSelectionResult;
   todayCountRequest?: {
     id: string;
     status: string;
@@ -952,6 +958,10 @@ interface DeliveryForm {
   notes: string;
   date: string;
   otherPaymentApp?: string;        // Custom app name for main "Others" payment mode
+  utrNo: string;                   // Optional UPI Ref / UTR number
+  upiAccountId: string;            // Assigned UPI account ID receiving online payment
+  upiRequestId: string;            // Linked UpiPaymentRequest ID if QR was generated
+  upiQrConfirmed: boolean;         // Delivery boy visually confirmed payment screen
 }
 
 function calcAutoPayment(
@@ -992,6 +1002,7 @@ function Step2DeliveryDetails({
   hasAssignedProducts,
   loadedCountMap,
   assignedCountMap,
+  upiSelection,
 }: {
   customers: CustomerRecord[];
   products: ProductRecord[];
@@ -1006,7 +1017,18 @@ function Step2DeliveryDetails({
   hasAssignedProducts?: boolean;
   loadedCountMap?: Map<string, number>;
   assignedCountMap?: Map<string, number>;
+  upiSelection?: UpiAccountSelectionResult;
 }) {
+  const [qrPanel, setQrPanel] = useState<{
+    requestId: string;
+    upiUri: string;
+    upiId: string;
+    merchantName: string;
+    amount: number;
+    txnRef: string;
+  } | null>(null);
+  const [qrError, setQrError] = useState("");
+  const [qrBusy, setQrBusy] = useState(false);
   const customer = customers[0];
   const isMulti = customers.length > 1;
   const selectedProduct = products.find((p) => p.id === form.productId);
@@ -1017,6 +1039,120 @@ function Step2DeliveryDetails({
   const totalValue = productSubtotal + extraCharge;
 
   const isDomestic = customers.every((c) => c.type === "DOMESTIC");
+
+  // Resolve online amount & app name if an online UPI method is active
+  const isDirectOnlineMode = ["PhonePe", "GPay", "Paytm", "Others"].includes(form.paymentMode);
+  const isDomesticPartialOnline =
+    form.paymentMode === "PARTIAL" &&
+    isDomestic &&
+    ["PhonePe", "GPay", "Paytm", "Others"].includes(form.partialCollectionMode);
+  const isCommercialPartialOnline =
+    form.paymentMode === "PARTIAL" &&
+    !isDomestic &&
+    ["PhonePe", "GPay", "Paytm", "Others"].includes(form.partialCollectionMode);
+
+  const showOnlineUpiSection = isDirectOnlineMode || isDomesticPartialOnline || isCommercialPartialOnline;
+  const perCustomerOnlineAmt = isDirectOnlineMode
+    ? Number(form.cashCollected) || 0
+    : isDomesticPartialOnline
+    ? Number(form.creditAmount) || 0
+    : isCommercialPartialOnline
+    ? Number(form.cashCollected) || 0
+    : 0;
+  const totalQrAmount = Math.round(perCustomerOnlineAmt * customers.length * 100) / 100;
+  const activeOnlineApp = isDirectOnlineMode
+    ? form.paymentMode === "Others"
+      ? (form.otherPaymentApp || "UPI").trim()
+      : form.paymentMode
+    : form.partialCollectionMode === "Others"
+    ? (form.partialCollectionOther || "UPI").trim()
+    : form.partialCollectionMode || "UPI";
+
+  const availableUpiAccounts = upiSelection?.accounts ?? [];
+  const activeUpiAccount =
+    availableUpiAccounts.find((a) => a.id === form.upiAccountId) ??
+    availableUpiAccounts.find((a) => a.id === upiSelection?.primaryAccountId) ??
+    availableUpiAccounts[0] ??
+    null;
+
+  async function handleGenerateQr() {
+    if (totalQrAmount <= 0) {
+      setQrError("Enter an online amount greater than ₹0 first.");
+      return;
+    }
+    setQrError("");
+    setQrBusy(true);
+    try {
+      const res = await createUpiPaymentRequest({
+        amount: totalQrAmount,
+        customerId: customers.length === 1 ? customers[0].id : null,
+        upiAccountId:
+          activeUpiAccount && activeUpiAccount.id !== "legacy-default"
+            ? activeUpiAccount.id
+            : null,
+        paymentApp: activeOnlineApp,
+        note:
+          customers.length === 1
+            ? `${customers[0].name} - ${selectedProduct?.name || "Cylinder"}`
+            : `${customers.length} deliveries`,
+      });
+      if ("error" in res && res.error) {
+        setQrError(res.error);
+        return;
+      }
+      if ("request" in res && res.request && res.upiUri) {
+        setQrPanel({
+          requestId: res.request.id,
+          upiUri: res.upiUri,
+          upiId: res.request.upiId,
+          merchantName: res.request.merchantName,
+          amount: Number(res.request.amount),
+          txnRef: res.request.txnRef,
+        });
+        onChange({
+          upiRequestId: res.request.id,
+          upiAccountId: activeUpiAccount?.id ?? "",
+          upiQrConfirmed: false,
+        });
+      }
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleConfirmQrPaid() {
+    if (!qrPanel) return;
+    setQrError("");
+    setQrBusy(true);
+    try {
+      const res = await confirmUpiPaymentRequest({
+        requestId: qrPanel.requestId,
+        utrNo: form.utrNo.trim() || null,
+        paymentApp: activeOnlineApp,
+      });
+      if ("error" in res && res.error) {
+        setQrError(res.error);
+        return;
+      }
+      onChange({ upiRequestId: qrPanel.requestId, upiQrConfirmed: true });
+      setQrPanel(null);
+      toast.success("UPI payment marked as confirmed!");
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleCancelQr() {
+    if (!qrPanel) return;
+    setQrBusy(true);
+    try {
+      await cancelUpiPaymentRequest(qrPanel.requestId);
+      setQrPanel(null);
+      onChange({ upiRequestId: "", upiQrConfirmed: false });
+    } finally {
+      setQrBusy(false);
+    }
+  }
 
   // ── Payment mode chip options ─────────────────────────────────────────────
   // DOMESTIC: no Credit/Udhari; COMMERCIAL: full set including Credit/Udhari
@@ -1391,6 +1527,9 @@ function Step2DeliveryDetails({
                     partialCollectionMode: isDomestic ? "PhonePe" : "CASH",
                     partialCollectionOther: "",
                     otherPaymentApp: "",
+                    utrNo: "",
+                    upiRequestId: "",
+                    upiQrConfirmed: false,
                   })}
                   className={`flex items-center gap-2 px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                     active
@@ -1679,6 +1818,143 @@ function Step2DeliveryDetails({
                 </div>
               </>
             )}
+            {/* ── Direct UPI QR Code Generator & UTR Confirmation (0% Fee) ── */}
+            {showOnlineUpiSection && (
+              <div className="rounded-lg border border-blue-200 dark:border-blue-800/60 bg-white dark:bg-slate-900/80 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        Direct UPI QR Payment ({activeOnlineApp})
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {upiSelection?.enabled && activeUpiAccount
+                          ? `Money goes straight to ${activeUpiAccount.label} (${activeUpiAccount.upiId})`
+                          : !upiSelection?.enabled
+                          ? "Direct UPI QR payments are disabled in System Settings."
+                          : "No UPI / Merchant account is assigned to you yet."}
+                      </p>
+                    </div>
+                  </div>
+                  {form.upiQrConfirmed && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                      <CheckCircle2 className="w-3 h-3" /> Paid &amp; Confirmed
+                    </span>
+                  )}
+                </div>
+
+                {upiSelection?.enabled && availableUpiAccounts.length > 1 && !qrPanel && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      Merchant / UPI Account
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableUpiAccounts.map((acc) => {
+                        const selected = acc.id === activeUpiAccount?.id;
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() =>
+                              onChange({
+                                upiAccountId: acc.id,
+                                upiRequestId: "",
+                                upiQrConfirmed: false,
+                              })
+                            }
+                            className={`px-2.5 py-1.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+                              selected
+                                ? "border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold"
+                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {acc.label} ({acc.upiId})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {qrError && (
+                  <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[11px] flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{qrError}</span>
+                  </div>
+                )}
+
+                {upiSelection?.enabled && activeUpiAccount && !qrPanel && (
+                  <button
+                    type="button"
+                    disabled={qrBusy || totalQrAmount <= 0}
+                    onClick={handleGenerateQr}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    {qrBusy
+                      ? "Generating QR..."
+                      : form.upiQrConfirmed
+                      ? `Regenerate UPI QR (₹${totalQrAmount.toFixed(0)})`
+                      : `Generate Payment QR (₹${totalQrAmount > 0 ? totalQrAmount.toFixed(0) : "0"})`}
+                  </button>
+                )}
+
+                {qrPanel && (
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                    <UpiQrCode
+                      upiUri={qrPanel.upiUri}
+                      upiId={qrPanel.upiId}
+                      merchantName={qrPanel.merchantName}
+                      amount={qrPanel.amount}
+                      txnRef={qrPanel.txnRef}
+                      size={185}
+                      showOpenAppButton
+                    />
+                    <div className="p-2.5 rounded-md bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200">
+                      <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        Visually check <strong>&ldquo;Payment Successful&rdquo;</strong> on the customer&apos;s phone before confirming.
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={qrBusy}
+                        onClick={handleConfirmQrPaid}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {qrBusy ? "Confirming..." : "Confirm Paid"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={qrBusy}
+                        onClick={handleCancelQr}
+                        className="px-3 py-2 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    UPI Ref / UTR Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.utrNo}
+                    onChange={(e) => onChange({ utrNo: e.target.value.toUpperCase() })}
+                    placeholder="e.g. 432198765432 (12-digit UTR)"
+                    maxLength={35}
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* ── Pending payment field when delivery has pending cylinders or shortfall ── */}
             {(Number(form.pendingQty) > 0 || Number(form.pendingAmount) > 0) && form.paymentMode !== "PARTIAL" && (
               <div>
@@ -2044,6 +2320,7 @@ function Step3Review({
           warn: true,
         }
       : null,
+    form.utrNo ? { label: "UPI Ref / UTR", value: `${form.utrNo}${form.upiQrConfirmed ? " (QR Confirmed)" : ""}`, mono: true, highlight: true } : form.upiQrConfirmed ? { label: "UPI QR Status", value: "Confirmed Paid by Delivery Agent", highlight: true } : null,
     form.notes ? { label: "Notes", value: form.notes } : null,
   ].filter(Boolean);
 
@@ -2149,6 +2426,7 @@ export function MyDeliveriesClient({
   assignedVehicle,
   todayTrip,
   todayCountRequest,
+  upiSelection,
 }: Props) {
   const router = useRouter();
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>(initialDeliveries);
@@ -2319,6 +2597,10 @@ export function MyDeliveriesClient({
     notes: "",
     date: todayStr(),
     otherPaymentApp: "",
+    utrNo: "",
+    upiAccountId: upiSelection?.primaryAccountId ?? upiSelection?.accounts[0]?.id ?? "",
+    upiRequestId: "",
+    upiQrConfirmed: false,
   });
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -2464,6 +2746,10 @@ export function MyDeliveriesClient({
       notes: "",
       date: todayStr(),
       otherPaymentApp: "",
+      utrNo: "",
+      upiAccountId: upiSelection?.primaryAccountId ?? upiSelection?.accounts[0]?.id ?? "",
+      upiRequestId: "",
+      upiQrConfirmed: false,
     });
     setFormError("");
     resetLocation();
@@ -2544,6 +2830,11 @@ export function MyDeliveriesClient({
     if (proofPhotos.paymentReceiptUrl) fd.append("paymentReceiptUrl", proofPhotos.paymentReceiptUrl);
     if (proofPhotos.customerCardUrl) fd.append("customerCardUrl", proofPhotos.customerCardUrl);
     if (proofPhotos.additionalImageUrl) fd.append("additionalImageUrl", proofPhotos.additionalImageUrl);
+    if (form.utrNo.trim()) fd.append("utrNo", form.utrNo.trim());
+    if (form.upiAccountId && form.upiAccountId !== "legacy-default") {
+      fd.append("upiAccountId", form.upiAccountId);
+    }
+    if (selectedCustomers.length === 1 && form.upiRequestId) fd.append("upiRequestId", form.upiRequestId);
 
     startTransition(async () => {
       if (selectedCustomers.length === 1) {
@@ -3070,7 +3361,25 @@ export function MyDeliveriesClient({
                 customers={selectedCustomers}
                 products={availableProducts}
                 form={form}
-                onChange={(f) => setForm((prev) => ({ ...prev, ...f }))}
+                onChange={(f) =>
+                  setForm((prev) => {
+                    const next = { ...prev, ...f };
+                    const amountChanged =
+                      ("cashCollected" in f && f.cashCollected !== prev.cashCollected) ||
+                      ("creditAmount" in f && f.creditAmount !== prev.creditAmount) ||
+                      ("paymentMode" in f && f.paymentMode !== prev.paymentMode) ||
+                      ("partialCollectionMode" in f &&
+                        f.partialCollectionMode !== prev.partialCollectionMode);
+                    const explicitlyTouchingQr =
+                      "upiRequestId" in f || "upiQrConfirmed" in f;
+                    if (amountChanged && !explicitlyTouchingQr && (prev.upiRequestId || prev.upiQrConfirmed)) {
+                      next.upiRequestId = "";
+                      next.upiQrConfirmed = false;
+                      toast.info("Amount or mode changed — please regenerate the UPI QR.");
+                    }
+                    return next;
+                  })
+                }
                 error={formError}
                 proofPhotos={proofPhotos}
                 photoUploading={photoUploading}
@@ -3080,6 +3389,7 @@ export function MyDeliveriesClient({
                 hasAssignedProducts={hasAssignedProducts}
                 loadedCountMap={loadedProductMap}
                 assignedCountMap={assignedProductMap}
+                upiSelection={upiSelection}
               />
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={() => { setStep(1); setFormError(""); }}
@@ -3205,6 +3515,11 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
                 </div>
                 <PaymentBadge mode={d.paymentMode || "CASH"} />
               </div>
+              {(d.utrNo || d.upiAccount) && (
+                <p className="text-[10px] font-mono text-blue-600 dark:text-blue-400">
+                  {d.upiAccount ? `${d.upiAccount.label}` : ""}{d.upiAccount && d.utrNo ? " · " : ""}{d.utrNo ? `UTR: ${d.utrNo}` : ""}
+                </p>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <p className="text-[10px] uppercase text-slate-400 dark:text-slate-500">Product</p>
@@ -3308,7 +3623,19 @@ function DeliveryTable({ deliveries, compact = false }: { deliveries: DeliveryRe
                     {creditVal > 0 ? formatCurrency(creditVal) : "—"}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <PaymentBadge mode={d.paymentMode || "CASH"} />
+                    <div className="flex flex-col items-center gap-0.5">
+                      <PaymentBadge mode={d.paymentMode || "CASH"} />
+                      {d.upiAccount && (
+                        <span className="text-[10px] text-violet-600 dark:text-violet-400 font-medium">
+                          {d.upiAccount.label}
+                        </span>
+                      )}
+                      {d.utrNo && (
+                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                          UTR: {d.utrNo}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   {!compact && (
                     <td className="px-4 py-3 text-center text-[11px] font-mono text-slate-400 dark:text-slate-500">

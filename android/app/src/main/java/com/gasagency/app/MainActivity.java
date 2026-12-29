@@ -11,6 +11,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +27,8 @@ import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
@@ -39,6 +44,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.google.android.gms.common.api.ResolvableApiException;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationServices;
@@ -106,6 +112,58 @@ public class MainActivity extends BridgeActivity {
         setupMobileDownloads();
         setupMobileLocation();
         setupBackNavigation();
+        setupOfflineFallback();
+    }
+
+    private boolean isInternetAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network network = cm.getActiveNetwork();
+                if (network == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            } else {
+                android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+                return info != null && info.isConnected();
+            }
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private void showOfflinePage(WebView view, String failedUrl) {
+        if (view == null) return;
+        String target = (failedUrl != null && failedUrl.startsWith("https://gasagency.cicdprosystems.com"))
+            ? failedUrl
+            : "https://gasagency.cicdprosystems.com/login";
+        String offlineUrl = "file:///android_asset/public/offline.html?target=" + Uri.encode(target);
+        view.post(() -> view.loadUrl(offlineUrl));
+    }
+
+    private void setupOfflineFallback() {
+        if (getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        if (webView == null) return;
+
+        getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    String url = request.getUrl() != null ? request.getUrl().toString() : "";
+                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                        showOfflinePage(view, url);
+                        return;
+                    }
+                }
+                super.onReceivedError(view, request, error);
+            }
+        });
+
+        if (!isInternetAvailable()) {
+            showOfflinePage(webView, "https://gasagency.cicdprosystems.com/login");
+        }
     }
 
     private void setupBackNavigation() {

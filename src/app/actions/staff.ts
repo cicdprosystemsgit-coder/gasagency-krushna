@@ -11,7 +11,8 @@ import { validatePassword } from "@/lib/passwordPolicy";
 import { writeAuditLog, AUDIT_ACTIONS } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { MAX_AMOUNT } from "@/lib/validation/common";
+import { MAX_AMOUNT, firstError } from "@/lib/validation/common";
+import { AssignDeliveryBoyUpiSchema } from "@/lib/validation/upi";
 
 // ── Select shape shared between create/update responses ──────────────────────
 const USER_SELECT = {
@@ -26,7 +27,16 @@ const USER_SELECT = {
       effectiveFrom: true,
       notes: true,
     }
-  }
+  },
+  upiAssignments: {
+    select: {
+      upiAccountId: true,
+      isPrimary: true,
+      upiAccount: {
+        select: { id: true, label: true, upiId: true, provider: true, isActive: true },
+      },
+    },
+  },
 } as const;
 
 // ── Role assignment rules (server-side; the UI dropdown is NOT enforcement) ──
@@ -53,6 +63,41 @@ function str(fd: FormData, key: string): string {
 function optStr(fd: FormData, key: string): string | null {
   const v = str(fd, key);
   return v || null;
+}
+
+async function parseUpiAssignments(formData: FormData, agencyId: string) {
+  if (formData.get("upiAssignmentSubmitted") !== "true") {
+    return { provided: false as const, ids: [] as string[], primaryId: null as string | null };
+  }
+  let rawIds: unknown = [];
+  try {
+    rawIds = JSON.parse(String(formData.get("upiAccountIds") ?? "[]"));
+  } catch {
+    return { error: "Invalid UPI account assignment list." };
+  }
+  const parsed = AssignDeliveryBoyUpiSchema.safeParse({
+    userId: "temp_check",
+    upiAccountIds: Array.isArray(rawIds) ? rawIds : [],
+    primaryUpiAccountId: optStr(formData, "primaryUpiAccountId"),
+  });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+
+  const uniqueIds = Array.from(new Set(parsed.data.upiAccountIds));
+  if (uniqueIds.length > 0) {
+    const valid = await prisma.agencyUpiAccount.findMany({
+      where: { id: { in: uniqueIds }, agencyId, isActive: true },
+      select: { id: true },
+    });
+    if (valid.length !== uniqueIds.length) {
+      return { error: "One or more selected UPI accounts are invalid or inactive." };
+    }
+  }
+  const primaryId =
+    parsed.data.primaryUpiAccountId && uniqueIds.includes(parsed.data.primaryUpiAccountId)
+      ? parsed.data.primaryUpiAccountId
+      : uniqueIds[0] ?? null;
+
+  return { provided: true as const, ids: uniqueIds, primaryId };
 }
 
 /** Max stored avatar: ~1.5 MB of image bytes as base64. */
@@ -142,6 +187,9 @@ export async function createStaffUser(formData: FormData) {
   const exists = await prisma.user.findUnique({ where: { email } });
   if (exists) return { error: "Email already registered" };
 
+  const upiAssign = await parseUpiAssignments(formData, session.agencyId);
+  if ("error" in upiAssign) return { error: upiAssign.error };
+
   const hashed = await bcrypt.hash(password, 12);
   const hashedPin = loginPin ? await hashPin(loginPin) : null;
 
@@ -166,9 +214,36 @@ export async function createStaffUser(formData: FormData) {
           agencyId: session.agencyId,
         }
       } : undefined,
+      upiAssignments:
+        role === "DELIVERY_BOY" && upiAssign.provided && upiAssign.ids.length > 0
+          ? {
+              create: upiAssign.ids.map((upiAccountId) => ({
+                agencyId: session.agencyId!,
+                upiAccountId,
+                isPrimary: upiAccountId === upiAssign.primaryId,
+                assignedById: session.userId,
+              })),
+            }
+          : undefined,
     },
     select: USER_SELECT,
   });
+
+  if (role === "DELIVERY_BOY" && upiAssign.provided && upiAssign.ids.length > 0) {
+    await writeAuditLog({
+      userId: session.userId,
+      agencyId: session.agencyId,
+      action: AUDIT_ACTIONS.ASSIGN_UPI_ACCOUNTS,
+      entityType: "DeliveryBoyUpiAssignment",
+      entityId: user.id,
+      after: {
+        driverName: user.name,
+        upiAccountIds: upiAssign.ids,
+        primaryUpiAccountId: upiAssign.primaryId,
+      },
+    });
+  }
+
   return { user: user };
 }
 
@@ -234,6 +309,9 @@ export async function updateStaffUser(formData: FormData) {
     if (conflict) return { error: "Email already in use by another account" };
   }
 
+  const upiAssign = await parseUpiAssignments(formData, session.agencyId);
+  if ("error" in upiAssign) return { error: upiAssign.error };
+
   const data: Record<string, any> = {
     name, email, phone, role,
     customRole: customRoleId ? customRoleCheck.name : customRole,
@@ -275,6 +353,59 @@ export async function updateStaffUser(formData: FormData) {
   }
   // Note: we do NOT set salaryProfile: { delete } here — one-to-one nested delete
   // throws if no record exists. Instead we run a separate deleteMany below.
+
+  if (upiAssign.provided) {
+    const beforeAssignments = await prisma.deliveryBoyUpiAssignment.findMany({
+      where: { userId: id, agencyId: session.agencyId },
+      select: { upiAccountId: true, isPrimary: true },
+    });
+    await prisma.deliveryBoyUpiAssignment.deleteMany({
+      where: { userId: id, agencyId: session.agencyId },
+    });
+    if (role === "DELIVERY_BOY" && upiAssign.ids.length > 0) {
+      await prisma.deliveryBoyUpiAssignment.createMany({
+        data: upiAssign.ids.map((upiAccountId) => ({
+          agencyId: session.agencyId!,
+          userId: id,
+          upiAccountId,
+          isPrimary: upiAccountId === upiAssign.primaryId,
+          assignedById: session.userId,
+        })),
+      });
+    }
+    await writeAuditLog({
+      userId: session.userId,
+      agencyId: session.agencyId,
+      action: AUDIT_ACTIONS.ASSIGN_UPI_ACCOUNTS,
+      entityType: "DeliveryBoyUpiAssignment",
+      entityId: id,
+      before: { driverName: existing.name, assignments: beforeAssignments },
+      after: {
+        driverName: name,
+        upiAccountIds: role === "DELIVERY_BOY" ? upiAssign.ids : [],
+        primaryUpiAccountId: role === "DELIVERY_BOY" ? upiAssign.primaryId : null,
+      },
+    });
+  } else if (role !== "DELIVERY_BOY" && existing.role === "DELIVERY_BOY") {
+    const beforeAssignments = await prisma.deliveryBoyUpiAssignment.findMany({
+      where: { userId: id, agencyId: session.agencyId },
+      select: { upiAccountId: true, isPrimary: true },
+    });
+    await prisma.deliveryBoyUpiAssignment.deleteMany({
+      where: { userId: id, agencyId: session.agencyId },
+    });
+    if (beforeAssignments.length > 0) {
+      await writeAuditLog({
+        userId: session.userId,
+        agencyId: session.agencyId,
+        action: AUDIT_ACTIONS.ASSIGN_UPI_ACCOUNTS,
+        entityType: "DeliveryBoyUpiAssignment",
+        entityId: id,
+        before: { driverName: existing.name, assignments: beforeAssignments },
+        after: { driverName: name, upiAccountIds: [], primaryUpiAccountId: null },
+      });
+    }
+  }
 
   const user = await prisma.user.update({
     where: { id, agencyId: session.agencyId },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
-import { AlertTriangle, Eye, EyeOff, Camera, User, Check, ArrowRight, ArrowLeft, Upload, FileText, Trash2, ExternalLink, Plus, Loader2 } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Camera, User, Check, ArrowRight, ArrowLeft, Upload, FileText, Trash2, ExternalLink, Plus, Loader2, QrCode } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { uploadDocument, deleteDocument, getEmployeeDocuments, getDocumentForDownload } from "@/app/actions/documents";
 import { validatePassword } from "@/lib/passwordPolicy";
@@ -21,6 +21,9 @@ export type FormState = {
   monthlySalary: string;
   effectiveFrom: string;
   salaryNotes: string;
+  // Delivery Boy UPI Assignments
+  upiAccountIds: string[];
+  primaryUpiAccountId: string;
 };
 
 export const EMPTY_FORM: FormState = {
@@ -33,7 +36,17 @@ export const EMPTY_FORM: FormState = {
   monthlySalary: "",
   effectiveFrom: "",
   salaryNotes: "",
+  upiAccountIds: [],
+  primaryUpiAccountId: "",
 };
+
+export interface StaffUpiAccountOption {
+  id: string;
+  label: string;
+  upiId: string;
+  provider: string;
+  isDefault: boolean;
+}
 
 // ── Document types available for employee upload ─────────────────────────────
 const EMPLOYEE_DOC_TYPES = [
@@ -99,9 +112,10 @@ interface Props {
   pendingDocs?: PendingDoc[];   // queued docs for add mode
   onPendingDocsChange?: (docs: PendingDoc[]) => void;
   onStepChange?: (step: number) => void; // notify parent of current step
+  upiAccounts?: StaffUpiAccountOption[];
 }
 
-export function StaffForm({ form, setForm, error, isPending, onCancel, submitLabel, isEdit, employeeId, pendingDocs = [], onPendingDocsChange, onStepChange }: Props) {
+export function StaffForm({ form, setForm, error, isPending, onCancel, submitLabel, isEdit, employeeId, pendingDocs = [], onPendingDocsChange, onStepChange, upiAccounts = [] }: Props) {
   // ── All hooks declared first (React rules of hooks) ────────────────────────
   const [step, setStep]               = useState(1);
   const [localError, setLocalError]   = useState("");
@@ -657,6 +671,83 @@ export function StaffForm({ form, setForm, error, isPending, onCancel, submitLab
                 onChange={(e) => setForm({ ...form, bankAccountNo: e.target.value.replace(/\D/g,"").slice(0,18) })}
                 placeholder="Account number (9–18 digits)" className={inp} />
             </div>
+
+            {form.role === "DELIVERY_BOY" && (
+              <div className="mt-4 pt-4 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <QrCode className="w-3.5 h-3.5 text-blue-600" />
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      Assigned Agency UPI / Merchant Accounts
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Select which agency UPI / Merchant QR account(s) this delivery boy uses to collect online payments from customers.
+                </p>
+                {upiAccounts.length === 0 ? (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                    No active UPI / Merchant accounts configured yet. Add them in System Settings.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {upiAccounts.map((acc) => {
+                      const checked = form.upiAccountIds.includes(acc.id);
+                      const isPrimary = checked && form.primaryUpiAccountId === acc.id;
+                      return (
+                        <div
+                          key={acc.id}
+                          className={`px-3 py-2 rounded-md border flex items-center justify-between gap-2 ${
+                            checked ? "border-blue-500 bg-blue-50/50" : "border-slate-200"
+                          }`}
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = checked
+                                  ? form.upiAccountIds.filter((id) => id !== acc.id)
+                                  : [...form.upiAccountIds, acc.id];
+                                const nextPrimary = next.includes(form.primaryUpiAccountId)
+                                  ? form.primaryUpiAccountId
+                                  : next[0] ?? "";
+                                setForm({
+                                  ...form,
+                                  upiAccountIds: next,
+                                  primaryUpiAccountId: nextPrimary,
+                                });
+                              }}
+                              className="rounded border-slate-300"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-800 truncate">
+                                {acc.label}
+                                {acc.isDefault && <span className="ml-1 text-[10px] text-emerald-600">(Default)</span>}
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-500 truncate">
+                                {acc.upiId} · {acc.provider}
+                              </p>
+                            </div>
+                          </label>
+                          {checked && (
+                            <button
+                              type="button"
+                              onClick={() => setForm({ ...form, primaryUpiAccountId: acc.id })}
+                              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer shrink-0 ${
+                                isPrimary ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {isPrimary ? "Primary ★" : "Make Primary"}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

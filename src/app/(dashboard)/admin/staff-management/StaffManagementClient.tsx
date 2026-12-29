@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Plus, Users, ToggleLeft, ToggleRight, Pencil, Trash2, AlertTriangle, Eye, FileText, ExternalLink, FolderOpen, ShieldCheck, Tags, X, Loader2 } from "lucide-react";
 import { createStaffUser, updateStaffUser, deleteStaffUser, toggleStaffStatus, createCustomRole, getCustomRoles } from "@/app/actions/staff";
 import { getEmployeeDocuments, uploadDocument, getDocumentForDownload } from "@/app/actions/documents";
-import { StaffForm, EMPTY_FORM, type FormState, type PendingDoc } from "./StaffForm";
+import { StaffForm, EMPTY_FORM, type FormState, type PendingDoc, type StaffUpiAccountOption } from "./StaffForm";
 import { adminResetUser2FA } from "@/app/actions/twofa";
 import { revealPii } from "@/app/actions/pii";
 
@@ -23,6 +23,11 @@ interface Staff {
     effectiveFrom: Date | string;
     notes: string | null;
   } | null;
+  upiAssignments?: {
+    upiAccountId: string;
+    isPrimary: boolean;
+    upiAccount: { id: string; label: string; upiId: string; provider: string; isActive: boolean };
+  }[];
 }
 
 type EmployeeDoc = {
@@ -67,7 +72,13 @@ function Avatar({ s }: { s: Staff }) {
   );
 }
 
-export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] }) {
+export function StaffManagementClient({
+  initialStaff,
+  upiAccounts = [],
+}: {
+  initialStaff: Staff[];
+  upiAccounts?: StaffUpiAccountOption[];
+}) {
   const [staff, setStaff] = useState(initialStaff);
   const [isPending, startTransition] = useTransition();
 
@@ -136,11 +147,25 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
       monthlySalary: s.salaryProfile?.monthlySalary ? String(s.salaryProfile.monthlySalary) : "",
       effectiveFrom: s.salaryProfile?.effectiveFrom ? new Date(s.salaryProfile.effectiveFrom).toISOString().slice(0, 10) : "",
       salaryNotes: s.salaryProfile?.notes ?? "",
+      upiAccountIds: (s.upiAssignments ?? [])
+        .filter((a) => a.upiAccount.isActive)
+        .map((a) => a.upiAccountId),
+      primaryUpiAccountId:
+        (s.upiAssignments ?? []).find((a) => a.isPrimary && a.upiAccount.isActive)?.upiAccountId ??
+        (s.upiAssignments ?? []).find((a) => a.upiAccount.isActive)?.upiAccountId ??
+        "",
     };
   }
 
   function appendForm(fd: FormData, form: FormState) {
-    (Object.entries(form) as [string, string][]).forEach(([k, v]) => fd.append(k, v));
+    (Object.entries(form) as [string, unknown][]).forEach(([k, v]) => {
+      if (k === "upiAccountIds") {
+        fd.append("upiAccountIds", JSON.stringify(Array.isArray(v) ? v : []));
+      } else {
+        fd.append(k, String(v ?? ""));
+      }
+    });
+    fd.append("upiAssignmentSubmitted", "true");
   }
 
   // ── handlers ───────────────────────────────────────────────────────────────
@@ -546,7 +571,7 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
           <StaffForm key={addOpen ? "add-active" : "add-inactive"} form={addForm} setForm={setAddForm} error={addError} isPending={isPending}
             onCancel={() => { setAddOpen(false); setAddPendingDocs([]); setAddStep(1); }} submitLabel="Create Account"
             pendingDocs={addPendingDocs} onPendingDocsChange={setAddPendingDocs}
-            onStepChange={setAddStep} />
+            onStepChange={setAddStep} upiAccounts={upiAccounts} />
         </form>
       </Modal>
 
@@ -555,7 +580,7 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
         <form onSubmit={handleEdit} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}>
           <StaffForm key={editOpen ? `edit-${editTarget?.id}` : "edit-inactive"} form={editForm} setForm={setEditForm} error={editError} isPending={isPending}
             onCancel={() => { setEditOpen(false); setEditStep(1); }} submitLabel="Save Changes" isEdit
-            employeeId={editTarget?.id} onStepChange={setEditStep} />
+            employeeId={editTarget?.id} onStepChange={setEditStep} upiAccounts={upiAccounts} />
         </form>
       </Modal>
 
@@ -591,6 +616,34 @@ export function StaffManagementClient({ initialStaff }: { initialStaff: Staff[] 
                 <span className="font-medium text-slate-900 dark:text-slate-100 font-mono tabular-nums">{val}</span>
               </div>
             ))}
+
+            {viewTarget.role === "DELIVERY_BOY" && (
+              <div className="pt-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                  Assigned UPI / Merchant Accounts
+                </p>
+                {(viewTarget.upiAssignments ?? []).filter((a) => a.upiAccount.isActive).length === 0 ? (
+                  <p className="text-xs text-slate-400 dark:text-slate-500">Uses Agency Default UPI (if enabled)</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(viewTarget.upiAssignments ?? [])
+                      .filter((a) => a.upiAccount.isActive)
+                      .map((a) => (
+                        <span
+                          key={a.upiAccountId}
+                          className={`px-2 py-0.5 rounded text-[11px] font-mono border ${
+                            a.isPrimary
+                              ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60 font-semibold"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                          }`}
+                        >
+                          {a.isPrimary ? "★ " : ""}{a.upiAccount.label} ({a.upiAccount.upiId})
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {revealed?.id !== viewTarget.id && (viewTarget.aadhaarNo || viewTarget.panNo || viewTarget.bankAccountNo) && (
               <button

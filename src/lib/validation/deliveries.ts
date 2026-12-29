@@ -7,7 +7,8 @@
  * date is sane, and proof photo links point to our Cloudinary storage.
  */
 import { z } from "zod";
-import { businessDate, MAX_AMOUNT, MAX_QTY } from "./common";
+import { businessDate, MAX_AMOUNT, MAX_QTY, optionalId } from "./common";
+import { optionalUtrNoSchema } from "./upi";
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
 
@@ -50,4 +51,6 @@ export const DeliveryFormSchema = z.object({
   paymentReceiptUrl: proofUrl,
   customerCardUrl: proofUrl,
   additionalImageUrl: proofUrl,
+  utrNo: optionalUtrNoSchema,
+  upiAccountId: optionalId,
 });

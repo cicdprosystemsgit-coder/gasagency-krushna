@@ -10,24 +10,40 @@ export default async function StaffManagementPage() {
   if (!session || session.role !== "ADMIN") redirect("/login");
   requireFeature(session, "staff_management");
 
-  const staff = await prisma.user.findMany({
-    where: { agencyId: session.agencyId!, role: { not: "SYSTEM_ADMIN" } },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true, name: true, email: true, phone: true, role: true,
-      customRole: true, customRoleId: true,
-      isActive: true, createdAt: true, twoFactorEnabled: true,
-      bankAccountNo: true, bankName: true, ifscCode: true,
-      aadhaarNo: true, panNo: true, photoBase64: true,
-      salaryProfile: {
-        select: {
-          monthlySalary: true,
-          effectiveFrom: true,
-          notes: true,
-        }
-      }
-    },
-  });
+  const [staff, upiAccounts] = await Promise.all([
+    prisma.user.findMany({
+      where: { agencyId: session.agencyId!, role: { not: "SYSTEM_ADMIN" } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true, name: true, email: true, phone: true, role: true,
+        customRole: true, customRoleId: true,
+        isActive: true, createdAt: true, twoFactorEnabled: true,
+        bankAccountNo: true, bankName: true, ifscCode: true,
+        aadhaarNo: true, panNo: true, photoBase64: true,
+        salaryProfile: {
+          select: {
+            monthlySalary: true,
+            effectiveFrom: true,
+            notes: true,
+          }
+        },
+        upiAssignments: {
+          select: {
+            upiAccountId: true,
+            isPrimary: true,
+            upiAccount: {
+              select: { id: true, label: true, upiId: true, provider: true, isActive: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.agencyUpiAccount.findMany({
+      where: { agencyId: session.agencyId!, isActive: true },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: { id: true, label: true, upiId: true, provider: true, isDefault: true },
+    }),
+  ]);
 
   return (
     <div className="max-w-[1600px] mx-auto space-y-5">
@@ -38,7 +54,7 @@ export default async function StaffManagementPage() {
           icon={<Users className="w-5 h-5" />}
         />
       </div>
-      <StaffManagementClient initialStaff={staff} />
+      <StaffManagementClient initialStaff={staff} upiAccounts={upiAccounts} />
     </div>
   );
 }

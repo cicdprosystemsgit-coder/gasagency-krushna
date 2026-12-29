@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ShieldCheck } from "lucide-react";
 import { getCashierVerificationDashboard } from "@/app/actions/cashier-verification";
 import { CashierVerificationClient } from "@/components/cashier/CashierVerificationClient";
+import { CashierUpiSummaryCard, type CashierUpiSummaryItem } from "@/components/cashier/CashierUpiSummaryCard";
+import { prisma } from "@/lib/prisma";
+import { getTzDayRange } from "@/lib/server/dashboard-agency";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cash & Payment Verification | Cashier Desk" };
@@ -32,6 +35,43 @@ export default async function CashierVerificationPage({
     );
   }
 
+  const dateKey = data.dateKey!;
+  const agencyMeta = await prisma.agency.findUnique({
+    where: { id: session.agencyId },
+    select: { timezone: true },
+  });
+  const { start, end } = getTzDayRange(dateKey, agencyMeta?.timezone || "Asia/Kolkata");
+  const confirmedUpiRows = await prisma.upiPaymentRequest.findMany({
+    where: {
+      agencyId: session.agencyId,
+      status: "CONFIRMED",
+      confirmedAt: { gte: start, lte: end },
+    },
+    include: {
+      deliveryBoy: { select: { id: true, name: true } },
+      upiAccount: { select: { id: true, label: true } },
+    },
+    orderBy: { confirmedAt: "asc" },
+  });
+
+  const summaryMap = new Map<string, CashierUpiSummaryItem>();
+  for (const r of confirmedUpiRows) {
+    const key = `${r.deliveryBoy.id}::${r.upiAccount?.id ?? r.upiId}`;
+    const existing = summaryMap.get(key) ?? {
+      accountLabel: r.upiAccount?.label ?? r.merchantName,
+      upiId: r.upiId,
+      driverName: r.deliveryBoy.name,
+      confirmedAmount: 0,
+      confirmedCount: 0,
+      utrs: [],
+    };
+    existing.confirmedAmount += r.amount;
+    existing.confirmedCount += 1;
+    if (r.utrNo) existing.utrs.push(r.utrNo);
+    summaryMap.set(key, existing);
+  }
+  const upiSummaryItems = Array.from(summaryMap.values());
+
   return (
     <div className="max-w-[1600px] mx-auto space-y-5">
       <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 sm:px-5 py-3.5">
@@ -43,12 +83,18 @@ export default async function CashierVerificationPage({
       </div>
 
       <CashierVerificationClient
-        initialDateKey={data.dateKey!}
+        initialDateKey={dateKey}
         initialClosing={data.closing!}
         initialOfficeSummary={data.officeSummary!}
         initialReconciliation={data.reconciliation ?? null}
         initialQueue={data.queue!}
         userRole={session.role}
+      />
+
+      <CashierUpiSummaryCard
+        dateKey={dateKey}
+        items={upiSummaryItems}
+        auditHref={session.role === "MANAGER" ? "/manager/upi-collections" : "/admin/upi-collections"}
       />
     </div>
   );

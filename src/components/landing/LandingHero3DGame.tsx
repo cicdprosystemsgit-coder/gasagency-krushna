@@ -45,6 +45,9 @@ export interface GameTelemetry {
   collectedRupees: number;
   satisfactionLabel: string;
   ledgerStatus: string;
+  shiftTime: string;
+  shiftPhase: "Morning" | "Midday" | "Evening";
+  erpEvent: string;
   isTransit: boolean;
   activeZoneName: string;
   targetDistanceM: number;
@@ -63,6 +66,7 @@ interface LandingHero3DGameProps {
   manualActionCounter: number;
   driveKeysRef: React.MutableRefObject<DriveKeyState>;
   onStageAdvance?: () => void;
+  onZoneJump?: (stage: GameStageId) => void;
   onTelemetryChange?: (telemetry: GameTelemetry) => void;
 }
 
@@ -331,31 +335,40 @@ function createStarMarker(): THREE.Group {
   return group;
 }
 
-function createBadgeSprite(text: string, bgColor: string): THREE.Sprite {
+function createBadgeSprite(text: string, accentHex: string): THREE.Sprite {
   const canvas = document.createElement("canvas");
-  canvas.width = 300;
-  canvas.height = 68;
+  canvas.width = 320;
+  canvas.height = 70;
   const ctx = canvas.getContext("2d");
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = bgColor;
+    // Frosted obsidian glass pill
+    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
     ctx.beginPath();
-    ctx.roundRect(8, 8, 284, 52, 22);
+    ctx.roundRect(8, 10, 304, 50, 25);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.48)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 20px system-ui, -apple-system, sans-serif";
-    ctx.textAlign = "center";
+
+    // Accent dot
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(34, 35, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp label
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "600 18px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(text, 150, 35);
+    ctx.fillText(text, 52, 36);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.0, 0.72, 1);
+  sprite.scale.set(3.2, 0.72, 1);
   return sprite;
 }
 
@@ -429,10 +442,12 @@ export function LandingHero3DGame({
   manualActionCounter,
   driveKeysRef,
   onStageAdvance,
+  onZoneJump,
   onTelemetryChange,
 }: LandingHero3DGameProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [hoveredZoneLabel, setHoveredZoneLabel] = useState<string | null>(null);
 
   const stageRef = useRef<GameStageId>(stage);
   const paymentRef = useRef<GamePaymentMode>(paymentMode);
@@ -441,6 +456,7 @@ export function LandingHero3DGame({
   const freeDriveRef = useRef<boolean>(freeDrive);
   const cameraModeRef = useRef<GameCameraMode>(cameraMode);
   const advanceCbRef = useRef(onStageAdvance);
+  const zoneJumpCbRef = useRef(onZoneJump);
   const telemetryCbRef = useRef(onTelemetryChange);
 
   useEffect(() => {
@@ -469,8 +485,9 @@ export function LandingHero3DGame({
 
   useEffect(() => {
     advanceCbRef.current = onStageAdvance;
+    zoneJumpCbRef.current = onZoneJump;
     telemetryCbRef.current = onTelemetryChange;
-  }, [onStageAdvance, onTelemetryChange]);
+  }, [onStageAdvance, onZoneJump, onTelemetryChange]);
 
   const resetTriggerRef = useRef(0);
   useEffect(() => {
@@ -663,29 +680,44 @@ export function LandingHero3DGame({
     addStylizedTree(worldGroup, -3.5, -14.8, 1.0);
 
     // Station Badges across all 6 stops
-    const godownLabel = createBadgeSprite("1. GODOWN DEPOT", "#1d4ed8");
+    const godownLabel = createBadgeSprite("1. GODOWN DEPOT", "#3b82f6");
     godownLabel.position.set(-12.2, 4.35, 0.2);
+    godownLabel.userData = { zoneStage: "godown_load" as GameStageId, zoneTitle: "Godown Depot" };
     worldGroup.add(godownLabel);
 
-    const fuelLabel = createBadgeSprite("2. CNG FUEL PUMP", "#059669");
+    const fuelLabel = createBadgeSprite("2. CNG FUEL PUMP", "#10b981");
     fuelLabel.position.set(-9.4, 4.15, -8.8);
+    fuelLabel.userData = { zoneStage: "fuel_stop" as GameStageId, zoneTitle: "CNG Fuel Pump" };
     worldGroup.add(fuelLabel);
 
-    const domesticLabel = createBadgeSprite("3. DOMESTIC VILLA", "#0284c7");
+    const domesticLabel = createBadgeSprite("3. DOMESTIC VILLA", "#0ea5e9");
     domesticLabel.position.set(1.2, 4.15, -11.8);
+    domesticLabel.userData = { zoneStage: "domestic_pay" as GameStageId, zoneTitle: "Sharma Villa" };
     worldGroup.add(domesticLabel);
 
-    const aptLabel = createBadgeSprite("4. APARTMENTS (3x)", "#4f46e5");
+    const aptLabel = createBadgeSprite("4. APARTMENTS (3x)", "#6366f1");
     aptLabel.position.set(11.4, 6.05, -6.2);
+    aptLabel.userData = { zoneStage: "apartment_drop" as GameStageId, zoneTitle: "Skyline Apartments" };
     worldGroup.add(aptLabel);
 
-    const hotelLabel = createBadgeSprite("5. HOTEL B2B (19kg)", "#d97706");
+    const hotelLabel = createBadgeSprite("5. HOTEL B2B (19kg)", "#f59e0b");
     hotelLabel.position.set(11.4, 4.35, 2.2);
+    hotelLabel.userData = { zoneStage: "hotel_gst" as GameStageId, zoneTitle: "Spice Route Hotel" };
     worldGroup.add(hotelLabel);
 
-    const officeLabel = createBadgeSprite("6. AGENCY OFFICE", "#0f172a");
+    const officeLabel = createBadgeSprite("6. AGENCY OFFICE", "#38bdf8");
     officeLabel.position.set(0.0, 4.25, 11.4);
+    officeLabel.userData = { zoneStage: "office_settle" as GameStageId, zoneTitle: "Agency Office" };
     worldGroup.add(officeLabel);
+
+    const clickableZones: THREE.Object3D[] = [
+      godownLabel,
+      fuelLabel,
+      domesticLabel,
+      aptLabel,
+      hotelLabel,
+      officeLabel,
+    ];
 
     const satisfactionStars = createStarMarker();
     satisfactionStars.position.set(8.8, 2.45, 2.0);
@@ -752,6 +784,13 @@ export function LandingHero3DGame({
     let carriedBlue: THREE.Object3D | null = null;
     let carriedComm: THREE.Object3D | null = null;
     let carriedEmpty: THREE.Object3D | null = null;
+    let headlightMat: THREE.MeshBasicMaterial | null = null;
+    let headlightBeamMat: THREE.MeshBasicMaterial | null = null;
+    let taillightMat: THREE.MeshBasicMaterial | null = null;
+    let truckChassisPitch = 0;
+    let truckChassisRoll = 0;
+    const popScaleProgress = new WeakMap<THREE.Object3D, number>();
+    const prevVisibleState = new WeakMap<THREE.Object3D, boolean>();
 
     const loader = new GLTFLoader();
 
@@ -799,10 +838,11 @@ export function LandingHero3DGame({
       ]) => {
         if (disposed) return;
 
-        // 1. Place 6 Futuristic Architectural Zones
+        // 1. Place 6 Futuristic Architectural Zones (tagged for click-to-dispatch)
         const godown = gdGltf.scene;
         godown.position.set(-12.2, 0.02, 0.2);
         godown.rotation.y = Math.PI / 2;
+        godown.userData = { zoneStage: "godown_load" as GameStageId, zoneTitle: "Godown Depot" };
         enableShadows(godown);
         worldGroup.add(godown);
         godownShutter = godown.getObjectByName("Godown_Shutter") ?? null;
@@ -819,6 +859,7 @@ export function LandingHero3DGame({
         const fuelStation = fuelGltf.scene;
         fuelStation.position.set(-9.4, 0.02, -8.8);
         fuelStation.rotation.y = Math.atan2(3.6, 2.0);
+        fuelStation.userData = { zoneStage: "fuel_stop" as GameStageId, zoneTitle: "CNG Fuel Pump" };
         enableShadows(fuelStation);
         worldGroup.add(fuelStation);
 
@@ -826,6 +867,7 @@ export function LandingHero3DGame({
         const house = houseGltf.scene;
         house.position.set(1.2, 0.02, -11.8);
         house.rotation.y = 0;
+        house.userData = { zoneStage: "domestic_pay" as GameStageId, zoneTitle: "Sharma Villa" };
         enableShadows(house);
         worldGroup.add(house);
 
@@ -833,6 +875,7 @@ export function LandingHero3DGame({
         const apartments = aptGltf.scene;
         apartments.position.set(11.4, 0.02, -6.2);
         apartments.rotation.y = -Math.PI * 0.42;
+        apartments.userData = { zoneStage: "apartment_drop" as GameStageId, zoneTitle: "Skyline Apartments" };
         enableShadows(apartments);
         worldGroup.add(apartments);
 
@@ -840,6 +883,7 @@ export function LandingHero3DGame({
         const hotel = hotelGltf.scene;
         hotel.position.set(11.4, 0.02, 2.0);
         hotel.rotation.y = -Math.PI / 2;
+        hotel.userData = { zoneStage: "hotel_gst" as GameStageId, zoneTitle: "Spice Route Hotel" };
         enableShadows(hotel);
         worldGroup.add(hotel);
 
@@ -847,8 +891,11 @@ export function LandingHero3DGame({
         const office = officeGltf.scene;
         office.position.set(0.0, 0.02, 11.4);
         office.rotation.y = Math.PI;
+        office.userData = { zoneStage: "office_settle" as GameStageId, zoneTitle: "Agency Office" };
         enableShadows(office);
         worldGroup.add(office);
+
+        clickableZones.push(godown, fuelStation, house, apartments, hotel, office);
 
         // Parked Street Scooter by Domestic Villa
         const scooter = scooterGltf.scene;
@@ -857,11 +904,45 @@ export function LandingHero3DGame({
         enableShadows(scooter);
         worldGroup.add(scooter);
 
-        // 2. Modern LPG Delivery Truck Setup
+        // 2. Modern LPG Delivery Truck Setup + Dynamic Headlights/Taillights
         truckRoot = truckGltf.scene;
         truckRoot.scale.setScalar(0.84);
+        truckRoot.rotation.order = "YXZ";
         enableShadows(truckRoot);
         worldGroup.add(truckRoot);
+
+        headlightMat = new THREE.MeshBasicMaterial({
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.45,
+        });
+        headlightBeamMat = new THREE.MeshBasicMaterial({
+          color: 0xfde68a,
+          transparent: true,
+          opacity: 0.06,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        taillightMat = new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.4,
+        });
+
+        for (const sideX of [-0.54, 0.54]) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.06), headlightMat);
+          hl.position.set(sideX, 0.62, 1.98);
+          truckRoot.add(hl);
+
+          const beam = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 16, 1, true), headlightBeamMat);
+          beam.rotation.x = -Math.PI / 2 + 0.08;
+          beam.position.set(sideX, 0.48, 3.25);
+          truckRoot.add(beam);
+
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.05), taillightMat);
+          tl.position.set(sideX, 0.56, -2.02);
+          truckRoot.add(tl);
+        }
 
         truckWheels = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]
           .map((n) => truckRoot?.getObjectByName(n))
@@ -1049,6 +1130,87 @@ export function LandingHero3DGame({
     let prevCameraMode = cameraModeRef.current;
     let wheelAngle = 0;
     let lastTelemetryKey = "";
+    let currentDayProgress = 0;
+    let hoveredZoneName: string | null = null;
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownClient = { x: 0, y: 0 };
+
+    const findZoneUserData = (
+      obj: THREE.Object3D | null
+    ): { zoneStage: GameStageId; zoneTitle: string } | null => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur.userData?.zoneStage) {
+          return {
+            zoneStage: cur.userData.zoneStage as GameStageId,
+            zoneTitle: String(cur.userData.zoneTitle || "Station"),
+          };
+        }
+        cur = cur.parent;
+      }
+      return null;
+    };
+
+    const getPointerHitZone = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(clickableZones, true);
+      for (const h of hits) {
+        const meta = findZoneUserData(h.object);
+        if (meta) return meta;
+      }
+      return null;
+    };
+
+    const onCanvasPointerDown = (e: PointerEvent) => {
+      pointerDownClient = { x: e.clientX, y: e.clientY };
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent) => {
+      if (userInteracting) {
+        if (hoveredZoneName !== null) {
+          hoveredZoneName = null;
+          setHoveredZoneLabel(null);
+        }
+        return;
+      }
+      const hit = getPointerHitZone(e.clientX, e.clientY);
+      const nextLabel = hit ? hit.zoneTitle : null;
+      if (nextLabel !== hoveredZoneName) {
+        hoveredZoneName = nextLabel;
+        setHoveredZoneLabel(nextLabel);
+      }
+    };
+
+    const onCanvasPointerLeave = () => {
+      if (hoveredZoneName !== null) {
+        hoveredZoneName = null;
+        setHoveredZoneLabel(null);
+      }
+    };
+
+    const onCanvasPointerUp = (e: PointerEvent) => {
+      const moveDist = Math.hypot(
+        e.clientX - pointerDownClient.x,
+        e.clientY - pointerDownClient.y
+      );
+      if (moveDist > 6) return;
+      const hit = getPointerHitZone(e.clientX, e.clientY);
+      if (hit) {
+        cameraHoldUntilMs = 0;
+        zoneJumpCbRef.current?.(hit.zoneStage);
+      }
+    };
+
+    renderer.domElement.addEventListener("pointerdown", onCanvasPointerDown);
+    renderer.domElement.addEventListener("pointermove", onCanvasPointerMove);
+    renderer.domElement.addEventListener("pointerleave", onCanvasPointerLeave);
+    renderer.domElement.addEventListener("pointerup", onCanvasPointerUp);
 
     // Per-stage hand-control progress inside Free Drive
     let freeZoneReached = true;
@@ -1083,12 +1245,52 @@ export function LandingHero3DGame({
     let prevTimeMs = startTimeMs;
 
     const emitTelemetry = (next: GameTelemetry) => {
-      const k = `${next.filledDomestic}|${next.filledCommercial}|${next.emptyInTruck}|${next.deliveredCount}|${next.collectedRupees}|${next.satisfactionLabel}|${next.ledgerStatus}|${next.isTransit}|${next.activeZoneName}|${next.targetDistanceM}|${next.zoneReached}|${next.completedStepsCount}`;
+      const k = `${next.filledDomestic}|${next.filledCommercial}|${next.emptyInTruck}|${next.deliveredCount}|${next.collectedRupees}|${next.satisfactionLabel}|${next.ledgerStatus}|${next.shiftTime}|${next.shiftPhase}|${next.erpEvent}|${next.isTransit}|${next.activeZoneName}|${next.targetDistanceM}|${next.zoneReached}|${next.completedStepsCount}`;
       if (k !== lastTelemetryKey) {
         lastTelemetryKey = k;
         telemetryCbRef.current?.(next);
       }
     };
+
+    const applySpringPop = (obj: THREE.Object3D | null, visible: boolean, dt: number) => {
+      if (!obj) return;
+      const wasVisible = prevVisibleState.get(obj) ?? false;
+      prevVisibleState.set(obj, visible);
+      obj.visible = visible;
+      if (!visible) {
+        popScaleProgress.delete(obj);
+        return;
+      }
+      if (!wasVisible) {
+        popScaleProgress.set(obj, 0.01);
+        obj.scale.setScalar(0.18);
+        return;
+      }
+      const p = popScaleProgress.get(obj);
+      if (p !== undefined && p < 1) {
+        const nextP = Math.min(1, p + dt * 4.4);
+        popScaleProgress.set(obj, nextP);
+        // Overshoot spring curve (0.18 -> 1.12 -> 1.0)
+        const s =
+          nextP < 0.65
+            ? THREE.MathUtils.lerp(0.18, 1.12, nextP / 0.65)
+            : THREE.MathUtils.lerp(1.12, 1.0, (nextP - 0.65) / 0.35);
+        obj.scale.setScalar(s);
+      } else if (Math.abs(obj.scale.x - 1) > 0.01) {
+        obj.scale.setScalar(1);
+      }
+    };
+
+    const lightMorningBg = new THREE.Color(0xeef5ff);
+    const lightMiddayBg = new THREE.Color(0xf3f7ff);
+    const lightDuskBg = new THREE.Color(0xfff1e6);
+    const darkMorningBg = new THREE.Color(0x0b1326);
+    const darkMiddayBg = new THREE.Color(0x0d172e);
+    const darkDuskBg = new THREE.Color(0x13162b);
+    const sunMorningCol = new THREE.Color(0xfff2d6);
+    const sunMiddayCol = new THREE.Color(0xfffdf5);
+    const sunDuskCol = new THREE.Color(0xffb878);
+    const tmpColor = new THREE.Color();
 
     const tick = () => {
       if (disposed) return;
@@ -1248,12 +1450,66 @@ export function LandingHero3DGame({
       const truckSide = new THREE.Vector3(-truckTan.z, 0, truckTan.x).normalize();
 
       if (truckRoot) {
-        // Keep tyres strictly planted on asphalt y = 0.09 (never dip below road surface)
+        // Keep tyres strictly planted on asphalt y = 0.09 + realistic suspension pitch & roll
+        const targetPitch = freeDriveRef.current
+          ? (driveKeysRef.current.up ? -0.025 : driveKeysRef.current.down ? 0.032 : 0)
+          : isDriving
+            ? -0.016
+            : 0;
+        const targetRoll = freeDriveRef.current
+          ? ((driveKeysRef.current.left ? 1 : 0) - (driveKeysRef.current.right ? 1 : 0)) *
+            (Math.abs(freeSpeed) > 1 ? 0.032 : 0)
+          : 0;
+        truckChassisPitch = THREE.MathUtils.lerp(truckChassisPitch, targetPitch, dt * 8);
+        truckChassisRoll = THREE.MathUtils.lerp(truckChassisRoll, targetRoll, dt * 8);
+
         truckRoot.position.set(truckPt.x, 0.09, truckPt.z);
-        truckRoot.rotation.y = truckYaw;
+        truckRoot.rotation.set(truckChassisPitch, truckYaw, truckChassisRoll);
         truckWheels.forEach((w) => {
           w.rotation.x = wheelAngle;
         });
+      }
+
+      // Dynamic Time-of-Shift lighting progression (Morning -> Midday -> Golden Dusk)
+      const stageNorm = STAGE_ORDER.indexOf(activeStage) / (STAGE_ORDER.length - 1);
+      currentDayProgress = THREE.MathUtils.lerp(currentDayProgress, stageNorm, dt * 2.2);
+      const isDarkDoc = document.documentElement.classList.contains("dark");
+      const bgTarget = isDarkDoc
+        ? currentDayProgress < 0.55
+          ? tmpColor.copy(darkMorningBg).lerp(darkMiddayBg, currentDayProgress / 0.55)
+          : tmpColor.copy(darkMiddayBg).lerp(darkDuskBg, (currentDayProgress - 0.55) / 0.45)
+        : currentDayProgress < 0.55
+          ? tmpColor.copy(lightMorningBg).lerp(lightMiddayBg, currentDayProgress / 0.55)
+          : tmpColor.copy(lightMiddayBg).lerp(lightDuskBg, (currentDayProgress - 0.55) / 0.45);
+      if (scene.background instanceof THREE.Color) {
+        scene.background.lerp(bgTarget, dt * 3);
+      }
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.lerp(bgTarget, dt * 3);
+      }
+      sun.position.set(
+        THREE.MathUtils.lerp(18, -14, currentDayProgress),
+        THREE.MathUtils.lerp(20, 14, Math.abs(currentDayProgress - 0.45)) + 8,
+        THREE.MathUtils.lerp(14, -8, currentDayProgress)
+      );
+      if (currentDayProgress < 0.5) {
+        sun.color.copy(sunMorningCol).lerp(sunMiddayCol, currentDayProgress * 2);
+      } else {
+        sun.color.copy(sunMiddayCol).lerp(sunDuskCol, (currentDayProgress - 0.5) * 2);
+      }
+      sun.intensity = THREE.MathUtils.lerp(1.85, 1.55, Math.max(0, currentDayProgress - 0.65) * 2.8);
+      hemi.intensity = THREE.MathUtils.lerp(1.42, 1.18, Math.max(0, currentDayProgress - 0.65) * 2.8);
+
+      const duskFactor = Math.max(0, (currentDayProgress - 0.55) / 0.45);
+      if (headlightMat) {
+        headlightMat.opacity = isDarkDoc ? 0.85 : 0.35 + duskFactor * 0.55;
+      }
+      if (headlightBeamMat) {
+        headlightBeamMat.opacity = (isDarkDoc ? 0.14 : 0.03 + duskFactor * 0.12) * (isDriving ? 1.25 : 0.85);
+      }
+      if (taillightMat) {
+        const isBraking = (freeDriveRef.current && driveKeysRef.current.down) || !isDriving;
+        taillightMat.opacity = isBraking ? 0.92 : 0.42;
       }
 
       // Evaluate 11-step Free-Drive proximity & seamless task completion
@@ -1663,14 +1919,14 @@ export function LandingHero3DGame({
       }
 
       truckDomCyls.forEach((c, idx) => {
-        c.visible = idx < domTruckCount;
+        applySpringPop(c, idx < domTruckCount, dt);
       });
       truckCommCyls.forEach((c, idx) => {
-        c.visible = idx < commTruckCount;
+        applySpringPop(c, idx < commTruckCount, dt);
       });
       truckEmptyCyls.forEach((c, idx) => {
         const occupiedFilled = domTruckCount + commTruckCount;
-        c.visible = idx >= occupiedFilled && idx < occupiedFilled + emptyTruckCount;
+        applySpringPop(c, idx >= occupiedFilled && idx < occupiedFilled + emptyTruckCount, dt);
       });
 
       dockDomCyls.forEach((c, idx) => {
@@ -1680,14 +1936,14 @@ export function LandingHero3DGame({
         c.visible = idx < dockCommVis;
       });
       dockEmptyCyls.forEach((c, idx) => {
-        c.visible = idx < dockEmptyVis;
+        applySpringPop(c, idx < dockEmptyVis, dt);
       });
 
-      if (domPorchEmpty) domPorchEmpty.visible = domEmptyPorch;
-      if (domPorchFilled) domPorchFilled.visible = domFillPorch;
-      if (aptPorchFilled) aptPorchFilled.visible = aptFillPorch;
-      if (hotelPorchEmpty) hotelPorchEmpty.visible = hotEmptyPorch;
-      if (hotelPorchFilled) hotelPorchFilled.visible = hotFillPorch;
+      applySpringPop(domPorchEmpty, domEmptyPorch, dt);
+      applySpringPop(domPorchFilled, domFillPorch, dt);
+      applySpringPop(aptPorchFilled, aptFillPorch, dt);
+      applySpringPop(hotelPorchEmpty, hotEmptyPorch, dt);
+      applySpringPop(hotelPorchFilled, hotFillPorch, dt);
 
       if (deliveryBoy) {
         deliveryBoy.visible = dbVisible;
@@ -1757,6 +2013,29 @@ export function LandingHero3DGame({
           ? 11
           : activeStageIdx;
 
+      const SHIFT_CLOCK_MAP: Record<GameStageId, { time: string; phase: "Morning" | "Midday" | "Evening"; erp: string }> = {
+        office_briefing: { time: "07:15 AM", phase: "Morning", erp: "Runsheet #RS-108 Assigned" },
+        godown_arrive: { time: "07:35 AM", phase: "Morning", erp: "Godown Gate Pass Scanned" },
+        godown_load: { time: "07:50 AM", phase: "Morning", erp: "Godown Stock -4 Dom / -2 Comm" },
+        fuel_stop: { time: "08:20 AM", phase: "Morning", erp: "Diesel Voucher ₹1,200 Synced" },
+        domestic_arrive: { time: "09:45 AM", phase: "Midday", erp: "Route Geofence Verified" },
+        domestic_pay: {
+          time: "10:05 AM",
+          phase: "Midday",
+          erp: paymentRef.current === "upi" ? "UPI Settlement +₹915" : "Cash Drawer +₹915",
+        },
+        apartment_drop: { time: "12:15 PM", phase: "Midday", erp: "Bulk Receipt +₹2,745 Posted" },
+        hotel_arrive: { time: "02:30 PM", phase: "Midday", erp: "Commercial Bay Check-In" },
+        hotel_gst: {
+          time: "03:05 PM",
+          phase: "Midday",
+          erp: b2bPaymentRef.current === "gst_upi" ? "GST Invoice #INV-409 Paid ₹3,680" : "B2B Udhari Ledger +₹3,680",
+        },
+        office_settle: { time: "05:30 PM", phase: "Evening", erp: "Cash Denomination Closed (0 Variance)" },
+        godown_unload: { time: "06:10 PM", phase: "Evening", erp: "6 Empties Logged • Shift Locked" },
+      };
+      const meta = SHIFT_CLOCK_MAP[activeStage];
+
       emitTelemetry({
         filledDomestic: domTruckCount,
         filledCommercial: commTruckCount,
@@ -1765,6 +2044,9 @@ export function LandingHero3DGame({
         collectedRupees: rupees,
         satisfactionLabel: satText,
         ledgerStatus: ledgerText,
+        shiftTime: meta.time,
+        shiftPhase: meta.phase,
+        erpEvent: meta.erp,
         isTransit: isDriving,
         activeZoneName: nearestZone,
         targetDistanceM: Math.round(distToTarget),
@@ -1794,6 +2076,10 @@ export function LandingHero3DGame({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      renderer.domElement.removeEventListener("pointerdown", onCanvasPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onCanvasPointerMove);
+      renderer.domElement.removeEventListener("pointerleave", onCanvasPointerLeave);
+      renderer.domElement.removeEventListener("pointerup", onCanvasPointerUp);
       controls.removeEventListener("start", onControlStart);
       controls.removeEventListener("end", onControlEnd);
       resizeObs.disconnect();
@@ -1814,9 +2100,16 @@ export function LandingHero3DGame({
     <div className="relative w-full h-full">
       <div
         ref={mountRef}
-        className="w-full h-full cursor-grab active:cursor-grabbing touch-pan-y"
+        className={`w-full h-full touch-pan-y ${
+          hoveredZoneLabel ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+        }`}
         aria-label="Interactive 3D LPG Delivery Simulation"
       />
+      {hoveredZoneLabel && loadState === "ready" && (
+        <div className="pointer-events-none absolute top-13 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/85 text-white border border-white/15 backdrop-blur-md text-[11px] font-medium shadow-md">
+          Click to dispatch truck → <span className="font-semibold text-sky-300">{hoveredZoneLabel}</span>
+        </div>
+      )}
       {loadState === "loading" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/85 dark:bg-[#0B1326]/85 backdrop-blur-xs text-slate-600 dark:text-slate-300 text-xs font-medium gap-2">
           <span className="w-6 h-6 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />

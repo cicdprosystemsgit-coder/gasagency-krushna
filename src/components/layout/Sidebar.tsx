@@ -11,7 +11,7 @@ import {
   BarChart3, PanelLeftClose, PanelLeft, Flame, Boxes, CreditCard,
   Banknote, CalendarDays, Car, TrendingUp, Clock, FolderOpen, MessageSquarePlus,
   ShieldCheck, Building2, KeyRound, FileDown, Palette, BadgeDollarSign, PieChart,
-  Activity, ArrowRightLeft, Percent, X, User, Calculator, FileSpreadsheet, ListChecks,
+  Activity, ArrowRightLeft, Percent, X, User, Calculator, FileSpreadsheet, ListChecks, QrCode,
 } from "lucide-react";
 
 
@@ -258,6 +258,7 @@ function getNavSections(
         items: [
           { label: "Analytics",        href: `${base}/analytics`,        icon: <TrendingUp className="w-4 h-4" />,     featureKey: "analytics"        },
           { label: "Payment Receipts", href: `${base}/payment-receipts`, icon: <Receipt className="w-4 h-4" />,       featureKey: "payment_receipts" },
+          { label: "UPI Collections",  href: `${base}/upi-collections`,  icon: <QrCode className="w-4 h-4" />,        featureKey: "payment_receipts" },
           { label: "Documents",        href: `${base}/documents`,        icon: <FolderOpen className="w-4 h-4" />,    featureKey: "documents"        },
           { label: "Complaints",       href: `${base}/complaints`,       icon: <MessageSquarePlus className="w-4 h-4" />, featureKey: "complaints"  },
           { label: "Data Export",      href: `${base}/export`,           icon: <FileDown className="w-4 h-4" />,      featureKey: "export"           },
@@ -321,6 +322,7 @@ function getNavSections(
           { label: "Cash & Payment Verify", href: `${base}/verification`,        icon: <ShieldCheck className="w-4 h-4" /> },
           { label: "Office Transactions",   href: `${base}/office-transactions`, icon: <Receipt className="w-4 h-4" />,    featureKey: "office_transactions" },
           { label: "Payment Receipts",      href: `${base}/payment-receipts`,    icon: <Banknote className="w-4 h-4" />,   featureKey: "payment_receipts" },
+          { label: "UPI Collections",       href: "/admin/upi-collections",      icon: <QrCode className="w-4 h-4" />,     featureKey: "payment_receipts" },
           { label: "Credit Ledger",         href: `${base}/credit-ledger`,       icon: <CreditCard className="w-4 h-4" />, featureKey: "credit_ledger" },
           { label: "Daily Sheet",           href: `${base}/daily-sheet`,         icon: <Calculator className="w-4 h-4" />, featureKey: "stock" },
         ],
@@ -384,6 +386,7 @@ function getNavSections(
         label: "Deliveries",
         items: [
           { label: "My Deliveries",       href: `${base}/my-deliveries`,   icon: <Truck className="w-4 h-4" />          },
+          { label: "UPI QR Collect",      href: `${base}/upi-collect`,     icon: <QrCode className="w-4 h-4" />         },
           { label: "Daily Count Request", href: `${base}/delivery-count`,  icon: <ClipboardCheck className="w-4 h-4" /> },
           { label: "Monthly Report",      href: `${base}/monthly-report`,  icon: <BarChart3 className="w-4 h-4" />       },
           { label: "Delivery Ledger",     href: `${base}/delivery-ledger`,  icon: <Package className="w-4 h-4" />, featureKey: "delivery_ledger" },
