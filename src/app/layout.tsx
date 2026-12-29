@@ -7,6 +7,7 @@ import Script from "next/script";
 import { ConfirmDialogProvider } from "@/components/ui/ConfirmDialog";
 import { ExportPreviewProvider } from "@/components/ui/ExportPreviewProvider";
 import { MobileAppBridge } from "@/components/layout/MobileAppBridge";
+import { NavigationProgress } from "@/components/layout/NavigationProgress";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -70,6 +71,7 @@ export default async function RootLayout({
       <body className="min-h-screen flex flex-col antialiased" suppressHydrationWarning>
         <NextIntlClientProvider messages={messages} locale={locale}>
           <MobileAppBridge />
+          <NavigationProgress />
           <ConfirmDialogProvider>
             <ExportPreviewProvider>{children}</ExportPreviewProvider>
           </ConfirmDialogProvider>
